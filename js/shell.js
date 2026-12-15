@@ -5,11 +5,26 @@ function updateTabArrows(){
   $("#tabs-left").hidden = n.scrollLeft <= 1;
   $("#tabs-right").hidden = n.scrollLeft + n.clientWidth >= n.scrollWidth - 1;
 }
-$("#tabs").addEventListener("scroll", updateTabArrows, {passive:true});
-window.addEventListener("resize", updateTabArrows);
+// The Reports tab opens a menu of the statements. It's a popover, so the scrolling tab bar doesn't clip it.
+function closeReportsMenu(){ const m = $("#reports-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }
+function placeReportsMenu(){
+  const m = $("#reports-menu"), b = $("#tabs .tab-menu"); if (!b) return;
+  const r = b.getBoundingClientRect();
+  m.style.top = r.bottom + "px";
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+}
+$("#reports-menu").addEventListener("beforetoggle", e => { if (e.newState === "open") placeReportsMenu(); });
+$("#reports-menu").addEventListener("toggle", e => { if (e.newState === "open"){ placeReportsMenu(); const f = e.target.querySelector('[aria-current="page"]') || e.target.querySelector("button"); if (f) f.focus(); } });
+$("#tabs").addEventListener("scroll", () => { updateTabArrows(); closeReportsMenu(); }, {passive:true});
+window.addEventListener("resize", () => { updateTabArrows(); if ($("#reports-menu").matches(":popover-open")) placeReportsMenu(); });
 function renderTabs(){
+  const here = k => ui.view === k && books ? 'aria-current="page"' : "";
+  const inReports = REPORT_VIEWS.includes(ui.view) && books;
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) =>
-    `<button data-act="go" data-view="${k}" ${ui.view===k && books ? 'aria-current="page"' : ""}>${v}</button>`).join("");
+    !REPORT_VIEWS.includes(k) ? `<button data-act="go" data-view="${k}" ${here(k)}>${v}</button>`
+    : k !== REPORT_VIEWS[0] ? ""
+    : `<button class="tab-menu" popovertarget="reports-menu" ${inReports ? 'aria-current="page"' : ""}>Reports<span class="caret" aria-hidden="true">▾</span></button>`).join("");
+  $("#reports-menu").innerHTML = REPORT_VIEWS.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
   $("#tabs-wrap").hidden = !books;
   // Keep the current tab in view, then show an arrow on each side that has more tabs.
   const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');
