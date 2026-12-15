@@ -197,6 +197,7 @@ function companiesPanel(){
 async function boot(){
   renderTabs();
   if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+  else downloads = browserDownloads;
   if (window.claude && typeof window.claude.use === "function") window.claude.use("assets").then(a => { assets = a; if (books) render(); }).catch(() => {});
   if (window.claude && typeof window.claude.use === "function") window.claude.use("desktop").then(d => { desktop = d; startDesktop(); }).catch(() => {});
   const res = await withTimeout((async () => {

@@ -1,5 +1,15 @@
 "use strict";
 /* ---------- Exports: CSV and PDF ---------- */
+// Outside Claude there's no downloads capability, so files are saved the ordinary way: a temporary link to the file, clicked.
+const browserDownloads = {
+  async save({filename, data}){
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    const a = document.createElement("a");
+    a.href = url; a.download = filename; a.hidden = true;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+};
 async function saveFile(filename, blob){
   if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
   try { await downloads.save({filename, data:blob}); }

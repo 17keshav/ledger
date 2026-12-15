@@ -22,8 +22,8 @@ browser's localStorage only.
   `items-N`), under `data/users/<userId>/`. The first company uses no prefix; added companies prefix their documents with their id.
   A `companies` document lists the companies.
 - `assets`: attachment uploads (served at `/_blob/<id>`).
-- `downloads`: every file download (CSV, Excel, PDF, backups). Outside Claude, downloads are currently hidden. A fallback using
-  `<a download>` with a Blob URL is the obvious first improvement.
+- `downloads`: every file download (CSV, Excel, PDF, backups). Outside Claude, `browserDownloads`
+  (in `js/export.js`) saves files with an `<a download>` link to a Blob URL instead.
 - `desktop`: installed desktop app, app icon, and local backups to `Documents\Ledger`.
 Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 
