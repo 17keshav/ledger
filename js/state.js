@@ -5,7 +5,7 @@ let books = null;
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["journal", "documents"]},
   {id:"reports", label:"Reports", views:["profit-and-loss", "balance-sheet", "cash-flow", "general-ledger"]},
-  {id:"settings", label:"Settings", views:["locations", "departments", "calendar", "setup"]}
+  {id:"settings", label:"Settings", views:["accounts", "sales-tax", "locations", "departments", "calendar", "setup"]}
 ];
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
 const VIEWS = {"journal":"Journal","documents":"Invoices & bills","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","inventory":"Inventory","accounts":"Accounts","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Setup"};
