@@ -2,7 +2,7 @@
 /* ---------- Desktop app and local backups ---------- */
 // In the installed desktop app the books, and copies of attached files, are also saved to a folder on this computer:
 // ledger-books.json (always the latest), backups\ledger-backup-YYYY-MM-DD.json (one a day, the last 30 kept)
-// and attachments\. Turned on per computer, from Setup.
+// and attachments\. Turned on per computer, from Settings, Company.
 let desktop = null, installState = "", bkTimer = null, bkRunning = false;
 const BK_DIR = "~/Documents/Ledger", BK_KEEP = 30, BK_PREF = "ledger-local-backup";
 const bk = {on:false, last:"", error:"", busy:false, perm:""};

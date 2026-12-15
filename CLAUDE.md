@@ -73,7 +73,7 @@ Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` 
 ## Testing
 
 Changes were tested with Playwright: the page served locally, with `window.claude` stubbed (an in-memory `db`, fake `assets`,
-`downloads` and `desktop`) and the sample company loaded (Setup, "Explore a sample company"). Check results against hand
+`downloads` and `desktop`) and the sample company loaded ("Explore a sample company" on the welcome screen). Check results against hand
 calculations, and confirm the balance sheet still says "Balanced" and that the Stock on hand page agrees with the general ledger.
 
 ## UI conventions

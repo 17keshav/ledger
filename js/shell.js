@@ -76,7 +76,7 @@ function welcome(){
   const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"101 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});
   return `<section class="welcome">
     <h1>${books ? "Add a company" : "Set up your company"}</h1>
-    <p>Name the company, choose its fiscal calendar, and list the locations and departments that every journal line will be tagged with. You can change any of this later in Setup.</p>
+    <p>Name the company, choose its fiscal calendar, and list the locations and departments that every journal line will be tagged with. You can change any of this later under Settings, Company.</p>
     <div class="panel stack setup-form">
       <label>Company name<input data-s="company" value="${esc(s.company)}" placeholder="For example, Northfield Coffee Roasters"></label>
       ${calendarFields(s)}

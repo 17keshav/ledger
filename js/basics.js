@@ -19,7 +19,7 @@ function parseAmt(s){
   return isFinite(n) && n >= 0 ? Math.round(n*100) : NaN;
 }
 const centsToInput = c => c ? (c/100).toFixed(2) : "";
-// Dates are shown, and typed, in the format chosen in Setup (mm-dd-yyyy unless changed); they're stored, and exported, as yyyy-mm-dd.
+// Dates are shown, and typed, in the format chosen under Settings, Company (mm-dd-yyyy unless changed); they're stored, and exported, as yyyy-mm-dd.
 const DATE_FORMATS = ["MM-DD-YYYY","MM/DD/YYYY","DD-MM-YYYY","DD/MM/YYYY","DD.MM.YYYY","YYYY-MM-DD"];
 const dateFmt = () => (typeof books !== "undefined" && books && DATE_FORMATS.includes(books.dateFormat)) ? books.dateFormat : "MM-DD-YYYY";
 function fmtDate(iso){
