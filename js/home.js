@@ -72,8 +72,8 @@ function renderHome(){
   const kpi = (act, label, value, sub) => `<button class="kpi" data-act="home" data-v="${act}"><span class="kpi-l">${label}</span><span class="kpi-v">${value}</span><span class="kpi-s">${sub}</span></button>`;
   const kpis = [
     kpi("cash", "Cash in bank", money(cash, false), cashAccts.length === 1 ? esc(cashAccts[0].name) : `${cashAccts.length} accounts`),
-    kpi("ar", "Owed to you", money(ar.balance, false), ar.overdue ? `<span class="neg">${NF.format(ar.overdue/100)} overdue</span>` : "Nothing overdue"),
-    kpi("ap", "You owe", money(ap.balance, false), ap.overdue ? `<span class="neg">${NF.format(ap.overdue/100)} overdue</span>` : ap.soon ? `${NF.format(ap.soon/100)} due in 7 days` : "Nothing due this week"),
+    kpi("ar", "Owed to you", money(ar.balance, false), ar.overdue ? `${NF.format(ar.overdue/100)} overdue` : "Nothing overdue"),
+    kpi("ap", "You owe", money(ap.balance, false), ap.overdue ? `${NF.format(ap.overdue/100)} overdue` : ap.soon ? `${NF.format(ap.soon/100)} due in 7 days` : "Nothing due this week"),
     kpi("pl", "Net income", money(ni(cur), false), `${esc(cur.m.label)} to date${last ? `; last period ${homeNum(ni(last))}` : ""}`),
   ].join("");
 

@@ -56,7 +56,7 @@ function renderCash(kind){
   const rows = items.map(o => {
     const v = c.apply[o.no] ?? "", on = String(v).trim() !== "", late = daysBetween(o.due, c.date || TODAY);
     return `<tr><td><input type="checkbox" data-c="pick" data-no="${esc(o.no)}" ${on ? "checked" : ""} aria-label="Pay ${esc(o.no)} in full"></td>
-      <td>${esc(o.no)}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}${late > 0 ? ` <span class="neg">${late} days late</span>` : ""}</td>
+      <td>${esc(o.no)}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}${late > 0 ? ` ${late} days late` : ""}</td>
       <td class="amt">${money(o.amt)}</td><td class="amt">${money(o.open)}</td>
       <td class="amt"><input class="amt" inputmode="decimal" data-c="apply" data-no="${esc(o.no)}" value="${esc(v)}" placeholder="0.00" aria-label="Amount to apply to ${esc(o.no)}"></td></tr>`;
   }).join("");

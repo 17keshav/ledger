@@ -60,7 +60,7 @@ function invoiceList(sub, asOf){
 }
 function invStatus(r){
   if (r.open <= 0) return `<span class="hint">Paid</span>`;
-  if (r.late > 0) return `<span class="neg">${r.late} ${r.late === 1 ? "day" : "days"} overdue</span>`;
+  if (r.late > 0) return `${r.late} ${r.late === 1 ? "day" : "days"} overdue`;
   return r.late === 0 ? "Due today" : `Due in ${-r.late} ${r.late === -1 ? "day" : "days"}`;
 }
 function renderSub(sub){
@@ -68,7 +68,7 @@ function renderSub(sub){
   const ctrl = sortedAccounts().filter(a => a.sub === sub);
   if (!ctrl.length) return `<div class="sub-wrap"><section class="panel"><h2>No ${S.word} account selected</h2><p class="hint">Choose which account holds your ${S.word} in <button class="linkish" data-act="go" data-view="accounts">Accounts</button>, using the Subledger column.</p></section></div>`;
   const per = subTxns(sub, asOf), parties = partiesOf(S.kind), tot = [0,0,0,0,0];
-  const cells = b => b.map((v,i) => `<td class="${i >= 2 && v > 0 ? "late" : ""}">${money(v)}</td>`).join("");
+  const cells = b => b.map(v => `<td>${money(v)}</td>`).join("");
   const rows = parties.map(p => {
     const r = ageItems(per[p.id] || [], p.terms, asOf); r.buckets.forEach((v,i) => tot[i] += v);
     return `<tr class="${r.balance ? "" : "zero"}"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="${p.id}">${esc(p.name)}</button></td><td>${termsText(p)}</td>${cells(r.buckets)}<td><strong>${money(r.balance,false)}</strong></td></tr>`;
@@ -144,7 +144,7 @@ function openParty(sub, pid){
   const r = ageItems(txns, p ? p.terms : 30, asOf);
   let bal = 0;
   const hist = txns.map(t => { bal += t.amt; return `<tr><td>${fmtDate(t.date,true)}</td><td>${esc(t.no)}</td><td>${esc(t.memo)}${t.applied ? ` <span class="hint">(pays ${esc(t.inv)})</span>` : t.inv ? ` <span class="hint">(${esc(t.inv)})</span>` : ""}</td><td class="amt">${t.amt > 0 ? money(t.amt) : ""}</td><td class="amt">${t.amt < 0 ? money(-t.amt) : ""}</td><td class="amt">${money(bal,false)}</td></tr>`; }).join("");
-  const openRows = r.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}</td><td>${esc(o.memo)}</td><td class="amt">${money(o.amt)}</td><td class="amt">${money(o.open)}</td><td class="amt ${o.late > 0 ? "neg" : ""}">${o.late > 0 ? `${o.late} days late` : "Not yet due"}</td></tr>`).join("");
+  const openRows = r.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}</td><td>${esc(o.memo)}</td><td class="amt">${money(o.amt)}</td><td class="amt">${money(o.open)}</td><td class="amt">${o.late > 0 ? `${o.late} days late` : "Not yet due"}</td></tr>`).join("");
   const dlg = $("#ledger");
   dlg.innerHTML = `<div class="dlg-head"><h2>${p ? esc(p.name) : `Not assigned to a ${w}`}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body">
