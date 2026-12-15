@@ -5,26 +5,34 @@ function updateTabArrows(){
   $("#tabs-left").hidden = n.scrollLeft <= 1;
   $("#tabs-right").hidden = n.scrollLeft + n.clientWidth >= n.scrollWidth - 1;
 }
-// The Reports tab opens a menu of the statements. It's a popover, so the scrolling tab bar doesn't clip it.
-function closeReportsMenu(){ const m = $("#reports-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }
-function placeReportsMenu(){
-  const m = $("#reports-menu"), b = $("#tabs .tab-menu"); if (!b) return;
+// Each menu in TAB_MENUS is one tab that opens a list of its views. The lists are popovers, so the scrolling tab bar
+// doesn't clip them. They're made once and only their contents are redrawn, so a redraw doesn't close an open one.
+function placeTabMenu(pop){
+  const b = $(`#tabs [popovertarget="${pop.id}"]`); if (!b) return;
   const r = b.getBoundingClientRect();
-  m.style.top = r.bottom + "px";
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  pop.style.top = r.bottom + "px";
+  pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
 }
-$("#reports-menu").addEventListener("beforetoggle", e => { if (e.newState === "open") placeReportsMenu(); });
-$("#reports-menu").addEventListener("toggle", e => { if (e.newState === "open"){ placeReportsMenu(); const f = e.target.querySelector('[aria-current="page"]') || e.target.querySelector("button"); if (f) f.focus(); } });
-$("#tabs").addEventListener("scroll", () => { updateTabArrows(); closeReportsMenu(); }, {passive:true});
-window.addEventListener("resize", () => { updateTabArrows(); if ($("#reports-menu").matches(":popover-open")) placeReportsMenu(); });
+const openTabMenu = () => document.querySelector(".tab-pop:popover-open");
+function closeTabMenus(){ const m = openTabMenu(); if (m) m.hidePopover(); }
+for (const m of TAB_MENUS){
+  const pop = document.createElement("div");
+  pop.id = `menu-${m.id}`; pop.className = "tab-pop"; pop.popover = "auto"; pop.setAttribute("aria-label", m.label);
+  pop.addEventListener("beforetoggle", e => { if (e.newState === "open") placeTabMenu(pop); });
+  pop.addEventListener("toggle", e => { if (e.newState === "open"){ placeTabMenu(pop); const f = pop.querySelector('[aria-current="page"]') || pop.querySelector("button"); if (f) f.focus(); } });
+  $("#tab-menus").append(pop);
+}
+$("#tabs").addEventListener("scroll", () => { updateTabArrows(); closeTabMenus(); }, {passive:true});
+window.addEventListener("resize", () => { updateTabArrows(); const m = openTabMenu(); if (m) placeTabMenu(m); });
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
-  const inReports = REPORT_VIEWS.includes(ui.view) && books;
-  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) =>
-    !REPORT_VIEWS.includes(k) ? `<button data-act="go" data-view="${k}" ${here(k)}>${v}</button>`
-    : k !== REPORT_VIEWS[0] ? ""
-    : `<button class="tab-menu" popovertarget="reports-menu" ${inReports ? 'aria-current="page"' : ""}>Reports<span class="caret" aria-hidden="true">▾</span></button>`).join("");
-  $("#reports-menu").innerHTML = REPORT_VIEWS.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
+  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) => {
+    const m = menuOf(k);
+    if (!m) return `<button data-act="go" data-view="${k}" ${here(k)}>${v}</button>`;
+    if (k !== m.views[0]) return "";
+    return `<button class="tab-menu" popovertarget="menu-${m.id}" ${m.views.includes(ui.view) && books ? 'aria-current="page"' : ""}>${m.label}<span class="caret" aria-hidden="true">▾</span></button>`;
+  }).join("");
+  for (const m of TAB_MENUS) $(`#menu-${m.id}`).innerHTML = m.views.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
   $("#tabs-wrap").hidden = !books;
   // Keep the current tab in view, then show an arrow on each side that has more tabs.
   const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');

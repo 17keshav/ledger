@@ -14,7 +14,7 @@ function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
-  if (act === "go"){ closeReportsMenu(); ui.addingCompany = false; go(b.dataset.view); }
+  if (act === "go"){ closeTabMenus(); ui.addingCompany = false; go(b.dataset.view); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
   else if (act === "co-cancel"){ ui.addingCompany = false; ui.setup = null; render(); }
   else if (act === "co-open") switchCompany(b.dataset.id);

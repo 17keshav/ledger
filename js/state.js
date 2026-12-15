@@ -1,8 +1,12 @@
 "use strict";
 /* ---------- State ---------- */
 let books = null;
-// These views sit under the Reports menu in the tab bar, in this order.
-const REPORT_VIEWS = ["profit-and-loss", "balance-sheet", "cash-flow", "general-ledger"];
+// Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views in this order.
+const TAB_MENUS = [
+  {id:"create", label:"Create", views:["journal", "documents"]},
+  {id:"reports", label:"Reports", views:["profit-and-loss", "balance-sheet", "cash-flow", "general-ledger"]}
+];
+const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
 const VIEWS = {"journal":"Journal","documents":"Invoices & bills","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","inventory":"Inventory","accounts":"Accounts","locations":"Locations","departments":"Departments","sales-tax":"Sales tax","calendar":"Calendar","setup":"Setup"};
 const ui = {view:"profit-and-loss", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
