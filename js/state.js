@@ -2,7 +2,7 @@
 /* ---------- State ---------- */
 let books = null;
 // These views sit under the Reports menu in the tab bar, in this order.
-const REPORT_VIEWS = ["profit-and-loss", "balance-sheet", "cash-flow"];
+const REPORT_VIEWS = ["profit-and-loss", "balance-sheet", "cash-flow", "general-ledger"];
 const VIEWS = {"journal":"Journal","documents":"Invoices & bills","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","cash":"Cash","bank-import":"Bank import","inventory":"Inventory","accounts":"Accounts","locations":"Locations","departments":"Departments","sales-tax":"Sales tax","calendar":"Calendar","setup":"Setup"};
 const ui = {view:"profit-and-loss", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
