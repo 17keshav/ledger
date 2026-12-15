@@ -1,6 +1,11 @@
 "use strict";
 /* ---------- Routing ---------- */
-function readHash(){ const h = location.hash.slice(1); if (VIEWS[h]) ui.view = h; }
+function readHash(){
+  const h = location.hash.slice(1);
+  // Receiving payments and paying bills used to be a Cash tab; old links open Receive payments under Receivables.
+  if (h === "cash"){ ui.view = "receivables"; ui.subView = {...(ui.subView || {}), ar:"pay"}; history.replaceState(null, "", "#receivables"); return; }
+  if (VIEWS[h]) ui.view = h;
+}
 window.addEventListener("hashchange", () => { readHash(); render(); });
 function go(view){ if (location.hash.slice(1) !== view) location.hash = view; else render(); }
 

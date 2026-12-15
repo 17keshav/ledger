@@ -71,7 +71,6 @@ document.addEventListener("click", ev => {
   else if (act === "slpreset"){ const r = presetRange(b.dataset.preset), g = slState(b.dataset.sub); g.from = r.from; g.to = r.to; render(); }
   else if (act === "sl-csv"){ const sub = b.dataset.sub, g = slState(sub); saveFile(`${sub}-subledger-${g.from}-to-${g.to}.csv`, csvBlob(slRows(sub))); }
   else if (act === "sl-xlsx"){ const sub = b.dataset.sub, g = slState(sub); xlsxSave(`${sub}-subledger-${g.from}-to-${g.to}.xlsx`, [{name:sub === "ar" ? "AR subledger" : "AP subledger", rows:slRows(sub), widths:[28,11,10,8,11,10,12,12,34,8,22,8,18,12,12,12]}]); }
-  else if (act === "cash-kind"){ dropCash(); ui.cash = null; cashState(b.dataset.v); ui.cash.done = ""; render(); }
   else if (act === "cash-auto"){ cashAuto(); render(); }
   else if (act === "cash-clear"){ ui.cash.apply = {}; render(); }
   else if (act === "cash-save") cashSave();

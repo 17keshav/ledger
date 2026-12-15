@@ -44,8 +44,11 @@ function cashTotals(c){
   if (!bad && amount < applied) bad = `The payment is ${NF.format((applied - amount)/100)} less than the amounts applied.`;
   return {applied, amount: isNaN(amount) ? 0 : amount, unapplied: isNaN(amount) ? 0 : Math.max(0, amount - applied), bad};
 }
-function renderCash(){
-  const c = cashState(), S = SUBS[c.kind], ar = c.kind === "ar", w = S.party.toLowerCase();
+// Shown as a tab of Receivables (kind "ar") and of Payables (kind "ap"). Moving to the other one drops an unsaved
+// payment of the first kind, with its uploaded documents.
+function renderCash(kind){
+  if (ui.cash && ui.cash.kind !== kind){ dropCash(); ui.cash = null; }
+  const c = cashState(kind), S = SUBS[c.kind], ar = c.kind === "ar", w = S.party.toLowerCase();
   const items = c.pid ? openInvoices(c.kind, c.pid) : [];
   const t = cashTotals(c);
   const recent = books.entries.filter(e => e.pay && e.pay.kind === c.kind).slice(-25).reverse();
@@ -58,10 +61,6 @@ function renderCash(){
       <td class="amt"><input class="amt" inputmode="decimal" data-c="apply" data-no="${esc(o.no)}" value="${esc(v)}" placeholder="0.00" aria-label="Amount to apply to ${esc(o.no)}"></td></tr>`;
   }).join("");
   return `<div class="cash-wrap">
-    <div class="seg" role="group" aria-label="Cash" style="margin-bottom:14px">
-      <button class="btn ${ar ? "on" : ""}" data-act="cash-kind" data-v="ar" aria-pressed="${ar}">Receive payments</button>
-      <button class="btn ${!ar ? "on" : ""}" data-act="cash-kind" data-v="ap" aria-pressed="${!ar}">Pay bills</button>
-    </div>
     ${c.done ? `<p class="msg ok" style="margin:0 0 12px">${esc(c.done)}</p>` : ""}
     <section class="panel">
       <h2>${ar ? "Receive a customer payment" : "Pay vendor bills"}</h2>

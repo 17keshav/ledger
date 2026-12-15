@@ -50,19 +50,18 @@ function render(){
   else if (v === "departments") main.innerHTML = renderDims("dept");
   else if (v === "calendar") main.innerHTML = renderCalendar();
   else if (v === "general-ledger") main.innerHTML = renderGL();
-  else if (v === "cash") main.innerHTML = renderCash();
   else if (v === "bank-import") main.innerHTML = renderBank();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();
   else if (v === "receivables" || v === "payables"){
-    const sub = v === "receivables" ? "ar" : "ap", ledger = (ui.subView || {})[sub] === "ledger";
-    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (ledger ? renderSubledger(sub) : periodBar(true, true) + renderSub(sub));
+    const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
+    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : periodBar(true, true) + renderSub(sub));
+    if (sv === "pay") updateCashTotals();
   }
   else main.innerHTML = periodBar(v === "balance-sheet") +
     (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF());
   if (v === "journal") updateTotals();
-  if (v === "cash") updateCashTotals();
 }
 function welcome(){
   const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"101 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});

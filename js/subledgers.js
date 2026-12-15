@@ -168,7 +168,9 @@ function prefill(sub, pid, kind){
   if (kind === "pay"){
     dropCash(); ui.cash = null; const c = cashState(sub); cashSelectParty(c, pid);
     const dlg = $("#ledger"); if (dlg.open) dlg.close();
-    if (ui.view === "cash") render(); else go("cash");
+    ui.subView = {...(ui.subView || {}), [sub]:"pay"};
+    const view = sub === "ar" ? "receivables" : "payables";
+    if (ui.view === view) render(); else go(view);
     return;
   }
   const pp = p ? pid : "", cashId = cash ? cash.id : "";
@@ -192,6 +194,7 @@ function subTabs(sub){
   const v = (ui.subView || {})[sub] || "overview";
   return `<div class="seg sub-tabs" role="group" aria-label="View">
     <button class="btn ${v === "overview" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="overview" aria-pressed="${v === "overview"}">Aging and ${SUBS[sub].doc}s</button>
+    <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
   </div>`;
 }
