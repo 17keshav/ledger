@@ -62,7 +62,7 @@ desktop, events, and `main.js`, which calls `boot()` last. A function can call o
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. The tab bar shows `VIEWS`, with
-the drop-down menus (Create, Reports) defined in `TAB_MENUS` in `js/state.js`. Event handling is delegated:
+the drop-down menus (Create, Reports, Settings) defined in `TAB_MENUS` in `js/state.js`. Event handling is delegated:
 one click, input and change listener on `document`, keyed by `data-act` and other `data-*` attributes.
 Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` (saving); `draftState`, `saveDraft`,
 `draftFromEntry` (the Journal form, which other forms build on); `docToDraft`, `docCheck`, `docSave` (invoices and bills form);
