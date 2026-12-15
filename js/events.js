@@ -15,6 +15,8 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   if (act === "go"){ closeTabMenus(); ui.addingCompany = false; go(b.dataset.view); }
+  else if (act === "home") homeGo(b.dataset.v);
+  else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
   else if (act === "co-cancel"){ ui.addingCompany = false; ui.setup = null; render(); }
   else if (act === "co-open") switchCompany(b.dataset.id);

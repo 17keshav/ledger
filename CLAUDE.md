@@ -4,7 +4,8 @@ A bookkeeping app in HTML, CSS and plain JavaScript, with no build step and no d
 `css/styles.css`, and `js/*.js`, one file per area. `ledger.html` is the original single-file version, kept for reference.
 It was built as a Claude artifact and is published at https://claude.ai/artifact/XnoTP1atXmsVxzm43RoowA (private to the owner).
 
-Features: double-entry journal; P&L (detail and summary views), balance sheet, cash flow, general ledger with drill-down;
+Features: a Home page (cash, receivables, payables, net income, what needs attention, quick actions, a 12-period income and
+expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, general ledger with drill-down;
 comparisons by period, location or department; receivables and payables aging and subledgers; receive payments and pay bills;
 bank and credit card CSV import with rules and reconciliation; inventory with FIFO costing, counts, transfers, linking an existing
 balance; invoices, bills, customer credit notes and vendor credits; sales tax with multi-part rates; multiple companies;
@@ -58,7 +59,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 The `js/` files are classic scripts (not modules) that share one global scope, loaded in the order listed in `index.html`:
 basics, chart-of-accounts, state, storage (persistence and companies), calendar (routing and fiscal calendar), shell, statements,
 general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, sales-tax, documents, import, export, attachments,
-desktop, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
+desktop, home, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. The tab bar shows `VIEWS`, with
