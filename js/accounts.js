@@ -22,6 +22,8 @@ function renderAccounts(){
   const bal = balancesAt(TODAY);
   const used = new Set(); for (const e of books.entries) for (const l of e.lines) used.add(l.a);
   for (const x of books.items || []) for (const k of ["inv", "sales", "cogs"]) if (x[k]) used.add(x[k]);
+  // A sales tax rate posts to its account, so that account can't be deleted while the rate exists.
+  for (const r of taxRates()) if (r.acct) used.add(r.acct);
   const hasKids = new Set(books.accounts.filter(a => a.parent).map(a => a.parent));
   const catOpts = sel => Object.entries(CATS).map(([k,c]) => `<option value="${k}" ${k===sel?"selected":""}>${esc(c.label)}</option>`).join("");
   const order = acctTreeOrder();

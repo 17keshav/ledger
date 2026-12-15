@@ -116,7 +116,7 @@ function renderSub(sub){
       <div class="ent-head"><h2>${sub === "ar" ? "Customer invoices" : "Vendor bills"} <span class="hint">(${inv.length})</span></h2>
         <div class="row"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="">${S.docT}</button><button class="btn" data-act="imp-open" data-type="${sub}">Import ${S.doc}s</button></div></div>
       ${inv.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th>${D} no.</th><th class="l">${S.party}</th><th>Date</th><th>Due</th><th>Amount</th><th>Open</th><th>Status</th><th></th></tr></thead><tbody>${invRows}</tbody></table></div>
-        ${inv.length > N ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
+        ${inv.length > N ? `<div class="more"><button class="btn" data-act="sub-inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
         : `<p class="hint">No ${S.doc}s yet. Create one, or import them from a CSV or Excel file.</p>`}
     </section>
     <section class="panel">

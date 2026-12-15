@@ -146,7 +146,7 @@ document.addEventListener("click", ev => {
   else if (act === "edit") editEntry(b.dataset.id);
   else if (act === "del"){ if (!armed(b)) return; const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }
-  else if (act === "inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
+  else if (act === "sub-inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
   else if (act === "addacc") addAccount();
   else if (act === "delacc"){ if (!armed(b)) return; books.accounts = books.accounts.filter(a => a.id !== b.dataset.id); persist(); render(); }
   else if (act === "adddim"){

@@ -138,7 +138,7 @@ function draftState(){
   for (const l of all){
     const dv = parseAmt(l.d), cv = parseAmt(l.c);
     if (isNaN(dv) || isNaN(cv)) { bad = true; continue; }
-    if ((dv || cv) && !l.a) bad = "acct";
+    if ((dv || cv) && !acctById(l.a)) bad = "acct";
     else if ((dv || cv) && acctById(l.a) && acctById(l.a).header) bad = "header";
     else if ((dv || cv) && subOf(l.a) && !partyById(l.p)) bad = bad || "party";
     else if ((dv || cv) && !locById(l.loc)) bad = bad || "loc";
