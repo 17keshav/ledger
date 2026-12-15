@@ -1,0 +1,6 @@
+# Visual Studio and local files, not part of the website
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user

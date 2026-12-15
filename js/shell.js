@@ -1,0 +1,130 @@
+"use strict";
+/* ---------- Render shell ---------- */
+function updateTabArrows(){
+  const n = $("#tabs"); if (!n) return;
+  $("#tabs-left").hidden = n.scrollLeft <= 1;
+  $("#tabs-right").hidden = n.scrollLeft + n.clientWidth >= n.scrollWidth - 1;
+}
+$("#tabs").addEventListener("scroll", updateTabArrows, {passive:true});
+window.addEventListener("resize", updateTabArrows);
+function renderTabs(){
+  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) =>
+    `<button data-act="go" data-view="${k}" ${ui.view===k && books ? 'aria-current="page"' : ""}>${v}</button>`).join("");
+  $("#tabs-wrap").hidden = !books;
+  // Keep the current tab in view, then show an arrow on each side that has more tabs.
+  const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');
+  if (cur && books){ const l = cur.offsetLeft - n.offsetLeft, r = l + cur.offsetWidth;
+    if (l < n.scrollLeft) n.scrollLeft = l - 8; else if (r > n.scrollLeft + n.clientWidth) n.scrollLeft = r - n.clientWidth + 8; }
+  requestAnimationFrame(updateTabArrows);
+  let sub = "Ledger";
+  if (books){ const fi = fiscalInfo(TODAY); sub = `${fi.fy.label}, period ${fi.period}, week ${fi.week}`; }
+  $("#brand").innerHTML = !books ? "Ledger" : `<select class="co-switch" data-cosw aria-label="Company: switch to another company or add one" title="Switch company">${(coReg ? coReg.list : [{id:coId, name:books.company}]).map(c => `<option value="${c.id}" ${c.id === coId ? "selected" : ""}>${esc(c.id === coId ? books.company : c.name)}</option>`).join("")}<option disabled>────</option><option value="__add">Add a company…</option><option value="__manage">Manage companies…</option></select><small>${esc(sub)}</small>`;
+}
+function render(){
+  applyCats();
+  renderTabs();
+  const main = $("#main");
+  if (!books || ui.addingCompany){ main.innerHTML = welcome(); return; }
+  const v = ui.view;
+  // Opening the activity behind an amount changes the report filters; put them back when leaving the general ledger, however it's left.
+  if (v !== "general-ledger" && ui.gl && ui.gl.restore){ Object.assign(ui, ui.gl.restore); delete ui.gl.restore; ui.gl.back = ""; }
+  if (v === "journal") main.innerHTML = renderJournal();
+  else if (v === "accounts") main.innerHTML = renderAccounts();
+  else if (v === "setup") main.innerHTML = renderSetup();
+  else if (v === "locations") main.innerHTML = renderDims("loc");
+  else if (v === "departments") main.innerHTML = renderDims("dept");
+  else if (v === "calendar") main.innerHTML = renderCalendar();
+  else if (v === "general-ledger") main.innerHTML = renderGL();
+  else if (v === "cash") main.innerHTML = renderCash();
+  else if (v === "bank-import") main.innerHTML = renderBank();
+  else if (v === "inventory") main.innerHTML = renderInventory();
+  else if (v === "documents") main.innerHTML = renderDocs();
+  else if (v === "sales-tax") main.innerHTML = renderSalesTax();
+  else if (v === "receivables" || v === "payables"){
+    const sub = v === "receivables" ? "ar" : "ap", ledger = (ui.subView || {})[sub] === "ledger";
+    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (ledger ? renderSubledger(sub) : periodBar(true, true) + renderSub(sub));
+  }
+  else main.innerHTML = periodBar(v === "balance-sheet") +
+    (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF());
+  if (v === "journal") updateTotals();
+  if (v === "cash") updateCashTotals();
+}
+function welcome(){
+  const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"101 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});
+  return `<section class="welcome">
+    <h1>${books ? "Add a company" : "Set up your company"}</h1>
+    <p>Name the company, choose its fiscal calendar, and list the locations and departments that every journal line will be tagged with. You can change any of this later in Setup.</p>
+    <div class="panel stack setup-form">
+      <label>Company name<input data-s="company" value="${esc(s.company)}" placeholder="For example, Northfield Coffee Roasters"></label>
+      ${calendarFields(s)}
+      <div class="two">
+        <label>Locations, one per line<textarea data-s="locs" rows="4">${esc(s.locs)}</textarea></label>
+        <label>Departments, one per line<textarea data-s="depts" rows="4">${esc(s.depts)}</textarea></label>
+      </div>
+      <p class="hint" style="margin:0">Each gets a 3-digit code. Start a line with your own code, such as “101 Dallas Roastery”, or leave it out to number them automatically: locations from 101, departments from 201.</p>
+      <div>
+      </div>
+      <p class="msg bad" id="setup-msg">${esc(s.msg || "")}</p>
+      <div class="row"><button class="btn primary" data-act="create">Create company</button><button class="btn" data-act="create" data-import="1">Create company and import entries</button>${books ? `<button class="btn" data-act="co-cancel">Cancel</button>` : ""}</div>
+    </div>
+    <p class="hint" style="margin-top:16px">Just looking around? <button class="linkish" data-act="sample">${books ? "Add the sample company" : "Explore a sample company"}</button> instead.</p>
+  </section>`;
+}
+const parseDimLine = t => { const m = t.match(/^(\d{3})\s+(.+)$/); return m ? {code:m[1], name:m[2].trim()} : {code:"", name:t}; };
+const splitLines = t => [...new Set(String(t || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
+async function createCompany(thenImport){
+  const s = ui.setup, locs = splitLines(s.locs), depts = splitLines(s.depts);
+  const codes = [...locs, ...depts].map(parseDimLine).map(x => x.code).filter(Boolean);
+  s.msg = !s.company.trim() ? "Enter the company name." : calProblem(s) || (!locs.length ? "Add at least one location." : !depts.length ? "Add at least one department." : new Set(codes).size !== codes.length ? "Two locations or departments share a code. Each code must be different." : "");
+  if (s.msg){ render(); return; }
+  const nb = {v:7, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
+    locations:locs.map(parseDimLine).map(x => ({id:"l"+uid(), ...x})), departments:depts.map(parseDimLine).map(x => ({id:"d"+uid(), ...x})), categories:[], entries:[],
+    ...(books && books.dateFormat ? {dateFormat:books.dateFormat} : {})};
+  assignDimCodes(nb);
+  await startNewCompany(nb);
+  ui.setup = null; ui.draft = null; setPreset("ytd"); persist(); go("journal"); render();
+  if (thenImport) openImport("je");
+}
+function presetRange(k){
+  const fy = fiscalYearOf(TODAY), mo = fy.months.find(m => TODAY >= m.start && TODAY <= m.end) || fy.months[0];
+  if (k === "month") return {from:mo.start, to:TODAY};
+  if (k === "quarter") return {from:fy.months[Math.floor((mo.n - 1)/3)*3].start, to:TODAY};
+  if (k === "year") return {from:fy.start, to:fy.end};
+  if (k === "lastyear"){ const p = fiscalYearOf(addDays(fy.start, -1)); return {from:p.start, to:p.end}; }
+  if (k === "all"){ const ds = books.entries.map(e => e.date); return {from: ds.length ? ds[0] : fy.start, to: ds.length && ds[ds.length-1] > TODAY ? ds[ds.length-1] : TODAY}; }
+  return {from:fy.start, to:TODAY};
+}
+function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
+function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView})); } catch(e){} }
+function periodOptions(from, to, asOf){
+  const cur = fiscalYearOf(TODAY), prev = fiscalYearOf(addDays(cur.start, -1));
+  const opt = fy => `<optgroup label="${fy.label}"><option value="${fy.start}|${fy.end}" ${(asOf ? to === fy.end : (from === fy.start && to === fy.end)) ? "selected" : ""}>Full year ${fy.label}: ${fmtDate(fy.start,true)} to ${fmtDate(fy.end,true)}</option>${fy.months.map(m => {
+    const sel = asOf ? to === m.end : (from === m.start && to === m.end);
+    return `<option value="${m.start}|${m.end}" ${sel ? "selected" : ""}>${esc(m.label)}: ${fmtDate(m.start,true)} to ${fmtDate(m.end,true)}</option>`; }).join("")}</optgroup>`;
+  return `<option value="">Choose a fiscal period</option>${opt(cur)}${opt(prev)}`;
+}
+function dimSelects(hideLoc, hideDept){
+  return `${hideLoc ? "" : `<label>Location<select data-p="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${ui.loc===x.id?"selected":""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>`}
+    ${hideDept ? "" : `<label>Department<select data-p="dept"><option value="">All departments</option>${[...books.departments].sort(byCodeStr).map(x => `<option value="${x.id}" ${ui.dept===x.id?"selected":""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>`}`;
+}
+const PRESETS = [["month","This period"],["quarter","This quarter"],["ytd","Year to date"],["year","Full year"],["lastyear","Last year"],["all","All time"]];
+function periodBar(asOf, noDims){
+  const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
+  const mode = ui.pcmp || "ly";
+  const cmp = noDims ? "" : `<div class="seg" role="group" aria-label="Compare"><span>Compare</span>${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"]].map(([k,l]) => `<button class="btn ${ui.cmp === k ? "on" : ""}" data-act="cmp" data-v="${k}" aria-pressed="${ui.cmp === k}">${l}</button>`).join("")}</div>
+    ${ui.cmp === "per" ? `<div class="seg per-opts">
+      <label class="inline">With <select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => `<option value="${k}" ${mode === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${mode === "trend" ? `<label class="inline">Periods <select data-p="pn">${[2,3,4,5,6,8,12].map(n => `<option value="${n}" ${(+ui.pn || 3) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`
+        : `<label class="inline"><input type="checkbox" data-p="pvar" ${ui.pvar !== false ? "checked" : ""}> Show change</label>`}
+    </div>` : ""}`;
+  return `<div class="period">
+    ${asOf ? "" : `<label>From${dateBox(`data-p="from"`, ui.from)}</label>`}
+    <label>${asOf ? "As of" : "To"}${dateBox(`data-p="to"`, ui.to)}</label>
+    <label>Fiscal period<select data-p="period">${periodOptions(ui.from, ui.to, asOf)}</select></label>
+    ${noDims ? "" : dimSelects(ui.cmp === "loc", ui.cmp === "dept")}
+    <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}</div>
+    ${cmp}
+    ${ui.view === "profit-and-loss" ? `<div class="seg" role="group" aria-label="Level of detail"><span>View</span>${[["detail","Detail"],["summary","Summary"]].map(([k,l]) => `<button class="btn ${(ui.plView || "detail") === k ? "on" : ""}" data-act="plview" data-v="${k}" aria-pressed="${(ui.plView || "detail") === k}">${l}</button>`).join("")}</div>` : ""}
+  </div>`;
+}
+

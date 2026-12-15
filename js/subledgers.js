@@ -1,0 +1,292 @@
+"use strict";
+/* ---------- Subledgers (receivables and payables) ---------- */
+const utc = iso => { const [y,m,d] = iso.split("-").map(Number); return Date.UTC(y,m-1,d); };
+const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+// Every movement on a control account, by party. Invoice entries carry their invoice number; payment lines may name the invoice they settle.
+function subTxns(sub, asOf, exceptId){
+  const S = SUBS[sub], ctrl = new Set(books.accounts.filter(a => a.sub === sub).map(a => a.id)), per = {};
+  for (const e of books.entries){
+    if (e.date > asOf || e.id === exceptId) continue;
+    const isDoc = e.inv && e.inv.kind === sub;
+    for (const l of e.lines){
+      if (!ctrl.has(l.a)) continue;
+      const p = partyById(l.p), pid = p && p.kind === S.kind ? p.id : "";
+      (per[pid] ||= []).push({id:e.id, date:e.date, memo:e.memo, no:e.no || "", amt:S.sign * (l.d - l.c), inv: isDoc ? e.inv.no : (l.inv || ""), due: isDoc ? e.inv.due || "" : "", applied: !isDoc && !!l.inv,
+        isDoc:!!isDoc, pay: e.pay && e.pay.kind === sub ? e.pay.no : "", loc:l.loc, dept:l.dept});
+    }
+  }
+  return per;
+}
+// Open-item ageing: payments naming an invoice settle that invoice; anything else settles the oldest open items first.
+function ageItems(txns, terms, asOf){
+  const items = [], byNo = new Map(); let credit = 0, ptr = 0;
+  const fifo = p => {
+    for (let i = ptr; i < items.length && p > 0; i++){ const o = items[i]; if (!o.open) continue; const u = Math.min(p, o.open); o.open -= u; p -= u; }
+    while (ptr < items.length && !items[ptr].open) ptr++;
+    return p;
+  };
+  for (const t of txns){
+    if (t.amt > 0){
+      let o = t.inv ? byNo.get(keyOf(t.inv)) : null;
+      if (o){ o.amt += t.amt; o.open += t.amt; ptr = 0; }
+      else { o = {no:t.inv || "", date:t.date, due:t.due || addDays(t.date, Number.isFinite(terms) ? terms : 0), memo:t.memo, amt:t.amt, open:t.amt}; items.push(o); if (t.inv) byNo.set(keyOf(t.inv), o); }
+      const use = Math.min(o.open, credit); o.open -= use; credit -= use;
+    } else if (t.amt < 0){
+      let p = -t.amt;
+      const o = t.inv ? byNo.get(keyOf(t.inv)) : null;
+      if (o){ const u = Math.min(p, o.open); o.open -= u; p -= u; }
+      if (p > 0) p = fifo(p);
+      credit += p;
+    }
+  }
+  const open = items.filter(o => o.open > 0), buckets = [0,0,0,0,0];
+  for (const o of items){
+    o.late = daysBetween(o.due, asOf);
+    if (o.open > 0) buckets[o.late <= 0 ? 0 : o.late <= 30 ? 1 : o.late <= 60 ? 2 : o.late <= 90 ? 3 : 4] += o.open;
+  }
+  buckets[0] -= credit;
+  return {open, items, credit, buckets, balance: buckets.reduce((x,y) => x + y, 0)};
+}
+function invoiceList(sub, asOf){
+  const S = SUBS[sub], per = subTxns(sub, asOf), open = new Map();
+  for (const [pid, txns] of Object.entries(per)){
+    const p = partyById(pid);
+    for (const o of ageItems(txns, p ? p.terms : 30, asOf).items) if (o.no) open.set(pid + "|" + keyOf(o.no), o);
+  }
+  return books.entries.filter(e => e.inv && e.inv.kind === sub && e.date <= asOf).map(e => {
+    const cl = e.lines.filter(l => subOf(l.a) === sub), pp = partyById(docParty(e)), o = open.get((pp && pp.kind === S.kind ? pp.id : "") + "|" + keyOf(e.inv.no));
+    return {e, pid:(cl.find(l => l.p) || {}).p, amt:cl.reduce((x,l) => x + S.sign*(l.d - l.c), 0), open:o ? o.open : 0, late:o ? o.late : 0};
+  }).reverse();
+}
+function invStatus(r){
+  if (r.open <= 0) return `<span class="hint">Paid</span>`;
+  if (r.late > 0) return `<span class="neg">${r.late} ${r.late === 1 ? "day" : "days"} overdue</span>`;
+  return r.late === 0 ? "Due today" : `Due in ${-r.late} ${r.late === -1 ? "day" : "days"}`;
+}
+function renderSub(sub){
+  const S = SUBS[sub], asOf = ui.to, w = S.party.toLowerCase();
+  const ctrl = sortedAccounts().filter(a => a.sub === sub);
+  if (!ctrl.length) return `<div class="sub-wrap"><section class="panel"><h2>No ${S.word} account selected</h2><p class="hint">Choose which account holds your ${S.word} in <button class="linkish" data-act="go" data-view="accounts">Accounts</button>, using the Subledger column.</p></section></div>`;
+  const per = subTxns(sub, asOf), parties = partiesOf(S.kind), tot = [0,0,0,0,0];
+  const cells = b => b.map((v,i) => `<td class="${i >= 2 && v > 0 ? "late" : ""}">${money(v)}</td>`).join("");
+  const rows = parties.map(p => {
+    const r = ageItems(per[p.id] || [], p.terms, asOf); r.buckets.forEach((v,i) => tot[i] += v);
+    return `<tr class="${r.balance ? "" : "zero"}"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="${p.id}">${esc(p.name)}</button></td><td>${termsText(p)}</td>${cells(r.buckets)}<td><strong>${money(r.balance,false)}</strong></td></tr>`;
+  }).join("");
+  const un = per[""] ? ageItems(per[""], 30, asOf) : null;
+  let unRow = "";
+  if (un && un.balance){
+    un.buckets.forEach((v,i) => tot[i] += v);
+    unRow = `<tr class="unassigned"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="">Not assigned to a ${w}</button></td><td>–</td>${cells(un.buckets)}<td><strong>${money(un.balance,false)}</strong></td></tr>`;
+  }
+  const total = tot.reduce((x,y) => x + y, 0);
+  const s = sums(d => d <= asOf, true);
+  const ctrlBal = ctrl.reduce((x,a) => x + nat(a, s[a.id]||0), 0);
+  const assigned = total - (un ? un.balance : 0), ok = assigned === ctrlBal;
+  const used = new Set(); for (const e of books.entries) for (const l of e.lines) if (l.p) used.add(l.p);
+  const manage = parties.map(p => `<tr>
+      <td><input class="nm" data-party="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="Name of ${esc(p.name)}"></td>
+      <td class="amt"><input class="terms" inputmode="numeric" data-party="terms" data-id="${p.id}" value="${termsOk(p) ? p.terms : ""}" placeholder="None" aria-label="Payment terms for ${esc(p.name)}, in days"></td>
+      ${sub === "ar" && taxRates().length ? `<td><select data-party="tax" data-id="${p.id}" aria-label="Sales tax for ${esc(p.name)}"><option value="">Location default</option>${taxRates().map(r => `<option value="${r.id}" ${p.taxRate === r.id && !p.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${p.taxExempt ? "selected" : ""}>Exempt</option></select>
+        ${p.taxExempt ? `<input data-party="cert" data-id="${p.id}" value="${esc(p.taxCert || "")}" placeholder="Certificate no." style="margin-top:4px;width:100%" aria-label="Exemption certificate for ${esc(p.name)}">` : ""}</td>` : ""}
+      <td>${used.has(p.id) ? "" : `<button class="x" data-act="delparty" data-id="${p.id}" aria-label="Delete ${esc(p.name)}">×</button>`}</td></tr>`).join("");
+  const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
+  const invRows = inv.slice(0, N).map(r => `<tr>
+      <td><button class="acct" data-act="edit" data-id="${r.e.id}" title="Open ${esc(r.e.no)} in the Journal">${esc(r.e.inv.no)}</button></td>
+      <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
+      <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
+      <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}</td>
+      <td>${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}</td></tr>`).join("");
+  return `<div class="sub-wrap">
+    <article class="panel">
+      <h2>${S.title}</h2>
+      <p class="hint">As of ${fmtDate(asOf)}. Balances are aged by days past due. Payments that name an ${S.doc} settle that ${S.doc}; other payments settle the oldest open ${S.doc}s first. Select a ${w} to see their statement.</p>
+      <div class="recon">
+        <div class="fig"><span>${esc(ctrl.map(acctLabel).join(" and "))}, general ledger</span><span>${money(ctrlBal,false)}</span></div>
+        <div class="fig"><span>${S.parties} subledger</span><span>${money(assigned,false)}</span></div>
+        <div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? "The subledger agrees with the general ledger." : `${NF.format(Math.abs(ctrlBal - assigned)/100)} isn’t assigned to a ${w}. Open the unassigned row to see which entries need one.`}</div>
+      </div>
+      <div class="st-wrap"><table class="aging"><thead><tr><th>${S.party}</th><th>Terms</th>${BUCKETS.map(b => `<th>${b}</th>`).join("")}<th>Balance</th></tr></thead><tbody>
+        ${rows || `<tr><td colspan="8" class="hint">No ${S.parties.toLowerCase()} yet. Add one below, or create one while entering a journal line.</td></tr>`}
+        ${unRow}
+        <tr class="tot"><td>Total</td><td></td>${tot.map(v => `<td>${money(v,false)}</td>`).join("")}<td>${money(total,false)}</td></tr>
+      </tbody></table></div>
+    </article>
+    <section class="panel">
+      <div class="ent-head"><h2>${sub === "ar" ? "Customer invoices" : "Vendor bills"} <span class="hint">(${inv.length})</span></h2>
+        <div class="row"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="">${S.docT}</button><button class="btn" data-act="imp-open" data-type="${sub}">Import ${S.doc}s</button></div></div>
+      ${inv.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th>${D} no.</th><th class="l">${S.party}</th><th>Date</th><th>Due</th><th>Amount</th><th>Open</th><th>Status</th><th></th></tr></thead><tbody>${invRows}</tbody></table></div>
+        ${inv.length > N ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
+        : `<p class="hint">No ${S.doc}s yet. Create one, or import them from a CSV or Excel file.</p>`}
+    </section>
+    <section class="panel">
+      <h2>${S.parties}</h2>
+      <p class="hint">Rename ${S.parties.toLowerCase()} or change their payment terms. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. ${S.parties} with transactions can’t be deleted.</p>
+      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : ""}
+      <div class="addrow">
+        <label class="grow">${S.party} name<input id="np-name" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
+        <label>Terms (days)<input id="np-terms" class="terms" inputmode="numeric" placeholder="None"></label>
+        <button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button>
+      </div>
+    </section>
+  </div>`;
+}
+function addParty(sub){
+  const name = $("#np-name").value.trim(), terms = parseInt($("#np-terms").value, 10);
+  if (!name){ $("#np-name").focus(); return; }
+  books.parties.push({id:"p"+uid(), name, kind:SUBS[sub].kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null});
+  persist(); render();
+}
+function openParty(sub, pid){
+  ui.partyOpen = {sub, pid};
+  const S = SUBS[sub], p = partyById(pid), asOf = ui.to, w = S.party.toLowerCase();
+  const txns = subTxns(sub, asOf)[p ? p.id : ""] || [];
+  const r = ageItems(txns, p ? p.terms : 30, asOf);
+  let bal = 0;
+  const hist = txns.map(t => { bal += t.amt; return `<tr><td>${fmtDate(t.date,true)}</td><td>${esc(t.no)}</td><td>${esc(t.memo)}${t.applied ? ` <span class="hint">(pays ${esc(t.inv)})</span>` : t.inv ? ` <span class="hint">(${esc(t.inv)})</span>` : ""}</td><td class="amt">${t.amt > 0 ? money(t.amt) : ""}</td><td class="amt">${t.amt < 0 ? money(-t.amt) : ""}</td><td class="amt">${money(bal,false)}</td></tr>`; }).join("");
+  const openRows = r.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}</td><td>${esc(o.memo)}</td><td class="amt">${money(o.amt)}</td><td class="amt">${money(o.open)}</td><td class="amt ${o.late > 0 ? "neg" : ""}">${o.late > 0 ? `${o.late} days late` : "Not yet due"}</td></tr>`).join("");
+  const dlg = $("#ledger");
+  dlg.innerHTML = `<div class="dlg-head"><h2>${p ? esc(p.name) : `Not assigned to a ${w}`}</h2><button class="btn" data-act="close-ledger">Close</button></div>
+    <div class="dlg-body">
+      <p class="hint">${p ? (termsOk(p) ? `${S.party} on ${p.terms}-day terms. ` : `${S.party} with no payment terms; ${S.doc}s are due on their ${S.doc} date. `) : `These entries post to the ${S.word} account without a ${w}. Edit them in the Journal to assign one. `}Balance ${money(r.balance,false)} as of ${fmtDate(asOf)}.</p>
+      ${p ? `<div class="dlg-actions"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="${p.id}">${S.docT}</button><button class="btn" data-act="prefill" data-kind="pay" data-sub="${sub}" data-id="${p.id}">Record payment</button></div>` : ""}
+      ${p ? `<h3>Documents</h3>${attBlock(p.att, "party", p.id, "") || `<p class="hint">No documents.</p>`}` : ""}
+      <h3>Open ${S.doc}s</h3>
+      ${openRows ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>No.</th><th>Date</th><th>Due</th><th>Description</th><th class="amt">Original</th><th class="amt">Open</th><th class="amt">Status</th></tr></thead><tbody>${openRows}</tbody></table></div>` : `<p class="hint">Nothing open.</p>`}
+      ${r.credit ? `<p class="hint">Unapplied credit of ${NF.format(r.credit/100)} will be applied to the next ${S.doc}.</p>` : ""}
+      <h3>History</h3>
+      <div class="st-wrap"><table class="ledger"><thead><tr><th>Date</th><th>Entry</th><th>Description</th><th class="amt">${S.charge}</th><th class="amt">${S.pay}</th><th class="amt">Balance</th></tr></thead><tbody>
+        ${hist || `<tr><td colspan="6" class="hint">No transactions yet.</td></tr>`}</tbody></table></div>
+    </div>`;
+  if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open",""); }
+}
+function prefill(sub, pid, kind){
+  const p = partyById(pid);
+  const ctrl = sortedAccounts().find(a => a.sub === sub), cash = sortedAccounts().find(a => a.cat === "asset-cash");
+  if (!ctrl || (kind === "pay" && !p)) return;
+  if (kind === "doc"){ ui.doc = newDoc(sub, p ? pid : ""); ui.docDone = ""; closeDlg("#ledger"); if (ui.view === "documents") render(); else go("documents"); return; }
+  if (kind === "pay"){
+    dropCash(); ui.cash = null; const c = cashState(sub); cashSelectParty(c, pid);
+    const dlg = $("#ledger"); if (dlg.open) dlg.close();
+    if (ui.view === "cash") render(); else go("cash");
+    return;
+  }
+  const pp = p ? pid : "", cashId = cash ? cash.id : "";
+  const base = {id:null, no:nextJeNo(), date:TODAY, type:"je", invNo:"", due:""};
+  if (kind === "doc"){
+    base.type = sub; base.invNo = nextInvNo(sub);
+    if (sub === "ar"){ base.memo = p ? `Invoice to ${p.name}` : ""; base.lines = [{...blankLine(), a:ctrl.id, p:pp}, blankLine()]; }
+    else { base.memo = p ? `Bill from ${p.name}` : ""; base.lines = [blankLine(), {...blankLine(), a:ctrl.id, p:pp}]; }
+  } else {
+    const oldest = openInvoices(sub, pid)[0], amt = oldest ? centsToInput(oldest.open) : "", ref = oldest ? oldest.no : "";
+    if (sub === "ar"){ base.memo = `Payment from ${p.name}`; base.lines = [{...blankLine(), a:cashId, d:amt}, {...blankLine(), a:ctrl.id, p:pid, inv:ref, c:amt}]; }
+    else { base.memo = `Payment to ${p.name}`; base.lines = [{...blankLine(), a:ctrl.id, p:pid, inv:ref, d:amt}, {...blankLine(), a:cashId, c:amt}]; }
+  }
+  dropDraft(); ui.draft = base;
+  const dlg = $("#ledger"); if (dlg.open) dlg.close();
+  if (ui.view === "journal") render(); else go("journal");
+}
+
+/* ---------- AR and AP subledger detail ---------- */
+function subTabs(sub){
+  const v = (ui.subView || {})[sub] || "overview";
+  return `<div class="seg sub-tabs" role="group" aria-label="View">
+    <button class="btn ${v === "overview" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="overview" aria-pressed="${v === "overview"}">Aging and ${SUBS[sub].doc}s</button>
+    <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
+  </div>`;
+}
+function slState(sub){
+  ui.sl = ui.sl || {};
+  if (!ui.sl[sub]) ui.sl[sub] = {from:fiscalYearOf(TODAY).start, to:TODAY, pid:"", q:""};
+  return ui.sl[sub];
+}
+const slType = (sub, t) => t.isDoc ? (sub === "ar" ? "Invoice" : "Bill") : t.pay ? (sub === "ar" ? "Receipt" : "Payment") : "Journal";
+// Every movement on the receivables or payables accounts, by customer or vendor, with opening and closing balances.
+function slData(sub){
+  const g = slState(sub), per = subTxns(sub, g.to), q = g.q.trim().toLowerCase();
+  const parties = [...partiesOf(SUBS[sub].kind).map(p => ({id:p.id, name:p.name})), {id:"", name:`Not assigned to a ${SUBS[sub].party.toLowerCase()}`}];
+  const groups = [];
+  for (const p of parties){
+    if (g.pid && p.id !== g.pid) continue;
+    const list = per[p.id] || [];
+    let open = 0, ch = 0, pd = 0; const rows = [];
+    for (const t of list){
+      if (t.date < g.from){ open += t.amt; continue; }
+      if (t.amt > 0) ch += t.amt; else pd -= t.amt;
+      rows.push(t);
+    }
+    if (!open && !rows.length) continue;
+    let bal = open;
+    const shown = rows.map(t => { bal += t.amt; return {...t, bal}; }).filter(t => !q || t.memo.toLowerCase().includes(q) || keyOf(t.no).includes(q) || keyOf(t.inv).includes(q) || keyOf(t.pay).includes(q));
+    groups.push({p, open, ch, pd, close:open + ch - pd, rows:shown});
+  }
+  const ctrl = sortedAccounts().filter(a => a.sub === sub && !a.header), s = sums(d => d <= g.to, true);
+  const gl = ctrl.reduce((x, a) => x + nat(a, s[a.id] || 0), 0);
+  return {g, groups, gl, ctrl};
+}
+function renderSubledger(sub){
+  const S = SUBS[sub], {g, groups, gl, ctrl} = slData(sub), LIMIT = 2000;
+  let body = "", count = 0, more = 0;
+  const T = {open:0, ch:0, pd:0, close:0};
+  for (const x of groups){
+    T.open += x.open; T.ch += x.ch; T.pd += x.pd; T.close += x.close;
+    let rows = "";
+    for (const t of x.rows){
+      if (count >= LIMIT){ more++; continue; }
+      count++;
+      rows += `<tr><td>${fmtDate(t.date,true)}</td><td><button class="acct" data-act="edit" data-id="${t.id}" title="Open in the Journal">${esc(t.no)}</button></td>
+        <td>${slType(sub, t)}</td><td>${esc(t.isDoc ? t.inv : t.pay || "")}</td><td>${esc(!t.isDoc && t.inv ? t.inv : "")}</td><td>${esc(t.memo)}</td>
+        <td>${esc(dimLabel(locById(t.loc)))}</td><td>${esc(dimLabel(deptById(t.dept)))}</td>
+        <td class="amt">${t.amt > 0 ? money(t.amt) : ""}</td><td class="amt">${t.amt < 0 ? money(-t.amt) : ""}</td><td class="amt">${money(t.bal, false)}</td></tr>`;
+    }
+    body += `<tbody><tr class="acc"><td colspan="11">${x.p.id ? `<button class="acct" data-act="party" data-sub="${sub}" data-id="${x.p.id}">${esc(x.p.name)}</button>` : esc(x.p.name)}${x.p.id ? ` <span class="hint">${termsOk(partyById(x.p.id)) ? `${partyById(x.p.id).terms}-day terms` : "no terms"}</span>` : ""}</td></tr>
+      <tr class="ob"><td colspan="10">Opening balance at ${fmtDate(g.from,true)}</td><td class="amt">${money(x.open, false)}</td></tr>
+      ${rows}
+      <tr class="cb"><td colspan="8">Totals and closing balance</td><td class="amt">${money(x.ch, false)}</td><td class="amt">${money(x.pd, false)}</td><td class="amt">${money(x.close, false)}</td></tr></tbody>`;
+  }
+  const ok = T.close === gl;
+  const pre = PRESETS;
+  return `<div class="sub-wrap">
+    <div class="panel">
+      <div class="ent-head"><h2>${sub === "ar" ? "Accounts receivable" : "Accounts payable"} subledger</h2>
+        ${downloads ? `<div class="row"><button class="btn" data-act="sl-xlsx" data-sub="${sub}">Download (Excel)</button><button class="btn" data-act="sl-csv" data-sub="${sub}">Download CSV</button></div>` : ""}</div>
+      <p class="hint" style="margin:0 0 10px">Every ${S.doc}, ${sub === "ar" ? "receipt" : "payment"} and journal adjustment posted to ${esc(ctrl.map(acctLabel).join(" and "))}, by ${S.party.toLowerCase()}, with a running balance. Select an entry to open it in the Journal.</p>
+      <div class="period" style="margin:0;max-width:none">
+        <label>From${dateBox(`data-sl="from" data-sub="${sub}"`, g.from)}</label>
+        <label>To${dateBox(`data-sl="to" data-sub="${sub}"`, g.to)}</label>
+        <label>${S.party}<select data-sl="pid" data-sub="${sub}"><option value="">All ${S.parties.toLowerCase()}</option>${partiesOf(S.kind).map(p => `<option value="${p.id}" ${g.pid === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+        <label>Search<input type="search" data-sl="q" data-sub="${sub}" value="${esc(g.q)}" placeholder="Entry, document, description"></label>
+        <div class="presets">${pre.map(([k,l]) => `<button class="btn" data-act="slpreset" data-sub="${sub}" data-preset="${k}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="recon">
+        <div class="fig"><span>Opening</span><span>${money(T.open,false)}</span></div>
+        <div class="fig"><span>${S.charge}</span><span>${money(T.ch,false)}</span></div>
+        <div class="fig"><span>${sub === "ar" ? "Received and credited" : "Paid and credited"}</span><span>${money(T.pd,false)}</span></div>
+        <div class="fig"><span>Closing, ${fmtDate(g.to,true)}</span><span>${money(T.close,false)}</span></div>
+        ${g.pid ? "" : `<div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? `Agrees with the general ledger balance of ${NF.format(gl/100)}.` : `Differs from the general ledger balance of ${NF.format(gl/100)} by ${NF.format(Math.abs(gl - T.close)/100)}.`}</div>`}
+      </div>
+    </div>
+    <div class="panel">
+      ${groups.length ? `<div class="st-wrap"><table class="gl"><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th>Document</th><th>Applied to</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">${S.charge}</th><th class="amt">${sub === "ar" ? "Received" : "Paid"}</th><th class="amt">Balance</th></tr></thead>
+        ${body}
+        <tbody><tr class="tot"><td colspan="8">Total for ${groups.length} ${groups.length === 1 ? S.party.toLowerCase() : S.parties.toLowerCase()}</td><td class="amt">${money(T.ch,false)}</td><td class="amt">${money(T.pd,false)}</td><td class="amt">${money(T.close,false)}</td></tr></tbody></table></div>
+        ${more ? `<p class="hint">Showing the first ${LIMIT.toLocaleString()} lines; ${more.toLocaleString()} more match. Download to see them all.</p>` : ""}`
+        : `<p class="hint">No activity for these filters.</p>`}
+    </div>
+  </div>`;
+}
+function slRows(sub){
+  const S = SUBS[sub], {g, groups} = slData(sub);
+  const out = [[S.party, "Date", "Fiscal year", "Fiscal period", "Entry no.", "Type", "Document no.", "Applied to", "Description", "Location code", "Location", "Department code", "Department", S.charge, sub === "ar" ? "Received" : "Paid", "Balance"]];
+  for (const x of groups){
+    out.push([x.p.name, g.from, "", "", "", "Opening balance", "", "", "", "", "", "", "", "", "", x.open/100]);
+    for (const t of x.rows){
+      const fi = fiscalInfo(t.date), lo = locById(t.loc), de = deptById(t.dept);
+      out.push([x.p.name, t.date, fi.fy.label, fi.period, t.no, slType(sub, t), t.isDoc ? t.inv : t.pay || "", !t.isDoc && t.inv ? t.inv : "", t.memo,
+        lo ? lo.code : "", lo ? lo.name : "", de ? de.code : "", de ? de.name : "", t.amt > 0 ? t.amt/100 : "", t.amt < 0 ? -t.amt/100 : "", t.bal/100]);
+    }
+    out.push([x.p.name, g.to, "", "", "", "Closing balance", "", "", "", "", "", "", "", x.ch/100, x.pd/100, x.close/100]);
+  }
+  return out;
+}
+

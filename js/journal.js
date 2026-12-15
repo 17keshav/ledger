@@ -1,0 +1,288 @@
+"use strict";
+/* ---------- Journal ---------- */
+const keyOf = s => String(s ?? "").trim().toLowerCase();
+function bumpNo(s){ const m = String(s).match(/^(.*?)(\d+)$/); return m ? m[1] + String(+m[2] + 1).padStart(m[2].length, "0") : String(s) + "-1"; }
+function nextNo(list, fallback){
+  let best = null, bn = -1;
+  for (const s of list){ const m = String(s || "").match(/^(.*?)(\d+)$/); if (m && +m[2] > bn){ bn = +m[2]; best = String(s); } }
+  return best ? bumpNo(best) : fallback;
+}
+const jeNoTaken = (no, exceptId) => { const k = keyOf(no); return books.entries.some(e => e.id !== exceptId && keyOf(e.no) === k); };
+// The customer or vendor an invoice or bill is for.
+const docParty = e => (e.lines.find(l => subOf(l.a) === e.inv.kind && l.p) || {}).p || "";
+// Invoice numbers are unique across the company; bill numbers are the vendor's own, so only unique per vendor.
+const sameDoc = (e, kind, no, pid) => e.inv && e.inv.kind === kind && keyOf(e.inv.no) === keyOf(no) && (kind !== "ap" || pid === undefined || docParty(e) === (pid || ""));
+const invNoTaken = (kind, no, exceptId, pid) => books.entries.some(e => e.id !== exceptId && sameDoc(e, kind, no, pid));
+function nextJeNo(){ let n = nextNo(books.entries.map(e => e.no), "JE-00001"); while (jeNoTaken(n)) n = bumpNo(n); return n; }
+// Document kinds on the Journal form: ar invoice, ap bill, cn customer credit note, dn vendor return (debit note).
+const docSub = t => t === "ar" || t === "cn" ? "ar" : t === "ap" || t === "dn" ? "ap" : "";
+const isCredit = t => t === "cn" || t === "dn";
+const cnNoTaken = (kind, no, exceptId) => books.entries.some(e => e.id !== exceptId && e.cn && e.cn.kind === docSub(kind) && keyOf(e.cn.no) === keyOf(no));
+function nextInvNo(kind){
+  if (isCredit(kind)){ let n = nextNo(books.entries.filter(e => e.cn && e.cn.kind === docSub(kind)).map(e => e.cn.no), kind === "cn" ? "CN-0001" : "RTN-0001"); while (cnNoTaken(kind, n)) n = bumpNo(n); return n; }
+  if (kind !== "ar") return "";
+  let n = nextNo(books.entries.filter(e => e.inv && e.inv.kind === kind).map(e => e.inv.no), "INV-1001");
+  while (invNoTaken(kind, n)) n = bumpNo(n);
+  return n;
+}
+const onlyId = list => list && list.length === 1 ? list[0].id : "";
+const blankLine = prev => ({a:"", p:"", inv:"", icl:"", loc:(prev && prev.loc) || onlyId(books.locations), dept:(prev && prev.dept) || onlyId(books.departments), d:"", c:""});
+const newDraft = () => ({id:null, no:nextJeNo(), date:TODAY, memo:"", type:"je", invNo:"", due:"", lines:[blankLine(), blankLine()]});
+function accountOptions(sel){
+  const order = acctTreeOrder();
+  return `<option value="">Choose account</option>` + TYPES.map(([t,label]) => {
+    const list = order.filter(x => CATS[x.a.cat].t === t);
+    return list.length ? `<optgroup label="${label}">${list.map(({a, depth}) => a.header
+      ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>`
+      : `<option value="${a.id}" ${a.id===sel?"selected":""}>${depth ? "\u00a0\u00a0\u00a0" : ""}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>` : "";
+  }).join("");
+}
+function dimOptions(list, sel, word){
+  return `<option value="">Choose ${word}</option>` + [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id===sel?"selected":""}>${esc(dimLabel(x))}</option>`).join("");
+}
+function openInvoices(sub, pid, exceptId){
+  const p = partyById(pid); if (!p) return [];
+  return ageItems(subTxns(sub, "9999-12-31", exceptId)[pid] || [], p.terms, TODAY).items.filter(o => o.no && o.open > 0);
+}
+function partyPicker(l, i){
+  const a = acctById(l.a);
+  if (a && a.ic) return `<select data-l="icl" aria-label="${a.ic === "rec" ? "Due from" : "Due to"} location, line ${i+1}"><option value="">${a.ic === "rec" ? "Due from" : "Due to"} location…</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id===l.icl?"selected":""}>${a.ic === "rec" ? "Due from" : "Due to"} ${esc(dimLabel(x))}</option>`).join("")}</select>`;
+  const sub = subOf(l.a);
+  if (!sub){
+    const og = (label, kind) => { const list = partiesOf(kind); return list.length ? `<optgroup label="${label}">${list.map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</optgroup>` : ""; };
+    return `<select data-l="p" aria-label="Name, line ${i+1}"><option value="">No name</option>${og("Customers","customer")}${og("Vendors","vendor")}</select>`;
+  }
+  const S = SUBS[sub], w = S.party.toLowerCase();
+  let html = `<select data-l="p" aria-label="${S.party}, line ${i+1}"><option value="">Choose ${w}</option>${partiesOf(S.kind).map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}<option value="__new" ${l.p==="__new"?"selected":""}>New ${w}…</option></select>`;
+  if (l.p === "__new") html += `<div class="newparty"><input data-l="np" value="${esc(l.np||"")}" placeholder="${S.party} name" aria-label="New ${w} name"><button class="btn" data-act="addparty-inline" data-i="${i}">Add</button></div>`;
+  else if (partyById(l.p) && ui.draft.type !== sub){
+    const items = openInvoices(sub, l.p, ui.draft.id), cur = keyOf(l.inv);
+    html += `<select class="party" data-l="inv" aria-label="${S.doc} that line ${i+1} pays"><option value="">Apply to oldest ${S.doc}s</option>${items.map(o => `<option value="${esc(o.no)}" ${keyOf(o.no) === cur ? "selected" : ""}>${esc(o.no)}, ${NF.format(o.open/100)} open</option>`).join("")}${l.inv && !items.some(o => keyOf(o.no) === cur) ? `<option value="${esc(l.inv)}" selected>${esc(l.inv)}</option>` : ""}</select>`;
+  }
+  return html;
+}
+function renderJournal(){
+  if (!ui.draft) ui.draft = newDraft();
+  const d = ui.draft;
+  const lineRows = d.lines.map((l,i) => `<tr data-i="${i}">
+      <td><select data-l="a" aria-label="Account, line ${i+1}">${accountOptions(l.a)}</select></td>
+      <td>${partyPicker(l,i)}</td>
+      <td><select data-l="loc" aria-label="Location, line ${i+1}">${dimOptions(books.locations, l.loc, "location")}</select></td>
+      <td><select data-l="dept" aria-label="Department, line ${i+1}">${dimOptions(books.departments, l.dept, "department")}</select></td>
+      <td class="amt"><input class="amt" inputmode="decimal" data-l="d" value="${esc(l.d)}" placeholder="0.00" aria-label="Debit, line ${i+1}"></td>
+      <td class="amt"><input class="amt" inputmode="decimal" data-l="c" value="${esc(l.c)}" placeholder="0.00" aria-label="Credit, line ${i+1}"></td>
+      <td>${d.lines.length > 2 ? `<button class="x" data-act="rmline" data-i="${i}" aria-label="Remove line ${i+1}">×</button>` : ""}</td>
+    </tr>`).join("");
+  const q = ui.filter.trim().toLowerCase();
+  let list = [...books.entries].reverse();
+  if (q) list = list.filter(e => e.memo.toLowerCase().includes(q) || keyOf(e.no).includes(q) || (e.inv && keyOf(e.inv.no).includes(q)) || (e.cn && keyOf(e.cn.no).includes(q)) || (e.pay && keyOf(e.pay.no).includes(q)) || e.lines.some(l => lineLabel(l).toLowerCase().includes(q) || keyOf(l.inv).includes(q)) || e.date.includes(q));
+  const total = list.length;
+  list = list.slice(0, ui.shown);
+  const lbl = l => lineLabel(l) + (l.inv ? `, pays ${l.inv}` : "");
+  const dims = l => { const x = [locById(l.loc), deptById(l.dept)].filter(Boolean).map(dimLabel); return x.length ? ` <span class="hint">${esc(x.join(", "))}</span>` : ""; };
+  const entries = list.map(e => {
+    const dr = e.lines.filter(l => l.d), cr = e.lines.filter(l => l.c);
+    return `<div class="entry ${ui.flashId===e.id?"flash":""}">
+      <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
+        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
+        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button><button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
+      <table class="mini"><tbody>
+        ${dr.map(l => `<tr><td>${esc(lbl(l))}${dims(l)}</td><td class="amt">${money(l.d)}</td><td class="amt"></td></tr>`).join("")}
+        ${cr.map(l => `<tr><td class="cr">${esc(lbl(l))}${dims(l)}</td><td class="amt"></td><td class="amt">${money(l.c)}</td></tr>`).join("")}
+      </tbody></table>${attBlock(e.att, "entry", e.id, "")}</div>`;
+  }).join("");
+  ui.flashId = null;
+  const notice = ui.notice; ui.notice = "";
+  const isInv = d.type !== "je", w = {ar:"invoice", ap:"bill", cn:"credit note", dn:"vendor return"}[d.type] || "bill";
+  return `<div class="journal">
+    <section class="panel" id="entry-form">
+      <h2>${d.id ? "Edit journal entry" : "New journal entry"}</h2>
+      <p class="hint">Every entry needs a unique entry number and must balance. Each line needs a location and a department; a name is optional except on receivables and payables lines. Customer invoices and vendor bills also need a unique invoice or bill number.</p>
+      <div class="fields hdr">
+        <label>Entry no.<input data-f="no" value="${esc(d.no)}" autocomplete="off"></label>
+        <label>Date${dateBox(`data-f="date"`, d.date)}</label>
+        <label>Type<select data-f="type"><option value="je" ${d.type==="je"?"selected":""}>Journal entry</option><option value="ar" ${d.type==="ar"?"selected":""}>Customer invoice</option><option value="ap" ${d.type==="ap"?"selected":""}>Vendor bill</option><option value="cn" ${d.type==="cn"?"selected":""}>Customer credit note</option><option value="dn" ${d.type==="dn"?"selected":""}>Vendor return</option></select></label>
+        ${isCredit(d.type) ? `<label>${d.type === "cn" ? "Credit note no." : "Return no."}<input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
+          <p class="hint" style="margin:0;align-self:end;grid-column:span 2">${d.type === "cn" ? "On the receivables line below, choose the invoice this credits, or leave it to settle the oldest invoices. Returned items go back into stock at the cost they left at." : "On the payables line below, choose the bill this reduces. Returned items leave stock at FIFO cost; any difference from the credit you get goes to Inventory adjustments."}</p>`
+        : isInv ? `<label>${d.type === "ar" ? "Invoice no." : "Vendor’s bill no."}<input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
+          <label>Due date${dateBox(`data-f="due"`, d.due)}</label>
+          <p class="hint" style="margin:0;align-self:end">Leave the due date blank to use the ${d.type === "ar" ? "customer" : "vendor"}’s payment terms. With no terms, it’s due on the ${d.type === "ar" ? "invoice" : "bill"} date.</p>` : ""}
+        <label class="wide">Description<input data-f="memo" value="${esc(d.memo)}" placeholder="${isInv ? `For example, ${w} for March deliveries` : "For example, paid March rent"}"></label>
+      </div>
+      ${itemRowsBlock(d)}
+      <div class="lines-wrap"><table class="lines">
+        <thead><tr><th>Account</th><th>Name</th><th>Location</th><th>Department</th><th class="amt">Debit</th><th class="amt">Credit</th><th></th></tr></thead>
+        <tbody>${lineRows}</tbody>
+        <tfoot><tr><td colspan="4"><button class="btn" data-act="addline">Add line</button></td><td class="amt" id="tot-d"></td><td class="amt" id="tot-c"></td><td></td></tr></tfoot>
+      </table></div>
+      ${attBlock(d.att, "draft", "", "Supporting documents") || `<p class="hint">Supporting documents can be attached once file uploads are available in this view.</p>`}
+      <div class="form-foot"><span class="msg" id="balmsg"></span>
+        <button class="btn" data-act="icfix" id="icfix" hidden>Add intercompany lines</button>
+        <button class="btn" data-act="negok" id="negok" hidden>Post anyway</button>
+        ${d.id ? `<button class="btn" data-act="cancel">Cancel edit</button>` : `<button class="btn" data-act="cancel">Clear</button>`}
+        <button class="btn primary" data-act="save" id="savebtn">${d.id ? "Save changes" : "Save entry"}</button></div>
+    </section>
+    <section class="panel">
+      <div class="ent-head"><h2>Entries <span class="hint">(${books.entries.length})</span></h2>
+        <input type="search" data-f="filter" value="${esc(ui.filter)}" placeholder="Search by number, description, account or date" aria-label="Search entries">
+        <button class="btn" data-act="imp-open" data-type="je">Import entries</button></div>
+      ${notice ? `<p class="msg ok" style="font-size:.9rem;margin:0 0 8px">${esc(notice)}</p>` : ""}
+      ${entries || `<p class="hint">${q ? "No entries match that search." : "No entries yet. Your saved entries will appear here, newest first, or you can import them from a CSV or Excel file."}</p>`}
+      ${total > ui.shown ? `<div class="more"><button class="btn" data-act="more">Show more (${total - ui.shown} older)</button></div>` : ""}
+    </section>
+  </div>`;
+}
+function draftState(){
+  const d = ui.draft; let td = 0, tc = 0, bad = false, used = 0;
+  const IR = itemRowLines(d), all = [...d.lines, ...IR.lines];
+  for (const l of all){
+    const dv = parseAmt(l.d), cv = parseAmt(l.c);
+    if (isNaN(dv) || isNaN(cv)) { bad = true; continue; }
+    if ((dv || cv) && !l.a) bad = "acct";
+    else if ((dv || cv) && acctById(l.a) && acctById(l.a).header) bad = "header";
+    else if ((dv || cv) && subOf(l.a) && !partyById(l.p)) bad = bad || "party";
+    else if ((dv || cv) && !locById(l.loc)) bad = bad || "loc";
+    else if ((dv || cv) && !deptById(l.dept)) bad = bad || "dept";
+    else if ((dv || cv) && acctById(l.a).ic && (!locById(l.icl) || l.icl === l.loc)) bad = bad || "icl";
+    if (dv || cv) used++;
+    td += dv; tc += cv;
+  }
+  let hdr = "";
+  if (!d.no.trim()) hdr = "Enter an entry number.";
+  else if (jeNoTaken(d.no, d.id)) hdr = `Entry number ${d.no.trim()} is already used.`;
+  else if (isCredit(d.type)){
+    const sub = docSub(d.type), S = SUBS[sub], w = d.type === "cn" ? "credit note" : "return";
+    const cl = d.lines.filter(l => subOf(l.a) === sub && (parseAmt(l.d) || parseAmt(l.c)));
+    const net = cl.reduce((x,l) => x + S.sign * ((parseAmt(l.d)||0) - (parseAmt(l.c)||0)), 0);
+    if (!d.invNo.trim()) hdr = `Enter the ${w} number.`;
+    else if (cnNoTaken(d.type, d.invNo, d.id)) hdr = `${d.type === "cn" ? "Credit note" : "Return"} number ${d.invNo.trim()} is already used.`;
+    else if (!cl.length) hdr = `A ${w} needs a line on the ${S.word} account.`;
+    else if (new Set(cl.map(l => l.p)).size > 1) hdr = `All ${S.word} lines on a ${w} must be for the same ${S.party.toLowerCase()}.`;
+    else if (net >= 0) hdr = `A ${w} must ${d.type === "cn" ? "credit" : "debit"} the ${S.word} account.`;
+  }
+  else if (d.type !== "je"){
+    const S = SUBS[d.type], w = d.type === "ar" ? "invoice" : "bill";
+    const cl = d.lines.filter(l => subOf(l.a) === d.type && (parseAmt(l.d) || parseAmt(l.c)));
+    const net = cl.reduce((x,l) => x + S.sign * ((parseAmt(l.d)||0) - (parseAmt(l.c)||0)), 0);
+    const dp = partyById((cl.find(l => l.p) || {}).p);
+    if (!d.invNo.trim()) hdr = `Enter the ${w} number.`;
+    else if (invNoTaken(d.type, d.invNo, d.id, d.type === "ap" ? (dp ? dp.id : "") : undefined)) hdr = d.type === "ap" ? `Bill number ${d.invNo.trim()} is already used for ${dp ? dp.name : "this vendor"}.` : `Invoice number ${d.invNo.trim()} is already used.`;
+    else if (!cl.length) hdr = `A ${w} needs a line on the ${S.word} account.`;
+    else if (new Set(cl.map(l => l.p)).size > 1) hdr = `All ${S.word} lines on a ${w} must be for the same ${S.party.toLowerCase()}.`;
+    else if (net <= 0) hdr = `A ${w} must ${d.type === "ar" ? "debit" : "credit"} the ${S.word} account.`;
+  }
+  if (IR.probs.length && !bad) bad = "item";
+  let negfix = false;
+  if (!hdr && !bad){ const sh = stockShort(d); if (sh.length && !d.negOk){ hdr = `Not enough stock: ${sh.slice(0, 3).join("; ")}${sh.length > 3 ? `, and ${sh.length - 3} more` : ""}.`; negfix = true; } }
+  let icfix = false;
+  if (!hdr && !bad && td === tc){
+    const pairs = icPairs(all.map(l => ({loc:l.loc, dept:l.dept, d:parseAmt(l.d) || 0, c:parseAmt(l.c) || 0})));
+    if (pairs.length){
+      const off = pairs.map(p => `${dimLabel(locById(p.payLoc))} has ${NF.format(p.amt/100)} more debits`).join("; ");
+      hdr = `Each location must balance on its own: ${off}.`; icfix = true;
+    }
+  }
+  return {td, tc, bad, used, hdr, icfix, negfix, itemProb: IR.probs[0] || ""};
+}
+function updateTotals(){
+  const s = draftState(), msg = $("#balmsg"), btn = $("#savebtn");
+  if (!msg) return;
+  $("#tot-d").innerHTML = money(s.td,false); $("#tot-c").innerHTML = money(s.tc,false);
+  let text = "", ok = false;
+  if (s.bad === true) text = "Amounts must be positive numbers.";
+  else if (s.bad === "acct") text = "Choose an account for each line with an amount.";
+  else if (s.bad === "party") text = "Choose a customer or vendor for each receivables or payables line.";
+  else if (s.bad === "header") text = "Header accounts can’t be posted to. Choose one of their sub-accounts.";
+  else if (s.bad === "loc") text = "Choose a location for each line with an amount.";
+  else if (s.bad === "dept") text = "Choose a department for each line with an amount.";
+  else if (s.bad === "icl") text = "Choose the other location on each intercompany line.";
+  else if (s.bad === "item") text = s.itemProb + ".";
+  else if (!s.td && !s.tc) text = s.hdr && /already used/.test(s.hdr) ? s.hdr : "Enter amounts to begin.";
+  else if (s.td !== s.tc) text = `Out of balance by ${NF.format(Math.abs(s.td - s.tc)/100)}`;
+  else if (s.used < 2) text = "An entry needs at least two lines.";
+  else if (!ui.draft.date) text = "Pick a date.";
+  else if (s.hdr) text = s.hdr;
+  else { text = "Balanced"; ok = true;
+    const ids = (books.items || []).length ? invAcctIds() : new Set();
+    if (ui.draft.lines.some(l => ids.has(l.a) && !l.item && (parseAmt(l.d) || parseAmt(l.c)))) text = "Balanced. Note: a line posts to an inventory account without an item, so stock values won’t include it. Use item lines, Opening stock or Link balance instead.";
+  }
+  msg.textContent = text; msg.className = "msg " + (ok ? "ok" : (s.td || s.tc || /already used/.test(text) ? "bad" : ""));
+  btn.disabled = !ok;
+  const fix = $("#icfix"); if (fix) fix.hidden = !(s.icfix && text === s.hdr);
+  const nok = $("#negok"); if (nok) nok.hidden = !(s.negfix && text === s.hdr);
+}
+function saveDraft(){
+  const s = draftState(); if (s.bad || s.td !== s.tc || !s.td || s.used < 2 || s.hdr || !ui.draft.date) return;
+  const d = ui.draft;
+  const lines = d.lines.map(l => {
+    const sub = subOf(l.a), out = {a:l.a, d:parseAmt(l.d), c:parseAmt(l.c), loc:l.loc, dept:l.dept};
+    if (partyById(l.p)) out.p = l.p;
+    if (l.m) out.m = l.m;
+    if (sub && l.inv && sub !== d.type) out.inv = l.inv;
+    if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    return out;
+  }).filter(l => l.d || l.c || l.auto || l.item);
+  const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
+  const srcE = d.type === "cn" && srcNo ? books.entries.find(e => e.inv && e.inv.kind === "ar" && keyOf(e.inv.no) === keyOf(srcNo)) : null;
+  for (const r of itemRowLines(d).lines){
+    const it = itemById(r.item), L = r.loc, D = r.dept, inv = it.inv || invDefaults().inv, cogs = it.cogs || invDefaults().cogs, ag = "g" + uid();
+    if (d.type === "ap") lines.push({a:r.a, d:r.amt, c:0, loc:L, dept:D, item:r.item, qty:r.iq, m:it.name});
+    else if (d.type === "cn"){
+      lines.push({a:r.a, d:r.amt, c:0, loc:L, dept:D, item:r.item, sq:-r.iq, m:it.name, ...(r.txr ? {txr:r.txr} : {})});
+      const src = srcE ? {src:srcE.id} : {};
+      if (d.dmg) lines.push({a:cogs, d:0, c:0, loc:L, dept:D, item:r.item, auto:"cogs", ag, rq:r.iq, ...src}, {a:adjAcct(), d:0, c:0, loc:L, dept:D, item:r.item, auto:"adj", ag});
+      else lines.push({a:inv, d:0, c:0, loc:L, dept:D, item:r.item, qty:r.iq, auto:"in", ag, ...src}, {a:cogs, d:0, c:0, loc:L, dept:D, item:r.item, auto:"cogs", ag});
+    }
+    else if (d.type === "dn") lines.push({a:inv, d:0, c:0, loc:L, dept:D, item:r.item, qty:-r.iq, auto:"out", ag, m:it.name}, {a:adjAcct(), d:0, c:0, loc:L, dept:D, item:r.item, auto:"adj", ag, fix:r.amt});
+    else {
+      const ag = "g" + uid();
+      lines.push({a:r.a, d:0, c:r.amt, loc:r.loc, dept:r.dept, item:r.item, sq:r.iq, m:it.name, ...(r.txr ? {txr:r.txr} : {})},
+        {a:it.cogs || invDefaults().cogs, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, auto:"cogs", ag},
+        {a:it.inv || invDefaults().inv, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
+    }
+  }
+  const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
+  if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
+  else if (d.type !== "je"){
+    const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
+    entry.inv = {kind:d.type, no:d.invNo.trim(), due: d.due || dueFor(d.date, p)};
+  }
+  if (d.id){ const i = books.entries.findIndex(e => e.id === d.id); if (i >= 0) books.entries[i] = entry; else books.entries.push(entry); }
+  else books.entries.push(entry);
+  if (d.removed && assets){ for (const aid of d.removed) if (!(entry.att || []).some(a => a.id === aid)) assets.delete(aid).catch(() => {}); }
+  sortEntries(books.entries);
+  ui.flashId = entry.id;
+  const keepDate = entry.date;
+  ui.draft = newDraft(); ui.draft.date = keepDate;
+  persist(); render();
+}
+function draftFromEntry(e){
+  const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
+    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+  const dk = e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : "";
+  if (e.cn){ d.type = dk; d.invNo = e.cn.no; d.dmg = !!e.cn.dmg; d.due = ""; }
+  if (dk){
+    const isRow = l => dk === "ar" ? l.sq > 0 : dk === "ap" ? (l.item && l.qty > 0 && !l.auto) : dk === "cn" ? l.sq < 0 : (l.auto === "adj" && l.fix != null);
+    const rows = e.lines.filter(isRow).map(l => {
+      const q = dk === "dn" ? -((e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 0) : Math.abs(l.sq || l.qty);
+      const v = dk === "ar" ? l.c - l.d : dk === "dn" ? l.fix : l.d - l.c, it = itemById(l.item);
+      return {t:itemLabel(it), q:String(q), p:q ? (Math.round(v / q) / 100).toFixed(2) : "", loc:l.loc || "", dept:l.dept || "", ...(l.txr ? {txr:l.txr} : {})}; });
+    if (rows.length){
+      // Automatic cost lines are rebuilt when the document is saved again.
+      const drop = new Set(e.lines.filter(l => isRow(l) || l.ag).map(l => e.lines.indexOf(l)));
+      d.lines = d.lines.filter((_, i) => !drop.has(i)); d.items = rows;
+      while (d.lines.length < 2) d.lines.push(blankLine());
+    }
+  }
+  return d;
+}
+function editEntry(id){
+  const e = books.entries.find(x => x.id === id); if (!e) return;
+  if (!ui.draft || ui.draft.id !== e.id) dropDraft();
+  ui.draft = draftFromEntry(e);
+  const dl = $("#ledger"); if (dl.open) dl.close();
+  const scroll = () => { const f = $("#entry-form"); if (f) f.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block:"start"}); };
+  if (ui.view !== "journal"){ go("journal"); setTimeout(scroll, 80); } else { render(); scroll(); }
+}
+

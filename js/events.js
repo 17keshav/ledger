@@ -1,0 +1,470 @@
+"use strict";
+/* ---------- Two-step confirm for destructive buttons ---------- */
+function armed(btn){
+  if (btn.dataset.armed) return true;
+  const label = btn.textContent;
+  btn.dataset.armed = "1"; btn.classList.add("armed"); btn.textContent = "Click again to confirm";
+  setTimeout(() => { if (btn.isConnected){ delete btn.dataset.armed; btn.classList.remove("armed"); btn.textContent = label; } }, 3500);
+  return false;
+}
+
+/* ---------- Events ---------- */
+const closeDlg = sel => { const d = $(sel); if (d.open){ d.close ? d.close() : d.removeAttribute("open"); } };
+function glSet(patch){ Object.assign(glState(), patch); render(); }
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act;
+  if (act === "go"){ ui.addingCompany = false; go(b.dataset.view); }
+  else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
+  else if (act === "co-cancel"){ ui.addingCompany = false; ui.setup = null; render(); }
+  else if (act === "co-open") switchCompany(b.dataset.id);
+  else if (act === "co-remove"){ if (!armed(b)) return; removeCompany(b.dataset.id); }
+  else if (act === "tabs-scroll"){ const n = $("#tabs"); n.scrollBy({left:+b.dataset.v * Math.max(120, n.clientWidth * 0.7)}); }
+  else if (act === "sample" && books && ui.addingCompany){ startNewCompany(sampleBooks()).then(() => { ui.loc = ""; ui.dept = ""; setPreset("ytd"); persist(); go("profit-and-loss"); render(); }); }
+  else if (act === "sample" && !books){ startNewCompany(sampleBooks()).then(() => { setPreset("ytd"); persist(); go("profit-and-loss"); render(); }); }
+  else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; ui.loc = ""; ui.dept = ""; setPreset("ytd"); persist(); go("profit-and-loss"); }
+  else if (act === "create") createCompany(!!b.dataset.import);
+  else if (act === "cal-sunday"){ const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (s && s.start) s.start = addDays(s.start, -DOW(s.start)); render(); }
+  else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }
+  else if (act === "cal-reset"){ ui.calDraft = null; render(); }
+  else if (act === "erase"){ if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
+  else if (act === "preset"){ setPreset(b.dataset.preset); render(); }
+  else if (act === "plview"){ ui.plView = b.dataset.v; savePeriod(); render(); }
+  else if (act === "cmp"){ ui.cmp = b.dataset.v; savePeriod(); render(); }
+  else if (act === "cmp-go"){ ui.cmp = b.dataset.v; savePeriod(); go(b.dataset.view); }
+  else if (act === "gl-back"){ const g = glState(); if (g.restore){ ui.loc = g.restore.loc; ui.dept = g.restore.dept; ui.cmp = g.restore.cmp; } go(g.back || "profit-and-loss"); }
+  else if (act === "cal-year"){ ui.calYear = b.dataset.v; render(); }
+  else if (act === "dims-csv"){ const k = b.dataset.kind; saveFile(`${k === "loc" ? "locations" : "departments"}-${TODAY}.csv`, csvBlob(dimRows(k))); }
+  else if (act === "dims-xlsx"){ const k = b.dataset.kind; xlsxSave(`${k === "loc" ? "locations" : "departments"}-${TODAY}.xlsx`, [{name:k === "loc" ? "Locations" : "Departments", rows:dimRows(k), widths:[8,30,10,12,18,18]}]); }
+  else if (act === "cal-csv"){ saveFile(`fiscal-calendar-weeks-${TODAY}.csv`, csvBlob(calRows().wRows)); }
+  else if (act === "cal-xlsx"){ const r = calRows(); xlsxSave(`fiscal-calendar-${TODAY}.xlsx`, [{name:"Fiscal years", rows:r.fyRows, widths:[12,12,12,8,8]}, {name:"Periods", rows:r.pRows, widths:[12,8,18,12,12,10,10,8]}, {name:"Weeks", rows:r.wRows, widths:[12,8,14,14,8,8]}]); }
+  else if (act === "gpreset"){ const r = presetRange(b.dataset.preset); glSet({from:r.from, to:r.to}); }
+  else if (act === "drill") openDrill(b.dataset.k);
+  else if (act === "gl-csv") glCsv();
+  else if (act === "coa-csv") coaCsv();
+  else if (act === "acct-full"){ try { localStorage.setItem("ledger-acct-full", accFull() ? "0" : "1"); } catch(e){} render(); }
+  else if (act === "acct-cols-reset"){ acctColsCache = [...ACCT_COL_DEFAULT]; saveAcctCols(); render(); }
+  else if (act === "coa-xlsx") coaXlsx();
+  else if (act === "addcat"){
+    const inp = $("#nc-name"), name = inp.value.trim(), base = $("#nc-base").value;
+    if (!name){ inp.focus(); return; }
+    if (Object.values(CATS).some(c => keyOf(c.label) === keyOf(name))){ inp.select(); return; }
+    (books.categories || (books.categories = [])).push({id:"k" + uid(), name, base}); persist(); render();
+  }
+  else if (act === "delcat"){ if (!armed(b)) return; books.categories = books.categories.filter(c => c.id !== b.dataset.id); persist(); render(); }
+  else if (act === "pdf") invoicePdf(b.dataset.id);
+  else if (act === "close-ledger") closeDlg("#ledger");
+  else if (act === "addline"){ const L = ui.draft.lines; L.push(blankLine(L[L.length-1])); render(); const sels = document.querySelectorAll('select[data-l="a"]'); sels[sels.length-1]?.focus(); }
+  else if (act === "rmline"){ ui.draft.lines.splice(+b.dataset.i, 1); render(); }
+  else if (act === "save") saveDraft();
+  else if (act === "att-del"){ if (!armed(b)) return; attRemove(b.dataset.owner, b.dataset.id, b.dataset.aid); }
+  else if (act === "dt-install"){ desktop.install.request().then(r => { installState = r === "installed" ? "installed" : installState; render(); }).catch(() => {}); }
+  else if (act === "bk-on") enableLocalBackup();
+  else if (act === "bk-off") disableLocalBackup();
+  else if (act === "bk-now") runLocalBackup();
+  else if (act === "bk-open") desktop.shell.openPath(bkPath()).catch(e => { bk.error = `Couldn’t open the folder (${String(e.message || e).slice(0, 80)}).`; render(); });
+  else if (act === "bk-perms") desktop.permissions.manage().then(startDesktop).catch(() => {});
+  else if (act === "backup") saveFile(`ledger-backup-${TODAY}.json`, backupBlob());
+  else if (act === "restore-go"){ if (!armed(b)) return; restoreBackup(); }
+  else if (act === "restore-cancel"){ ui.restore = null; render(); }
+  else if (act === "subview"){ ui.subView = {...(ui.subView || {}), [b.dataset.sub]:b.dataset.v}; render(); }
+  else if (act === "slpreset"){ const r = presetRange(b.dataset.preset), g = slState(b.dataset.sub); g.from = r.from; g.to = r.to; render(); }
+  else if (act === "sl-csv"){ const sub = b.dataset.sub, g = slState(sub); saveFile(`${sub}-subledger-${g.from}-to-${g.to}.csv`, csvBlob(slRows(sub))); }
+  else if (act === "sl-xlsx"){ const sub = b.dataset.sub, g = slState(sub); xlsxSave(`${sub}-subledger-${g.from}-to-${g.to}.xlsx`, [{name:sub === "ar" ? "AR subledger" : "AP subledger", rows:slRows(sub), widths:[28,11,10,8,11,10,12,12,34,8,22,8,18,12,12,12]}]); }
+  else if (act === "cash-kind"){ dropCash(); ui.cash = null; cashState(b.dataset.v); ui.cash.done = ""; render(); }
+  else if (act === "cash-auto"){ cashAuto(); render(); }
+  else if (act === "cash-clear"){ ui.cash.apply = {}; render(); }
+  else if (act === "cash-save") cashSave();
+  else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
+  else if (act === "inv-more"){ invState().shown += 500; render(); }
+  else if (act === "item-open"){ ui.itemMsg = ""; openItem(b.dataset.id); }
+  else if (act === "item-add") addItem();
+  else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
+  else if (act === "items-csv") itemsCsv();
+  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["Code","Name","Unit","Barcode or SKU","Category","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","each","012345678905","Coffee","14.50","40","11200","40100","50000"]]));
+  else if (act === "stock-csv"){ const S = invState(), by = stockSums(S.asOf || TODAY, S.loc); saveFile(`stock-on-hand-${S.asOf || TODAY}.csv`, csvBlob([["Item code","Item name","Location code","Location","Quantity","Value"], ...[...by.values()].filter(s => s.q || s.v).map(s => { const x = itemById(s.item) || {}, lo = locById(s.loc) || {}; return [x.code, x.name, lo.code, lo.name, s.q, dec(Math.round(s.v))]; })])); }
+  else if (act === "sales-csv"){ const S = invState(), r = new Map(); for (const e of books.entries){ if (e.date < S.from || e.date > S.to) continue; for (const l of e.lines){ if (!l.item || (S.loc && l.loc !== S.loc)) continue; const t = r.get(l.item) || (r.set(l.item, {q:0, rev:0, cost:0}), r.get(l.item)); if (l.sq){ t.q += l.sq; t.rev += l.c - l.d; } else if (l.auto === "cogs") t.cost += l.d - l.c; } }
+    saveFile(`sales-by-item-${S.from}-to-${S.to}.csv`, csvBlob([["Item code","Item name","Quantity sold","Sales","Cost of sales","Margin"], ...[...r.entries()].map(([id, t]) => { const x = itemById(id) || {}; return [x.code, x.name, t.q, dec(t.rev), dec(Math.round(t.cost)), dec(Math.round(t.rev - t.cost))]; })])); }
+  else if (act === "mv-add"){ const S = invState(), M = S[S.tab]; M.rows.push({t:"", q:"", c:"", loc:(M.rows[M.rows.length - 1] || {}).loc || ""}); render(); }
+  else if (act === "mv-rm"){ const S = invState(), M = S[S.tab]; M.rows.splice(+b.dataset.i, 1); if (!M.rows.length) M.rows.push({t:"", q:"", c:""}); render(); }
+  else if (act === "mv-post" && b.dataset.kind === "link") postLink();
+  else if (act === "mv-post"){ const S = invState(), kind = b.dataset.kind, res = postMove(kind, S[kind]);
+    if (res.err){ S.msg = res.err; S.done = ""; render(); return; }
+    persist(); S.msg = ""; S.done = `Posted ${kind === "opening" ? "opening stock" : "the transfer"} as ${res.entry.no}.`; S[kind] = null; render(); }
+  else if (act === "cn-clear"){ invState().count.counts = {}; render(); }
+  else if (act === "cn-post") postCount();
+  else if (act === "tax-add"){
+    const name = $("#tx-name").value.trim(), parts = parseParts($("#tx-parts").value, name), T = ui.tax || {};
+    if (!name){ $("#tx-name").focus(); return; }
+    if (!parts){ T.msg = "Enter the parts as a name and a percent each, separated by semicolons, such as “Texas 6.25; Dallas city 1”."; ui.tax = T; render(); return; }
+    if (taxRates().some(r => keyOf(r.name) === keyOf(name))){ T.msg = `${name} already exists.`; ui.tax = T; render(); return; }
+    (books.taxRates || (books.taxRates = [])).push({id:"t" + uid(), name, parts, acct:taxAcct()}); T.msg = ""; persist(); render();
+  }
+  else if (act === "tax-del"){ if (!armed(b)) return; books.taxRates = taxRates().filter(r => r.id !== b.dataset.id); persist(); render(); }
+  else if (act === "tax-pay"){
+    const a = acctById(b.dataset.id), v = +b.dataset.v, bank = bankAccounts()[0], d = bkDefaultDims();
+    dropDraft(); ui.draft = {...newDraft(), memo:`Sales tax payment, ${fmtDate((ui.tax || {}).to || TODAY)}`, lines:[{...blankLine(), a:a.id, d:centsToInput(v), loc:d.loc, dept:d.dept}, {...blankLine(), a:bank ? bank.id : "", c:centsToInput(v), loc:d.loc, dept:d.dept}]};
+    go("journal");
+  }
+  else if (act === "tax-csv"){
+    const T = ui.tax, g = new Map();
+    for (const e of books.entries){ if (e.date < T.from || e.date > T.to) continue; for (const l of e.lines){ if (!l.tx || (T.loc && l.loc !== T.loc)) continue; const k = l.tx.p + "|" + l.tx.rate, x = g.get(k) || (g.set(k, {p:l.tx.p, rate:l.tx.rate, base:0, tax:0}), g.get(k)); x.base += (l.c - l.d >= 0 ? 1 : -1) * l.tx.base; x.tax += l.c - l.d; } }
+    saveFile(`sales-tax-${T.from}-to-${T.to}.csv`, csvBlob([["Part","Rate %","Taxable sales","Tax"], ...[...g.values()].map(x => [x.p, x.rate, dec(x.base), dec(x.tax)])]));
+  }
+  else if (act === "doc-new"){ ui.doc = newDoc(b.dataset.v); ui.docDone = ""; render(); }
+  else if (act === "doc-addline"){ const D = docState(); D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D)); render(); }
+  else if (act === "doc-rm"){ const D = docState(); D.lines.splice(+b.dataset.i, 1); if (!D.lines.length) D.lines.push(blankDocLine(D)); render(); }
+  else if (act === "doc-cancel"){ ui.doc = newDoc(docState().kind); ui.docDone = ""; render(); }
+  else if (act === "doc-save") docSave(!!b.dataset.new);
+  else if (act === "doc-more"){ ui.docShown = (ui.docShown || 50) + 100; render(); }
+  else if (act === "doc-edit"){ const e = books.entries.find(x => x.id === b.dataset.id); if (!e) return; ui.doc = docFromEntry(e); ui.docDone = ""; closeDlg("#ledger"); if (ui.view === "documents") render(); else go("documents"); setTimeout(() => { const f = $("#doc-form"); if (f) f.scrollIntoView({block:"start"}); }, 60); }
+  else if (act === "negok"){ if (ui.draft){ ui.draft.negOk = true; updateTotals(); } }
+  else if (act === "it-add"){ const I = ui.draft.items || (ui.draft.items = []); I.push(blankItemRow(I[I.length - 1])); render(); }
+  else if (act === "it-rm"){ ui.draft.items.splice(+b.dataset.i, 1); if (!ui.draft.items.length) ui.draft.items.push(blankItemRow()); syncCtrlAmount(); render(); }
+  else if (act === "bk-add-acct") bkAddAccount();
+  else if (act === "bk-clear"){ const B = bkState(); B.rows = null; B.done = ""; B.msg = ""; render(); }
+  else if (act === "bk-cols"){ const B = bkState(); B.mode = B.mode === "single" ? "split" : "single"; B.sign = ""; bkParse(); render(); }
+  else if (act === "bk-flip"){ const B = bkState(); B.sign = B.sign === "out" ? "in" : "out"; bkParse(); render(); }
+  else if (act === "bk-all"){ const B = bkState(), on = b.dataset.v === "1"; for (const r of B.rows || []) r.include = on && !r.bad && !r.dup; render(); }
+  else if (act === "bk-more"){ ui.bankShown = (ui.bankShown || 300) + 300; render(); }
+  else if (act === "bk-post") bkPost();
+  else if (act === "bk-rule-del"){ if (!armed(b)) return; books.bankRules = bkRules().filter(r => r.id !== b.dataset.id); persist(); if (ui.bank && ui.bank.rows) bkSuggest(); render(); }
+  else if (act === "bk-rule-add"){
+    const inp = $("#bk-rule-text"), text = inp.value.trim(), acct = $("#bk-rule-acct").value;
+    if (!text){ inp.focus(); return; } if (!acctById(acct)) return;
+    bkRules().push({id:"r" + uid(), contains:text, acct}); persist(); if (ui.bank && ui.bank.rows) bkSuggest(); render();
+  }
+  else if (act === "icfix"){
+    const rec = icAcct("rec"), pay = icAcct("pay");
+    if (!rec || !pay){ setStatus("Add intercompany receivable and payable accounts on the Accounts tab first", true); return; }
+    const L = ui.draft.lines, extra = icLines(icPairs(L.map(l => ({loc:l.loc, dept:l.dept, d:parseAmt(l.d) || 0, c:parseAmt(l.c) || 0}))), rec.id, pay.id);
+    for (const x of extra) L.push({...blankLine(), a:x.a, loc:x.loc, dept:x.dept || "", icl:x.icl, d:centsToInput(x.d), c:centsToInput(x.c)});
+    render();
+  }
+  else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); render(); }
+  else if (act === "edit") editEntry(b.dataset.id);
+  else if (act === "del"){ if (!armed(b)) return; const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
+  else if (act === "more"){ ui.shown += 100; render(); }
+  else if (act === "inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
+  else if (act === "addacc") addAccount();
+  else if (act === "delacc"){ if (!armed(b)) return; books.accounts = books.accounts.filter(a => a.id !== b.dataset.id); persist(); render(); }
+  else if (act === "adddim"){
+    const k = b.dataset.kind, inp = $(`#nd-${k}`), name = inp.value.trim(), list = k === "loc" ? books.locations : books.departments;
+    let code = $(`#ndc-${k}`).value.trim();
+    ui.dimMsg = null;
+    if (!name){ inp.focus(); return; }
+    if (list.some(x => keyOf(x.name) === keyOf(name))){ ui.dimMsg = {kind:k, text:`${name} already exists.`}; render(); return; }
+    const taken = new Set([...books.locations, ...books.departments].map(x => x.code));
+    if (code && !DIM_CODE.test(code)){ ui.dimMsg = {kind:k, text:"Codes are 3 digits, such as 103."}; render(); return; }
+    if (code && taken.has(code)){ ui.dimMsg = {kind:k, text:`Code ${code} is already used.`}; render(); return; }
+    if (!code){ let n = k === "loc" ? 101 : 201; while (taken.has(String(n)) && n < 999) n++; code = String(n); }
+    list.push({id:(k === "loc" ? "l" : "d") + uid(), code, name}); persist(); render();
+  }
+  else if (act === "deldim"){ if (!armed(b)) return; const k = b.dataset.kind; if (k === "loc") books.locations = books.locations.filter(x => x.id !== b.dataset.id); else books.departments = books.departments.filter(x => x.id !== b.dataset.id); if (ui.loc === b.dataset.id) ui.loc = ""; if (ui.dept === b.dataset.id) ui.dept = ""; persist(); render(); }
+  else if (act === "imp-open") openImport(b.dataset.type);
+  else if (act === "imp-close"){ closeDlg("#import"); imp = null; }
+  else if (act === "imp-paste"){ const ta = $("#imp-text"); if (!ta.value.trim()){ ta.focus(); return; } loadRows(parseDelimited(ta.value), "Pasted rows"); }
+  else if (act === "imp-back"){ imp = {type: imp ? imp.type : "je"}; renderImport(); }
+  else if (act === "imp-go") doImport(b);
+  else if (act === "imp-template") downloadTemplate();
+  else if (act === "party") openParty(b.dataset.sub, b.dataset.id);
+  else if (act === "prefill") prefill(b.dataset.sub, b.dataset.id, b.dataset.kind);
+  else if (act === "addparty") addParty(b.dataset.sub);
+  else if (act === "delparty"){ if (!armed(b)) return; books.parties = books.parties.filter(p => p.id !== b.dataset.id); persist(); render(); }
+  else if (act === "addparty-inline"){
+    const i = +b.dataset.i, line = ui.draft.lines[i], name = (line.np || "").trim(), sub = subOf(line.a);
+    if (!name || !sub){ b.previousElementSibling.focus(); return; }
+    const p = {id:"p"+uid(), name, kind:SUBS[sub].kind, terms:null};
+    books.parties.push(p); line.p = p.id; line.np = ""; persist(); render();
+  }
+});
+$("#ledger").addEventListener("click", e => { if (e.target.id === "ledger") e.target.close(); });
+
+document.addEventListener("dragover", e => { const z = e.target.closest && e.target.closest("#imp-drop"); if (z){ e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", e => { const z = e.target.closest && e.target.closest("#imp-drop"); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", e => { const z = e.target.closest && e.target.closest("#imp-drop"); if (z){ e.preventDefault(); z.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) readFile(f); } });
+
+let filterTimer = null, glTimer = null;
+function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f.setSelectionRange(pos, pos); } catch(e){} }
+document.addEventListener("input", ev => {
+  const t = ev.target;
+  if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
+  if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
+  if (t.hasAttribute && t.hasAttribute("data-docq")){ ui.docQ = t.value; ui.docShown = 50; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-docq]", pos); }, 250); return; }
+  if (t.dataset.it && ui.draft){
+    const i = +t.closest("tr").dataset.ii, r = ui.draft.items[i], k = t.dataset.it; if (!r) return;
+    r[k] = t.value;
+    if (k === "q" || k === "p"){ const q = parseQty(r.q), p = parseAmt(r.p), cell = t.closest("tr").querySelector("[data-amt]"); if (cell) cell.textContent = q > 0 && !isNaN(p) ? NF.format(Math.round(q * p)/100) : ""; }
+    ui.draft.negOk = false;
+    if (k !== "t"){ syncCtrlAmount(); updateTotals(); }
+    return;
+  }
+  if (t.dataset.mv && invState()[invState().tab]){ const M = invState()[invState().tab], tr = t.closest("tr[data-mi]"); if (tr){ M.rows[+tr.dataset.mi][t.dataset.mv] = t.value; } return; }
+  if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; return; }
+  if (t.dataset.inv === "q" || t.dataset.cn === "q"){
+    if (t.dataset.inv) invState().q = t.value; else invState().count.q = t.value;
+    invState().shown = 200; clearTimeout(glTimer);
+    glTimer = setTimeout(() => { const pos = t.selectionStart, sel = t.dataset.inv ? '[data-inv="q"]' : '[data-cn="q"]'; render(); refocus(sel, pos); }, 250);
+    return;
+  }
+  if (t.dataset.l){
+    const i = +t.closest("tr").dataset.i, line = ui.draft.lines[i], k = t.dataset.l;
+    line[k] = t.value;
+    if (k === "inv" || k === "np" || k === "loc" || k === "dept" || k === "icl"){ updateTotals(); return; }
+    if (k === "a" || k === "p"){
+      if (k === "a"){
+        const sub = subOf(line.a), p = partyById(line.p);
+        if (sub && (!p || p.kind !== SUBS[sub].kind)) line.p = "";
+        if (acctById(line.a) && acctById(line.a).ic) line.p = ""; else line.icl = "";
+        line.inv = "";
+      } else line.inv = "";
+      render();
+      document.querySelector(`tr[data-i="${i}"] [data-l="${k === "p" && line.p === "__new" ? "np" : k}"]`)?.focus();
+      return;
+    }
+    if ((k === "d" || k === "c") && subOf(line.a) === docSub(ui.draft.type)) line.manualAmt = true;
+    if ((k === "d" || k === "c") && t.value.trim()){
+      const other = k === "d" ? "c" : "d";
+      if (line[other]){ line[other] = ""; t.closest("tr").querySelector(`[data-l="${other}"]`).value = ""; }
+    }
+    updateTotals();
+  }
+  else if (t.dataset.f === "type"){
+    ui.draft.type = t.value;
+    if (t.value !== "je" && !ui.draft.invNo) ui.draft.invNo = nextInvNo(t.value);
+    ui.draft.lines.forEach(l => { if (subOf(l.a) === t.value) l.inv = ""; });
+    render(); $('[data-f="type"]')?.focus();
+  }
+  else if (t.dataset.c && ui.cash){
+    const c = ui.cash, k = t.dataset.c;
+    if (k === "apply") c.apply[t.dataset.no] = t.value;
+    else if (k === "pick"){ const o = openInvoices(c.kind, c.pid).find(x => x.no === t.dataset.no); if (t.checked && o) c.apply[o.no] = centsToInput(o.open); else delete c.apply[t.dataset.no]; render(); return; }
+    else if (k === "pid"){ cashSelectParty(c, t.value); render(); return; }
+    else c[k] = t.value;
+    if (k === "date" || k === "bank" || k === "loc" || k === "dept"){ render(); return; }
+    updateCashTotals();
+  }
+  else if (["date","memo","no","invNo","due"].includes(t.dataset.f)){ ui.draft[t.dataset.f] = t.value; updateTotals(); }
+  else if (t.dataset.f === "filter"){
+    ui.filter = t.value; ui.shown = 60; clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-f="filter"]', pos); }, 250);
+  }
+  else if (t.dataset.sl === "q"){
+    slState(t.dataset.sub).q = t.value; clearTimeout(glTimer);
+    glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-sl="q"]', pos); }, 300);
+  }
+  else if (t.dataset.g === "q"){
+    glState().q = t.value; clearTimeout(glTimer);
+    glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-g="q"]', pos); }, 300);
+  }
+  else if (t.dataset.s === "company" || t.dataset.s === "locs" || t.dataset.s === "depts"){ ui.setup[t.dataset.s] = t.value; }
+  else if (t.hasAttribute("data-company")){ books.company = t.value || "My Company"; renameInReg(); renderTabs(); persist(); }
+});
+document.addEventListener("change", ev => {
+  const t = ev.target;
+  if (t.dataset.att){ if (t.files && t.files.length) attachTo(t.dataset.att, t.dataset.id, t.files); return; }
+  if (t.dataset.it && ui.draft){
+    const tr = t.closest("tr"), r = ui.draft.items[+tr.dataset.ii]; if (!r) return;
+    if (t.dataset.it === "t"){
+      const it = itemFromText(t.value);
+      if (it){ r.t = itemLabel(it); if (!String(r.p).trim()){ if (docSub(ui.draft.type) === "ar" && it.price) r.p = centsToInput(it.price); else if (docSub(ui.draft.type) === "ap"){ const s = stockByItem().get(it.id); if (s && s.q > 0) r.p = (Math.round(s.v / s.q) / 100).toFixed(2); } } }
+      const I = ui.draft.items; if (I[I.length - 1] === r && it) I.push(blankItemRow(r));
+      syncCtrlAmount(); render();
+      const next = document.querySelector(`#entry-form tr[data-ii="${I.indexOf(r)}"] [data-it="q"]`); if (next && it) next.focus();
+    } else { syncCtrlAmount(); updateTotals(); }
+    return;
+  }
+  if (t.hasAttribute("data-inv-file")){ const f = t.files && t.files[0], kind = t.dataset.invFile; if (f){ if (kind === "opening" && !invState().opening) invMoveView("opening"); if (kind === "count" && !invState().count) invCountView(); if (kind === "link" && !invState().link) invLinkView(); f.text().then(x => invImport(kind, parseDelimited(x), f.name)).catch(() => { invState().msg = "Couldn’t read that file. Save it as a CSV and try again."; render(); }); } return; }
+  if (t.dataset.inv && t.dataset.inv !== "q"){ const S = invState(), k = t.dataset.inv; S[k] = k === "low" || k === "neg" ? t.checked : t.value; S.shown = 200; render(); return; }
+  if (t.dataset.mv){ const S = invState(), M = S[S.tab]; if (!M) return; const k = t.dataset.mv, tr = t.closest("tr[data-mi]");
+    if (tr){ const r = M.rows[+tr.dataset.mi]; r[k] = t.value; if (k === "t"){ const it = itemFromText(t.value); if (it) r.t = itemLabel(it); if (it && M.rows[M.rows.length - 1] === r) M.rows.push({t:"", q:"", c:"", loc:r.loc || ""}); } }
+    else M[k] = t.type === "checkbox" ? t.checked : t.value;
+    render(); return; }
+  if (t.dataset.cn && t.dataset.cn !== "q"){ const C = invState().count; C[t.dataset.cn] = t.dataset.cn === "all" ? t.checked : t.value; render(); return; }
+  if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; render(); refocus(`[data-cnt="${t.dataset.cnt}"]`, 0); return; }
+  if (t.dataset.item){
+    const x = itemById(ui.itemOpen); if (!x) return;
+    const k = t.dataset.item, v = t.value.trim(); ui.itemMsg = "";
+    if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a code."; else if (ex && ex !== x) ui.itemMsg = `Code ${v} is already used by ${ex.name}.`; else { x.code = v; itemIdx.len = -1; } }
+    else if (k === "name"){ if (v) x.name = v; else ui.itemMsg = "Enter a name."; }
+    else if (k === "sku"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode or SKU is used by ${ex.code}.`; else { x.sku = v; itemIdx.len = -1; } }
+    else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Price must be a number."; else x.price = n; }
+    else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
+    else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }
+    else x[k] = v;
+    persist(); render(); openItem(x.id); return;
+  }
+  if (t.dataset.dl && ui.doc){
+    const D = ui.doc, tr = t.closest("tr[data-di]"), r = tr && D.lines[+tr.dataset.di]; if (!r) return;
+    const k = t.dataset.dl; r[k] = t.value;
+    if (k === "t"){
+      const it = itemFromText(t.value);
+      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSub(D.kind) === "ar" && it.price) r.p = centsToInput(it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
+      if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
+      render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
+      return;
+    }
+    if (k === "a" && D.lines[D.lines.length - 1] === r && t.value){ D.lines.push(blankDocLine(r)); render(); return; }
+    docRefresh(); return;
+  }
+  if (t.dataset.taxr){
+    const r = rateById(t.dataset.id); if (!r) return; const k = t.dataset.taxr, T = ui.tax || (ui.tax = {}); T.msg = "";
+    if (k === "name"){ const v = t.value.trim(); if (v) r.name = v; }
+    else if (k === "parts"){ const pp = parseParts(t.value, r.name); if (pp) r.parts = pp; else T.msg = "Enter the parts as a name and a percent each, separated by semicolons."; }
+    else if (acctById(t.value)) r.acct = t.value;
+    persist(); render(); return;
+  }
+  if (t.dataset.taxloc){ const x = locById(t.dataset.taxloc); if (x){ if (t.value) x.taxRate = t.value; else delete x.taxRate; persist(); render(); } return; }
+  if (t.dataset.tx && ui.tax){ if (t.value || t.dataset.tx === "loc") ui.tax[t.dataset.tx] = t.value; render(); return; }
+  if (t.dataset.doc && ui.doc){
+    const D = ui.doc, k = t.dataset.doc;
+    if (k === "dmg" || k === "negOk"){ D[k] = t.checked; docRefresh(); return; }
+    if (k === "loc" || k === "dept"){ const old = D[k]; D[k] = t.value; for (const r of D.lines) if (!r[k] || r[k] === old) r[k] = t.value; render(); return; }
+    if (k === "party"){ D.party = t.value; D.apply = ""; render(); return; }
+    // Text fields are already up to date from typing; redrawing on blur would interrupt the next click.
+    if (k === "no" || k === "memo" || k === "np"){ D[k] = t.value; docRefresh(); return; }
+    D[k] = t.value; render(); return;
+  }
+  if (t.hasAttribute("data-docf")){ ui.docFilter = t.value; ui.docShown = 50; render(); return; }
+  if (t.hasAttribute("data-f-dmg")){ if (ui.draft) ui.draft.dmg = t.checked; return; }
+  if (t.hasAttribute("data-cosw")){
+    const v = t.value;
+    if (v === "__add"){ t.value = coId; ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
+    else if (v === "__manage"){ t.value = coId; ui.addingCompany = false; go("setup"); }
+    else switchCompany(v);
+    return;
+  }
+  if (t.hasAttribute("data-datefmt")){ books.dateFormat = t.value; persist(); render(); return; }
+  if (t.hasAttribute("data-restore")){ if (t.files && t.files[0]) readBackup(t.files[0]); return; }
+  if (t.hasAttribute("data-imp-file")){ if (t.files && t.files[0]) readFile(t.files[0]); return; }
+  if (t.hasAttribute("data-bk-file")){ const file = t.files && t.files[0]; if (file) file.text().then(x => bkLoad(parseDelimited(x), file.name)).catch(() => { bkState().msg = "Couldn’t read that file. Save it as a CSV and try again."; render(); }); return; }
+  if (t.dataset.bk && books){ bankInput(t); return; }
+  if (t.dataset.rule){
+    const r = bkRules().find(x => x.id === t.dataset.id); if (!r) return;
+    if (t.dataset.rule === "contains"){ const v = t.value.trim(); if (v) r.contains = v; else t.value = r.contains; }
+    else if (acctById(t.value)) r.acct = t.value;
+    persist(); if (ui.bank && ui.bank.rows){ bkSuggest(); render(); } return;
+  }
+  if (t.dataset.imp && imp){
+    const k = t.dataset.imp, u = t.dataset.key !== undefined ? imp.unknown[t.dataset.key] : null;
+    if (k === "type"){ imp = {type:t.value}; renderImport(); }
+    else if (k === "order" || k === "mode" || k === "defLoc" || k === "defDept"){ imp[k] = t.value; renderImport(); }
+    else if (k === "create" && u){ u.create = t.checked; renderImport(); }
+    else if (u) u[k] = t.value;
+    return;
+  }
+  if (t.dataset.s && t.dataset.s !== "company" && t.dataset.s !== "locs" && t.dataset.s !== "depts"){
+    const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (!s) return;
+    s[t.dataset.s] = t.value; render(); return;
+  }
+  if (t.dataset.sl && t.dataset.sl !== "q"){ const g = slState(t.dataset.sub); if (t.dataset.sl === "pid" || t.value) g[t.dataset.sl] = t.value; render(); return; }
+  if (t.dataset.cal === "year"){ ui.calYear = t.value; render(); return; }
+  if (t.dataset.p){
+    const k = t.dataset.p;
+    if (k === "loc" || k === "dept"){ ui[k] = t.value; render(); return; }
+    if (k === "pcmp" || k === "pn"){ ui[k] = t.value; savePeriod(); render(); return; }
+    if (k === "pvar"){ ui.pvar = t.checked; savePeriod(); render(); return; }
+    if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
+    if (t.value){ ui[k] = t.value; ui.preset = ""; savePeriod(); render(); }
+    return;
+  }
+  if (t.dataset.g){
+    const k = t.dataset.g;
+    if (k === "from" || k === "to"){ if (t.value) glSet({[k]:t.value}); }
+    else if (k === "period"){ if (t.value){ const [a, z] = t.value.split("|"); glSet({from:a, to:z}); } }
+    else if (k === "acct"){
+      const v = t.value;
+      if (!v) glSet({ids:null, label:""});
+      else if (v.startsWith("h:")){ const h = acctById(v.slice(2)); glSet({ids:books.accounts.filter(a => a.parent === h.id && !a.header).map(a => a.id), label:h.name}); }
+      else if (v.startsWith("a:")) glSet({ids:[v.slice(2)], label:""});
+    }
+    return;
+  }
+  if (t.dataset.dimcode){
+    const list = t.dataset.dimcode === "loc" ? books.locations : books.departments, x = list.find(v => v.id === t.dataset.id); if (!x) return;
+    const c = t.value.trim(), clash = [...books.locations, ...books.departments].some(v => v !== x && v.code === c);
+    ui.dimMsg = null;
+    if (!DIM_CODE.test(c)) ui.dimMsg = {kind:t.dataset.dimcode, text:"Codes are 3 digits, such as 103."};
+    else if (clash) ui.dimMsg = {kind:t.dataset.dimcode, text:`Code ${c} is already used.`};
+    else x.code = c;
+    persist(); render(); return;
+  }
+  if (t.dataset.catname){
+    const c = books.categories.find(v => v.id === t.dataset.catname); if (!c) return;
+    const name = t.value.trim(); if (name && !Object.entries(CATS).some(([k, v]) => k !== c.id && keyOf(v.label) === keyOf(name))) c.name = name;
+    persist(); render(); return;
+  }
+  if (t.dataset.catbase){
+    const c = books.categories.find(v => v.id === t.dataset.catbase); if (!c) return;
+    c.base = t.value; applyCats();
+    for (const a of books.accounts){
+      if (a.cat !== c.id) continue;
+      if (!subOk(a.cat)) delete a.sub;
+      const ph = a.parent && acctById(a.parent); if (ph && secOf(ph.cat) !== secOf(a.cat)) delete a.parent;
+      if (a.header) for (const kid of books.accounts) if (kid.parent === a.id && secOf(kid.cat) !== secOf(a.cat)) delete kid.parent;
+    }
+    persist(); render(); return;
+  }
+  if (t.dataset.dim){
+    const list = t.dataset.dim === "loc" ? books.locations : books.departments, x = list.find(v => v.id === t.dataset.id); if (!x) return;
+    const name = t.value.trim();
+    if (name && !list.some(v => v !== x && keyOf(v.name) === keyOf(name))) x.name = name;
+    t.value = x.name; persist(); return;
+  }
+  if (t.dataset.acc){
+    const a = acctById(t.dataset.id); if (!a) return;
+    const k = t.dataset.acc;
+    if (k === "name"){ a.name = t.value.trim() || a.name; t.value = a.name; }
+    else if (k === "code"){
+      const c = t.value.trim(); ui.accMsg = "";
+      if (!ACCT_CODE.test(c)) ui.accMsg = `“${c}” isn’t a valid code. Account codes are 5 digits, such as 40300.`;
+      else if (books.accounts.some(x => x !== a && x.code === c)) ui.accMsg = `Code ${c} is already used by ${acctLabel(books.accounts.find(x => x !== a && x.code === c))}.`;
+      else a.code = c;
+    }
+    else if (k === "sub"){
+      delete a.sub; delete a.ic;
+      if (t.value === "ic") a.ic = CATS[a.cat].t === "asset" ? "rec" : "pay"; else if (t.value) a.sub = t.value;
+    }
+    else if (k === "ebitda"){ if (t.value) a.ebitda = t.value; else delete a.ebitda; }
+    else if (k === "parent" && t.value === "__header"){
+      // A header can't hold postings or sit under another header, and carries no subledger or EBITDA tracking.
+      const n = books.entries.reduce((x, e) => x + e.lines.filter(l => l.a === a.id).length, 0);
+      if (n) ui.accMsg = `${acctLabel(a)} can’t become a header account because it has ${n.toLocaleString()} posted ${n === 1 ? "line" : "lines"}. Headers can’t hold postings: create a new header account and file this account under it instead.`;
+      else { a.header = true; delete a.parent; delete a.sub; delete a.ic; delete a.ebitda; ui.accMsg = ""; }
+    }
+    else if (k === "parent" && t.value === "__regular"){
+      const kids = books.accounts.filter(x => x.parent === a.id);
+      if (kids.length) ui.accMsg = `${acctLabel(a)} still has ${kids.length} ${kids.length === 1 ? "sub-account" : "sub-accounts"} filed under it. Set their Header to None or another header first.`;
+      else { delete a.header; ui.accMsg = ""; }
+    }
+    else if (k === "parent"){ if (t.value) a.parent = t.value; else delete a.parent; }
+    else {
+      a.cat = t.value;
+      if (!subOk(a.cat)){ delete a.sub; delete a.ic; }
+      else if (a.ic) a.ic = CATS[a.cat].t === "asset" ? "rec" : "pay";
+      if (!CATS[a.cat].pl) delete a.ebitda;
+      if (a.header){ for (const kid of books.accounts) if (kid.parent === a.id && secOf(kid.cat) !== secOf(a.cat)) delete kid.parent; }
+      else if (a.parent && acctById(a.parent) && secOf(acctById(a.parent).cat) !== secOf(a.cat)) delete a.parent;
+    }
+    persist();
+    if (k !== "name") render();
+    return;
+  }
+  if (t.dataset.party){
+    const p = partyById(t.dataset.id); if (!p) return;
+    if (t.dataset.party === "name"){ p.name = t.value.trim() || p.name; t.value = p.name; }
+    else if (t.dataset.party === "tax"){ if (t.value === "exempt"){ p.taxExempt = true; delete p.taxRate; } else { delete p.taxExempt; if (t.value) p.taxRate = t.value; else delete p.taxRate; } }
+    else if (t.dataset.party === "cert"){ p.taxCert = t.value.trim(); }
+    else { const v = t.value.trim(), n = parseInt(v,10); if (!v) p.terms = null; else if (isFinite(n) && n >= 0 && n <= 365) p.terms = n; t.value = termsOk(p) ? p.terms : ""; }
+    persist(); render();
+  }
+});
+document.addEventListener("keydown", ev => {
+  const tab = ev.target.closest && ev.target.closest("#tabs button");
+  if (tab && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")){
+    const next = ev.key === "ArrowRight" ? tab.nextElementSibling : tab.previousElementSibling;
+    if (next){ ev.preventDefault(); next.focus(); next.scrollIntoView({block:"nearest", inline:"nearest"}); }
+    return;
+  }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && ui.view === "journal" && !$("#savebtn")?.disabled){ ev.preventDefault(); saveDraft(); }
+});

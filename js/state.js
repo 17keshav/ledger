@@ -1,0 +1,33 @@
+"use strict";
+/* ---------- State ---------- */
+let books = null;
+const VIEWS = {"journal":"Journal","documents":"Invoices & bills","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","cash":"Cash","bank-import":"Bank import","inventory":"Inventory","accounts":"Accounts","locations":"Locations","departments":"Departments","sales-tax":"Sales tax","calendar":"Calendar","setup":"Setup"};
+const ui = {view:"profit-and-loss", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
+try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
+
+const sortedAccounts = () => [...books.accounts].sort((a,b) => a.code.localeCompare(b.code, undefined, {numeric:true}));
+const postable = () => sortedAccounts().filter(a => !a.header);
+let accIdx = {src:null, len:-1, map:new Map()};
+function acctById(id){
+  if (accIdx.src !== books.accounts || accIdx.len !== books.accounts.length) accIdx = {src:books.accounts, len:books.accounts.length, map:new Map(books.accounts.map(a => [a.id, a]))};
+  return accIdx.map.get(id);
+}
+const subOf = id => (acctById(id) || {}).sub || "";
+const partyById = id => id ? (books.parties || []).find(p => p.id === id) : undefined;
+const partiesOf = kind => books.parties.filter(p => p.kind === kind).sort((a,b) => a.name.localeCompare(b.name));
+const locById = id => (books.locations || []).find(x => x.id === id);
+const deptById = id => (books.departments || []).find(x => x.id === id);
+const byName = (a,b) => a.name.localeCompare(b.name);
+const icText = l => { const a = acctById(l.a), x = locById(l.icl); return a && a.ic && x ? `${a.ic === "rec" ? "due from" : "due to"} ${dimLabel(x)}` : ""; };
+const lineLabel = l => { const a = acctById(l.a), p = partyById(l.p), ic = icText(l), it = l.item && typeof itemById === "function" ? itemById(l.item) : null;
+  return acctLabel(a) + (p ? ` (${p.name})` : ic ? ` (${ic})` : "") + (it ? ` · ${it.code}${l.qty ? ` ${l.qty > 0 ? "+" : ""}${fmtQty(l.qty)}` : l.sq ? ` × ${fmtQty(l.sq)}` : ""}${l.auto === "cogs" || l.auto === "adj" || l.auto === "out" || l.auto === "in" ? " (automatic, FIFO)" : ""}` : ""); };
+const icAcct = kind => books.accounts.find(a => a.ic === kind && !a.header);
+const lineIn = l => (!ui.loc || l.loc === ui.loc) && (!ui.dept || l.dept === ui.dept);
+function sums(pred, all=false, lf=null){
+  const m = {};
+  for (const e of books.entries){ if (!pred(e.date)) continue; for (const l of e.lines) if (all || (lf ? lf(l) : lineIn(l))) m[l.a] = (m[l.a]||0) + l.d - l.c; }
+  return m;
+}
+const nat = (a, raw) => debitNormal(a.cat) ? raw : -raw;
+function netIncome(s){ let t = 0; for (const a of books.accounts) if (CATS[a.cat].pl) t += s[a.id]||0; return -t; }
+
