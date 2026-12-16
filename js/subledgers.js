@@ -92,6 +92,7 @@ function renderSub(sub){
       <td><input class="pc-email" type="email" data-party="email" data-id="${p.id}" value="${esc(p.email || "")}" placeholder="None" aria-label="Email for ${esc(p.name)}"></td>
       <td><input class="pc-phone" type="tel" data-party="phone" data-id="${p.id}" value="${esc(p.phone || "")}" placeholder="None" aria-label="Phone for ${esc(p.name)}"></td>
       <td><textarea class="pc-addr" rows="2" data-party="address" data-id="${p.id}" placeholder="None" aria-label="Address for ${esc(p.name)}">${esc(p.address || "")}</textarea></td>
+      ${sub === "ap" ? `<td class="t99-cell"><label class="inline"><input type="checkbox" data-party="t1099" data-id="${p.id}" ${p.t1099 ? "checked" : ""} aria-label="${esc(p.name)} gets a 1099"> 1099</label>${p.t1099 ? `<select data-party="f1099" data-id="${p.id}" aria-label="1099 form for ${esc(p.name)}"><option value="nec" ${p.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${p.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select><input data-party="tin" data-id="${p.id}" value="${esc(p.tin || "")}" placeholder="Tax ID (EIN or SSN)" autocomplete="off" aria-label="Tax ID for ${esc(p.name)}">` : ""}</td>` : ""}
       <td>${used.has(p.id) ? "" : `<button class="x" data-act="delparty" data-id="${p.id}" aria-label="Delete ${esc(p.name)}">×</button>`}</td></tr>`).join("");
   const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
   const invRows = inv.slice(0, N).map(r => `<tr>
@@ -140,7 +141,7 @@ function renderSub(sub){
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
       <p class="hint">Change names, payment terms and contact details. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
-      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}<th>Email</th><th>Phone</th><th>Address</th><th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
+      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;
 }
@@ -219,6 +220,7 @@ function subTabs(sub){
     <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
     ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
+    ${sub === "ap" ? `<button class="btn ${v === "t1099" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="t1099" aria-pressed="${v === "t1099"}">1099s</button>` : ""}
   </div>`;
 }
 function slState(sub){

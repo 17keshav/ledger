@@ -78,6 +78,19 @@ document.addEventListener("click", ev => {
   else if (act === "em-share") emailShare(b.dataset.id);
   else if (act === "rev-open") openReverse(b.dataset.id);
   else if (act === "rev-post") postReverse(b.dataset.id);
+  else if (act === "fa-new"){ ui.faForm = faDefaults(); ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
+  else if (act === "fa-edit"){ const a = faById(b.dataset.id); if (!a) return; ui.faForm = {id:a.id, name:a.name, acct:a.acct, accum:a.accum, exp:a.exp, cost:centsToInput(a.cost), salvage:centsToInput(a.salvage), prior:centsToInput(a.prior), date:a.date, from:a.from || "", life:String(a.life), loc:a.loc, dept:a.dept}; ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
+  else if (act === "fa-cancel"){ ui.faForm = null; ui.faFormMsg = ""; render(); }
+  else if (act === "fa-save") faSave();
+  else if (act === "fa-del"){ const a = faById(b.dataset.id); if (!a || faPosted(a).total || faDisposal(a)) return; if (!armed(b)) return; books.fixedAssets = faList().filter(x => x !== a); if (ui.faForm && ui.faForm.id === a.id) ui.faForm = null; ui.faMsg = {text:`Deleted ${a.name}.`}; persist(); render(); }
+  else if (act === "fa-sched") faSchedDialog(b.dataset.id);
+  else if (act === "fa-post") faPostDue();
+  else if (act === "fa-disp") faDispDialog(b.dataset.id);
+  else if (act === "fa-disp-post") faDispPost(b.dataset.id);
+  else if (act === "fc-week"){ const S = fcState(), i = +b.dataset.i; S.week = S.week === i ? -1 : i; render(); }
+  else if (act === "fc-csv") fcCsv();
+  else if (act === "t99-csv") t99Download("csv");
+  else if (act === "t99-xlsx") t99Download("xlsx");
   else if (act === "addline"){ const L = ui.draft.lines; L.push(blankLine(L[L.length-1])); render(); const sels = document.querySelectorAll('select[data-l="a"]'); sels[sels.length-1]?.focus(); }
   else if (act === "rmline"){ ui.draft.lines.splice(+b.dataset.i, 1); render(); }
   else if (act === "save") saveDraft();
@@ -223,6 +236,7 @@ document.addEventListener("input", ev => {
   const t = ev.target;
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
+  if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
@@ -299,6 +313,9 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
+  if (t.dataset.fc){ fcState()[t.dataset.fc] = t.value; render(); return; }
+  if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.rec && ui.recForm){ const k = t.dataset.rec; ui.recForm[k] = t.type === "checkbox" ? t.checked : t.value; ui.recMsg = null; if (k === "every") render(); return; }
   if (t.hasAttribute("data-lockdate")){ ui.lockPick = t.value; ui.lockMsg = null; return; }
@@ -505,6 +522,9 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party === "tax"){ if (t.value === "exempt"){ p.taxExempt = true; delete p.taxRate; } else { delete p.taxExempt; if (t.value) p.taxRate = t.value; else delete p.taxRate; } }
     else if (t.dataset.party === "cert"){ p.taxCert = t.value.trim(); }
     else if (t.dataset.party === "email"){ const v = t.value.trim(); if (!emailOk(v)){ ui.partyMsg = {sub:p.kind === "customer" ? "ar" : "ap", bad:true, text:`“${v}” doesn’t look like an email address, so ${p.name}’s email wasn’t changed. Check it, or clear the box.`}; render(); return; } if (v) p.email = v; else delete p.email; ui.partyMsg = null; }
+    else if (t.dataset.party === "t1099"){ if (t.checked){ p.t1099 = true; p.f1099 = p.f1099 || "nec"; } else { delete p.t1099; delete p.f1099; } }
+    else if (t.dataset.party === "f1099"){ p.f1099 = t.value === "misc" ? "misc" : "nec"; }
+    else if (t.dataset.party === "tin"){ const v = t.value.trim(); if (v) p.tin = v; else delete p.tin; }
     else if (t.dataset.party === "phone" || t.dataset.party === "address"){ const v = t.value.trim(); if (v) p[t.dataset.party] = v; else delete p[t.dataset.party]; }
     else { const v = t.value.trim(), n = parseInt(v,10); if (!v) p.terms = null; else if (isFinite(n) && n >= 0 && n <= 365) p.terms = n; t.value = termsOk(p) ? p.terms : ""; }
     persist(); render();
