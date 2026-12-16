@@ -63,6 +63,7 @@ function startReport(noElim, asOf){
   ui.drills = [];
   let cols, base;
   if (ui.cmp === "per"){ ({cols, base} = periodCols(asOf)); }
+  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:bd || {lines:[], fy:fiscalYearOf(ui.to).start}}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}]; base = 0; }
   else { cols = reportCols(noElim); base = cols.length - 1; }
   for (const c of cols) if (!c.period && !c.vary && !c.pct){ c.from = ui.from; c.to = ui.to; }
   RC = {cols, n:cols.length, base, summary:false};
@@ -76,6 +77,7 @@ function colSums(predFor){
   const ic = books.accounts.filter(a => a.ic).map(a => a.id);
   const out = RC.cols.map(c => {
     if (c.vary || c.pct) return {};
+    if (c.bud) return budSums(c.bud, c.from, c.to).sums;
     const pred = predFor(c);
     if (c.elim){ const g = sums(pred, false, colFilter({})), m = {}; for (const id of ic) if (g[id]) m[id] = -g[id]; return m; }
     const m = sums(pred, false, colFilter(c));
@@ -100,15 +102,16 @@ function icNote(T){
   return `<div class="st-foot"><span class="dot"></span>Intercompany balances of ${NF.format(rec/100)} are eliminated in the ${RC.n > 1 ? "consolidated column" : "consolidated view"}. ${ui.cmp === "loc" ? "" : "Filter to a location, or compare by location, to see them."}</div>`;
 }
 const at = (v, c) => typeof v === "function" ? v(c) : v;
-const dk = (idl, from, to, label) => RC.cols.map(c => c.vary || c.pct ? null : drill(idl, at(from, c), at(to, c), c.single ? label : `${label}, ${c.label}`, c));
+const dk = (idl, from, to, label) => RC.cols.map(c => c.vary || c.pct || c.bud ? null : drill(idl, at(from, c), at(to, c), c.single ? label : `${label}, ${c.label}`, c));
 const num = (v, k, dash=true) => v && k != null ? `<button class="num" data-act="drill" data-k="${k}" title="Show the ledger activity behind this amount">${money(v, dash)}</button>` : money(v, dash);
-function pctCell(vals, c){
+function pctCell(vals, c, f = 1){
   const a = vals[c.a], b = vals[c.b];
   if (!b) return a ? "n/a" : "–";
-  const p = (a - b) / Math.abs(b) * 100, t = `${Math.abs(p) >= 1000 ? Math.round(p).toLocaleString() : p.toFixed(1)}%`;
+  const p = f * (a - b) / Math.abs(b) * 100, t = `${Math.abs(p) >= 1000 ? Math.round(p).toLocaleString() : p.toFixed(1)}%`;
   return p < 0 ? `<span class="neg">${t}</span>` : t;
 }
-const cells = (vals, ks, dash=true) => vals.map((v, i) => { const c = RC.cols[i]; return `<td class="amt${c.vary || c.pct ? " var" : ""}">${c.pct ? pctCell(vals, c) : num(v, ks ? ks[i] : null, dash)}</td>`; }).join("");
+// Budget variance is shown as favorable or unfavorable: on cost rows (RC.flip) a positive difference means overspending, so it flips.
+const cells = (vals, ks, dash=true) => vals.map((v, i) => { const c = RC.cols[i], f = c.fav && RC.flip ? -1 : 1; return `<td class="amt${c.vary || c.pct ? " var" : ""}">${c.pct ? pctCell(vals, c, f) : num(f * v, ks ? ks[i] : null, dash)}</td>`; }).join("");
 const span = () => RC.n + 1;
 const R = {
   sec: t => `<tr class="sec"><td colspan="${span()}">${esc(t)}</td></tr>`,
@@ -161,7 +164,7 @@ function filterNote(){
 function sheet(title, per, body, foot=""){
   const none = books.entries.length ? "" :
     `<p class="hint" style="text-align:center;margin:-10px 0 18px">No entries yet. <button class="linkish" data-act="go" data-view="journal">Add your first journal entry</button> to fill this statement.</p>`;
-  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : "";
+  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : ui.cmp === "bud" && budForReport() ? `Compared with the budget ${esc(budForReport().name)}` : "";
   const head = RC.cols.map(c => `<td class="amt${c.total ? " tcol" : ""}">${esc(c.label)}</td>`).join("");
   return `<article class="sheet${RC.n > 1 ? " wide" : ""}"><header class="st-head"><div class="co">${esc(books.company)}</div><h1>${title}</h1><div class="per">${per}${cmp ? `<br>${cmp}${RC.n > 1 ? ", in USD" : ""}` : ""}${fn ? `<br>${esc(fn)}` : ""}</div></header>${none}
     <div class="st-wrap"><table class="st${RC.n > 1 ? " multi" : ""}" style="--cols:${RC.n}"><tbody><tr class="colhead"><td></td>${head}</tr>${body}</tbody></table></div>${foot}</article>`;
@@ -183,11 +186,13 @@ function renderPL(){
   const Rv = Tt(rev), C = Tt(cogs), O = Tt(opex), OI = Tt(oinc), OE = Tt(oexp);
   const gp = vsub(Rv, C), op = vsub(gp, O), ni = vsub(vadd(op, OI), OE);
   const body = l => l.length ? catTree(l, F, T) : R.empty();
-  let b = R.sec("Revenue") + body(rev) + R.sub("Total revenue", Rv, dk(ids(rev), F, T, "Revenue"))
-        + R.sec("Cost of sales") + body(cogs) + R.sub("Total cost of sales", C, dk(ids(cogs), F, T, "Cost of sales"))
-        + R.key("Gross profit", gp, pct(gp, Rv), dk(ids(rev).concat(ids(cogs)), F, T, "Gross profit"))
-        + R.sec("Operating expenses") + body(opex) + R.sub("Total operating expenses", O, dk(ids(opex), F, T, "Operating expenses"))
-        + R.key("Operating income", op, pct(op, Rv), dk(ids(rev).concat(ids(cogs), ids(opex)), F, T, "Operating income"));
+  // Cost sections are drawn with RC.flip on, so a budget variance there reads as favorable or unfavorable.
+  const cost = fn => { RC.flip = true; try { return fn(); } finally { RC.flip = false; } };
+  let b = R.sec("Revenue") + body(rev) + R.sub("Total revenue", Rv, dk(ids(rev), F, T, "Revenue"));
+  b += cost(() => R.sec("Cost of sales") + body(cogs) + R.sub("Total cost of sales", C, dk(ids(cogs), F, T, "Cost of sales")));
+  b += R.key("Gross profit", gp, pct(gp, Rv), dk(ids(rev).concat(ids(cogs)), F, T, "Gross profit"));
+  b += cost(() => R.sec("Operating expenses") + body(opex) + R.sub("Total operating expenses", O, dk(ids(opex), F, T, "Operating expenses")));
+  b += R.key("Operating income", op, pct(op, Rv), dk(ids(rev).concat(ids(cogs), ids(opex)), F, T, "Operating income"));
   if (oinc.length || oexp.length){
     b += R.sec("Other income and expenses") + (oinc.length ? catTree(oinc, F, T) : "") + (oexp.length ? catTree(oexp, F, T, -1) : "")
        + R.sub("Net other income", vsub(OI, OE), dk(ids(oinc).concat(ids(oexp)), F, T, "Other income and expenses"));
@@ -204,7 +209,8 @@ function renderPL(){
      + R.line("Add back depreciation and amortization", DA, dA.length ? dk(ids(dA.map(a => ({a}))), F, T, "Depreciation and amortization") : null, true)
      + R.key("EBITDA", EB, pct(EB, Rv), dk(ebIds, F, T, "EBITDA"));
   if (!iA.length && !tA.length && !dA.length) b += `<tr class="line empty"><td colspan="${span()}">No accounts are marked as interest, taxes or depreciation yet. Mark them in the Tracking column on the Accounts tab.</td></tr>`;
-  return sheet("Profit and loss statement", periodText() + (RC.summary ? "<br>Summary: accounts are rolled up into their header accounts" : ""), b, RC.summary ? `<div class="st-foot"><span class="dot"></span>Select a line to see the accounts and activity behind it, or switch to Detail to list every account.</div>` : drillHint);
+  const budFoot = ui.cmp === "bud" ? (budForReport() ? budNote(budForReport()) : `<div class="st-foot"><span class="dot"></span>There are no budgets yet. Create one under Settings, Budgets.</div>`) : "";
+  return sheet("Profit and loss statement", periodText() + (RC.summary ? "<br>Summary: accounts are rolled up into their header accounts" : ""), b, RC.summary ? `<div class="st-foot"><span class="dot"></span>Select a line to see the accounts and activity behind it, or switch to Detail to list every account.</div>` : drillHint) + budFoot;
 }
 function renderBS(){
   startReport(false, true);

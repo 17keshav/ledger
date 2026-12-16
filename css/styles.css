@@ -386,3 +386,15 @@ table.ledger tr.bal td{font-weight:700}
 .period .presets{flex-basis:100%}
 .x-top{overflow-x:auto;overflow-y:hidden;margin-bottom:4px}
 .x-top>div{height:1px}
+/* Budget editor grid */
+table.bud-grid{border-collapse:collapse;font-size:.85rem}
+table.bud-grid th{font-size:.75rem;color:var(--muted);text-align:left;padding:4px 3px;border-bottom:1px solid var(--ink);white-space:nowrap}
+table.bud-grid th.amt,table.bud-grid td.amt{text-align:right;white-space:nowrap}
+table.bud-grid td{padding:2px 3px}
+table.bud-grid td:first-child,table.bud-grid th:first-child{position:sticky;left:0;background:var(--sheet);z-index:1;white-space:nowrap;padding-right:12px}
+table.bud-grid input.bud-in{width:7.2em;text-align:right;padding:4px 6px}
+table.bud-grid input.bud-in.bad{border-color:var(--red);outline:1px solid var(--red)}
+table.bud-grid tr.bud-sec td{font-weight:700;padding-top:14px}
+table.bud-grid tr.bud-tot td{font-weight:700;border-top:1px solid var(--rule);padding:5px 3px}
+table.bud-grid tr.bud-ni td{font-weight:800;border-top:2px solid var(--ink);padding:7px 3px}
+table.bud-grid tr td:last-child input{font-weight:700}

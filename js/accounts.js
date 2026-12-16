@@ -24,6 +24,8 @@ function renderAccounts(){
   for (const x of books.items || []) for (const k of ["inv", "sales", "cogs"]) if (x[k]) used.add(x[k]);
   // A sales tax rate posts to its account, so that account can't be deleted while the rate exists.
   for (const r of taxRates()) if (r.acct) used.add(r.acct);
+  // A budget amount belongs to its account, so an account with one can't be deleted while the budget exists.
+  for (const bd of budgets()) for (const l of bd.lines) used.add(l.a);
   const hasKids = new Set(books.accounts.filter(a => a.parent).map(a => a.parent));
   const catOpts = sel => Object.entries(CATS).map(([k,c]) => `<option value="${k}" ${k===sel?"selected":""}>${esc(c.label)}</option>`).join("");
   const order = acctTreeOrder();

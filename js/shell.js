@@ -66,14 +66,20 @@ function render(){
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();
+  else if (v === "budgets") main.innerHTML = renderBudgets();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : periodBar(true, true) + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
-  else main.innerHTML = periodBar(v === "balance-sheet") +
-    (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF());
+  else {
+    // Budgets exist only for the P&L; the balance sheet and cash flow show no comparison while Budget is chosen.
+    const keep = ui.cmp; if (keep === "bud" && v !== "profit-and-loss") ui.cmp = "";
+    try { main.innerHTML = periodBar(v === "balance-sheet") + (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF()); }
+    finally { ui.cmp = keep; }
+  }
   if (v === "journal") updateTotals();
+  if (v === "budgets") budRefresh();
   addTopScrollbars();
 }
 // A table too wide for the page gets a second scrollbar above it, kept in step with the one below,
@@ -165,7 +171,9 @@ const PRESETS = [["month","This period"],["quarter","This quarter"],["ytd","Year
 function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
   const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;
-  const cmp = noDims ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"]].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
+  const cmp = noDims ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
+    ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${budgets().map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
+      : `<button class="btn" data-act="go" data-view="budgets" style="align-self:end">Create a budget</button>`) : ""}
     ${ui.cmp === "per" ? `<label>With<select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => opt(k, l, mode)).join("")}</select></label>
       ${mode === "trend" ? `<label>Periods<select data-p="pn">${[2,3,4,5,6,8,12].map(n => opt(n, n, +ui.pn || 3)).join("")}</select></label>`
         : `<label class="inline check"><input type="checkbox" data-p="pvar" ${ui.pvar !== false ? "checked" : ""}> Show change</label>`}` : ""}`;

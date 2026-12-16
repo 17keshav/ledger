@@ -6,7 +6,7 @@ It is published as a website on GitHub Pages at https://17keshav.github.io/ledge
 
 Features: a Home page (cash, receivables, payables, net income, what needs attention, quick actions, a 12-period income and
 expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, general ledger with drill-down;
-comparisons by period, location or department; receivables and payables aging and subledgers; receive payments and pay bills;
+comparisons by period, location, department or budget; budgets by account and fiscal period (typed in, copied from actuals, or uploaded); receivables and payables aging and subledgers; receive payments and pay bills;
 bank and credit card CSV import with rules and reconciliation; inventory with FIFO costing, counts, transfers, linking an existing
 balance; invoices, bills, customer credit notes and vendor credits; sales tax with multi-part rates; multiple companies;
 custom and 4-4-5 fiscal calendars; intercompany lines between locations; CSV/Excel import and export; invoice PDFs; P&L, balance sheet and cash flow downloads as Excel, CSV or PDF (`stXlsx`, `stCsv`, `stPdf` in `js/export.js`, read from the statement on screen).
@@ -41,6 +41,8 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
   "adj", "ic") for lines valued automatically, `ag` (groups an automatic set), `src` (invoice a return is costed from), `rq`
   (damaged-return quantity), `fix` (vendor credit amount).
   Sales tax: `tx` `{r rate id, p part name, rate, base}` on tax lines; `txr` (rate id or "none") on revenue lines.
+- `budgets`: `{id, name, fy (first day of its fiscal year), lines:[{a, loc, dept, m:[12 cents]}]}`. Amounts follow the account's natural side
+  (income and expenses both positive); `loc`/`dept` are "" for the whole company. The P&L counts only whole fiscal periods inside the dates.
 - Also: `parties` (customers and vendors, with terms and tax settings), `locations`, `departments` (3-digit codes), `items`,
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 
@@ -58,7 +60,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 The `js/` files are classic scripts (not modules) that share one global scope, loaded in the order listed in `index.html`:
 basics, chart-of-accounts, state, storage (persistence and companies), calendar (routing and fiscal calendar), shell, statements,
 general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, sales-tax, documents, import, export, attachments,
-home, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
+home, budgets, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. The tab bar shows `VIEWS`, with
@@ -66,7 +68,7 @@ the drop-down menus (Create, Reports, Settings) defined in `TAB_MENUS` in `js/st
 one click, input and change listener on `document`, keyed by `data-act` and other `data-*` attributes.
 Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` (saving); `draftState`, `saveDraft`,
 `draftFromEntry` (the Journal form, which other forms build on); `docToDraft`, `docCheck`, `docSave` (invoices and bills form);
-`subTxns`, `ageItems` (aging); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF` (statements);
+`subTxns`, `ageItems` (aging); `budSums`, `budFromRows` (budgets); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF` (statements);
 `bkLoad`, `bkPost` (bank import); `buildJournal`, `buildInvoices`, `doImport` (CSV import).
 
 ## Testing

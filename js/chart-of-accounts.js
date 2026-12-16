@@ -167,14 +167,17 @@ function sampleBooks(){
   for (const e of E){ const extra = icLines(icPairs(e.lines), "a1150", "a2050"); if (extra.length) e.lines.push(...extra); }
   const entries = sortEntries(E.filter(e => e.date <= TODAY));
   entries.forEach((e, i) => { e.no = `JE-${String(i+1).padStart(5,"0")}`; });
-  return {v:7, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
+  const b = {v:7, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
     accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties,
     locations:[{id:L1, code:"101", name:"Dallas Roastery"},{id:L2, code:"102", name:"Fort Worth Café"}],
     departments:[{id:OPS, code:"201", name:"Operations"},{id:SAL, code:"202", name:"Sales"},{id:FIN, code:"203", name:"Finance"},{id:HR, code:"204", name:"HR"},{id:MKT, code:"205", name:"Marketing"}],
     categories:[],
     entries};
+  b.budgets = sampleBudget(b, E);
+  return b;
 }
 function migrate(b){
+  if (!Array.isArray(b.budgets)) b.budgets = [];
   if (!Array.isArray(b.parties)) b.parties = [];
   if (!b.v || b.v < 2){
     if (!b.accounts.some(a => a.sub)){

@@ -44,6 +44,15 @@ document.addEventListener("click", ev => {
   else if (act === "st-xlsx"){ closeTabMenus(); stXlsx(); }
   else if (act === "st-csv"){ closeTabMenus(); stCsv(); }
   else if (act === "st-pdf"){ closeTabMenus(); stPdf(); }
+  else if (act === "bud-edit"){ ui.budEdit = {id:b.dataset.id, loc:"", dept:""}; const bd = budById(b.dataset.id); if (bd && bd.lines.length && !bd.lines.some(l => !l.loc && !l.dept)){ ui.budEdit.loc = bd.lines[0].loc; ui.budEdit.dept = bd.lines[0].dept; } ui.budUp = null; ui.budMsg = null; render(); }
+  else if (act === "bud-back"){ ui.budEdit = null; ui.budUp = null; render(); }
+  else if (act === "bud-slice"){ if (ui.budEdit){ ui.budEdit.loc = b.dataset.loc; ui.budEdit.dept = b.dataset.dept; render(); } }
+  else if (act === "bud-del"){ if (!armed(b)) return; const list = budgets(), i = list.findIndex(x => x.id === b.dataset.id); if (i >= 0){ ui.budMsg = {text:`Deleted the budget ${list[i].name}.`}; list.splice(i, 1); if (ui.budId === b.dataset.id) ui.budId = ""; persist(); } render(); }
+  else if (act === "bud-xlsx" || act === "bud-csv"){ const bd = budById(b.dataset.id); if (bd) budDownload(bd, act === "bud-csv" ? "csv" : "xlsx", fiscalYearOf(bd.fy)); }
+  else if (act === "bud-tpl") budDownload(null, b.dataset.kind, fiscalYearOf(ui.budNew.fy));
+  else if (act === "bud-create") budCreate();
+  else if (act === "bud-replace"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd && ui.budUp && ui.budUp.lines.length){ bd.lines = ui.budUp.lines; ui.budUp = null; ui.budEdit = {id:bd.id, loc:"", dept:""}; if (!bd.lines.some(l => !l.loc && !l.dept)){ ui.budEdit.loc = bd.lines[0].loc; ui.budEdit.dept = bd.lines[0].dept; } persist(); setStatus("Budget replaced"); } render(); }
+  else if (act === "bud-up-cancel"){ ui.budUp = null; render(); }
   else if (act === "coa-csv") coaCsv();
   else if (act === "acct-full"){ try { localStorage.setItem("ledger-acct-full", accFull() ? "0" : "1"); } catch(e){} render(); }
   else if (act === "acct-cols-reset"){ acctColsCache = [...ACCT_COL_DEFAULT]; saveAcctCols(); render(); }
@@ -184,6 +193,7 @@ let filterTimer = null, glTimer = null;
 function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f.setSelectionRange(pos, pos); } catch(e){} }
 document.addEventListener("input", ev => {
   const t = ev.target;
+  if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
   if (t.hasAttribute && t.hasAttribute("data-docq")){ ui.docQ = t.value; ui.docShown = 50; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-docq]", pos); }, 250); return; }
@@ -258,6 +268,13 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", ev => {
   const t = ev.target;
+  if (t.dataset.bn && ui.budNew){ if (t.dataset.bn === "name" || t.dataset.bn === "pct") return; ui.budNew[t.dataset.bn] = t.type === "checkbox" ? t.checked : t.value; if (t.dataset.bn === "fy" || t.dataset.bn === "start") ui.budUp = null; render(); return; }
+  if (t.dataset.be && ui.budEdit){ const bd = budById(ui.budEdit.id); if (!bd) return;
+    if (t.dataset.be === "name"){ const v = t.value.trim(); if (v){ bd.name = v; persist(); render(); } else t.value = bd.name; return; }
+    ui.budEdit[t.dataset.be] = t.value; render(); return; }
+  if (t.classList.contains("bud-in")){ budSetCell(t); return; }
+  if (t.dataset.budfile){ if (t.files && t.files[0]) budReadFile(t.files[0], t.dataset.budfile); t.value = ""; return; }
+  if (t.dataset.p === "bud"){ ui.budId = t.value; render(); return; }
   if (t.dataset.att){ if (t.files && t.files.length) attachTo(t.dataset.att, t.dataset.id, t.files); return; }
   if (t.dataset.it && ui.draft){
     const tr = t.closest("tr"), r = ui.draft.items[+tr.dataset.ii]; if (!r) return;
