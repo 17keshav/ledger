@@ -8,7 +8,7 @@ function updateTabArrows(){
 // Each menu in TAB_MENUS is one tab that opens a list of its views. The lists are popovers, so the scrolling tab bar
 // doesn't clip them. They're made once and only their contents are redrawn, so a redraw doesn't close an open one.
 function placeTabMenu(pop){
-  const b = $(`#tabs [popovertarget="${pop.id}"]`); if (!b) return;
+  const b = $(`[popovertarget="${pop.id}"]`); if (!b) return;
   const r = b.getBoundingClientRect();
   pop.style.top = r.bottom + "px";
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px";
@@ -24,6 +24,9 @@ for (const m of TAB_MENUS){
 }
 $("#tabs").addEventListener("scroll", () => { updateTabArrows(); closeTabMenus(); }, {passive:true});
 window.addEventListener("resize", () => { updateTabArrows(); const m = openTabMenu(); if (m) placeTabMenu(m); });
+// Menus inside a page, such as Download on the statements, open under their button too.
+for (const ev of ["beforetoggle", "toggle"]) document.addEventListener(ev, e => { if (e.newState === "open" && e.target.id === "dl-menu") placeTabMenu(e.target); }, true);
+window.addEventListener("scroll", () => { const m = $("#dl-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }, {passive:true});
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) => {
@@ -71,7 +74,24 @@ function render(){
   else main.innerHTML = periodBar(v === "balance-sheet") +
     (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF());
   if (v === "journal") updateTotals();
+  addTopScrollbars();
 }
+// A table too wide for the page gets a second scrollbar above it, kept in step with the one below,
+// so a big report can be scrolled sideways without first scrolling down to its end.
+function addTopScrollbars(){
+  for (const w of document.querySelectorAll("#main .st-wrap")){
+    let top = w.previousElementSibling;
+    if (!top || !top.classList.contains("x-top")){
+      top = document.createElement("div"); top.className = "x-top"; top.setAttribute("aria-hidden", "true"); top.innerHTML = "<div></div>";
+      w.before(top);
+      top.addEventListener("scroll", () => { if (w.scrollLeft !== top.scrollLeft) w.scrollLeft = top.scrollLeft; }, {passive:true});
+      w.addEventListener("scroll", () => { if (top.scrollLeft !== w.scrollLeft) top.scrollLeft = w.scrollLeft; }, {passive:true});
+    }
+    top.firstChild.style.width = w.scrollWidth + "px";
+    top.hidden = w.scrollWidth <= w.clientWidth + 1;
+  }
+}
+window.addEventListener("resize", addTopScrollbars);
 function welcome(){
   const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"101 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});
   return `<section class="welcome">
@@ -133,22 +153,22 @@ function dimSelects(hideLoc, hideDept){
 const PRESETS = [["month","This period"],["quarter","This quarter"],["ytd","Year to date"],["year","Full year"],["lastyear","Last year"],["all","All time"]];
 function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
-  const mode = ui.pcmp || "ly";
-  const cmp = noDims ? "" : `<div class="seg" role="group" aria-label="Compare"><span>Compare</span>${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"]].map(([k,l]) => `<button class="btn ${ui.cmp === k ? "on" : ""}" data-act="cmp" data-v="${k}" aria-pressed="${ui.cmp === k}">${l}</button>`).join("")}</div>
-    ${ui.cmp === "per" ? `<div class="seg per-opts">
-      <label class="inline">With <select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => `<option value="${k}" ${mode === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      ${mode === "trend" ? `<label class="inline">Periods <select data-p="pn">${[2,3,4,5,6,8,12].map(n => `<option value="${n}" ${(+ui.pn || 3) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>`
-        : `<label class="inline"><input type="checkbox" data-p="pvar" ${ui.pvar !== false ? "checked" : ""}> Show change</label>`}
-    </div>` : ""}`;
+  const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;
+  const cmp = noDims ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"]].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
+    ${ui.cmp === "per" ? `<label>With<select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => opt(k, l, mode)).join("")}</select></label>
+      ${mode === "trend" ? `<label>Periods<select data-p="pn">${[2,3,4,5,6,8,12].map(n => opt(n, n, +ui.pn || 3)).join("")}</select></label>`
+        : `<label class="inline check"><input type="checkbox" data-p="pvar" ${ui.pvar !== false ? "checked" : ""}> Show change</label>`}` : ""}`;
   return `<div class="period">
     ${asOf ? "" : `<label>From${dateBox(`data-p="from"`, ui.from)}</label>`}
     <label>${asOf ? "As of" : "To"}${dateBox(`data-p="to"`, ui.to)}</label>
     <label>Fiscal period<select data-p="period">${periodOptions(ui.from, ui.to, asOf)}</select></label>
     ${noDims ? "" : dimSelects(ui.cmp === "loc", ui.cmp === "dept")}
-    <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}</div>
     ${cmp}
-    ${ui.view === "profit-and-loss" ? `<div class="seg" role="group" aria-label="Level of detail"><span>View</span>${[["detail","Detail"],["summary","Summary"]].map(([k,l]) => `<button class="btn ${(ui.plView || "detail") === k ? "on" : ""}" data-act="plview" data-v="${k}" aria-pressed="${(ui.plView || "detail") === k}">${l}</button>`).join("")}</div>` : ""}
-    ${!noDims && downloads ? `<div class="seg" role="group" aria-label="Download"><span>Download</span><button class="btn" data-act="st-xlsx">Excel</button><button class="btn" data-act="st-csv">CSV</button><button class="btn" data-act="st-pdf">PDF</button></div>` : ""}
+    ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
+    <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}
+    ${!noDims && downloads ? `<button class="btn dl-btn" popovertarget="dl-menu">Download<span class="caret" aria-hidden="true">▾</span></button>
+      <div id="dl-menu" class="tab-pop" popover aria-label="Download"><button data-act="st-xlsx">Excel (.xlsx)</button><button data-act="st-csv">CSV (.csv)</button><button data-act="st-pdf">PDF (.pdf)</button></div>` : ""}
+    </div>
   </div>`;
 }
 

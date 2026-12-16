@@ -31,8 +31,6 @@ document.addEventListener("click", ev => {
   else if (act === "cal-reset"){ ui.calDraft = null; render(); }
   else if (act === "erase"){ if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
   else if (act === "preset"){ setPreset(b.dataset.preset); render(); }
-  else if (act === "plview"){ ui.plView = b.dataset.v; savePeriod(); render(); }
-  else if (act === "cmp"){ ui.cmp = b.dataset.v; savePeriod(); render(); }
   else if (act === "cmp-go"){ ui.cmp = b.dataset.v; savePeriod(); go(b.dataset.view); }
   else if (act === "gl-back"){ const g = glState(); if (g.restore){ ui.loc = g.restore.loc; ui.dept = g.restore.dept; ui.cmp = g.restore.cmp; } go(g.back || "profit-and-loss"); }
   else if (act === "cal-year"){ ui.calYear = b.dataset.v; render(); }
@@ -43,9 +41,9 @@ document.addEventListener("click", ev => {
   else if (act === "gpreset"){ const r = presetRange(b.dataset.preset); glSet({from:r.from, to:r.to}); }
   else if (act === "drill") openDrill(b.dataset.k);
   else if (act === "gl-csv") glCsv();
-  else if (act === "st-xlsx") stXlsx();
-  else if (act === "st-csv") stCsv();
-  else if (act === "st-pdf") stPdf();
+  else if (act === "st-xlsx"){ closeTabMenus(); stXlsx(); }
+  else if (act === "st-csv"){ closeTabMenus(); stCsv(); }
+  else if (act === "st-pdf"){ closeTabMenus(); stPdf(); }
   else if (act === "coa-csv") coaCsv();
   else if (act === "acct-full"){ try { localStorage.setItem("ledger-acct-full", accFull() ? "0" : "1"); } catch(e){} render(); }
   else if (act === "acct-cols-reset"){ acctColsCache = [...ACCT_COL_DEFAULT]; saveAcctCols(); render(); }
@@ -361,6 +359,7 @@ document.addEventListener("change", ev => {
     const k = t.dataset.p;
     if (k === "loc" || k === "dept"){ ui[k] = t.value; render(); return; }
     if (k === "pcmp" || k === "pn"){ ui[k] = t.value; savePeriod(); render(); return; }
+    if (k === "cmp" || k === "plView"){ ui[k] = t.value; savePeriod(); render(); return; }
     if (k === "pvar"){ ui.pvar = t.checked; savePeriod(); render(); return; }
     if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
     if (t.value){ ui[k] = t.value; ui.preset = ""; savePeriod(); render(); }
