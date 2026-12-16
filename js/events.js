@@ -10,6 +10,12 @@ function armed(btn){
 
 /* ---------- Events ---------- */
 const closeDlg = sel => { const d = $(sel); if (d.open){ d.close ? d.close() : d.removeAttribute("open"); } };
+// A message that needs reading before going on, shown in the shared dialog with a Close button.
+function showNotice(title, text){
+  const dlg = $("#ledger");
+  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button class="btn" data-act="close-ledger">Close</button></div><div style="padding:16px 20px 20px"><p style="margin:0">${esc(text)}</p></div>`;
+  if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
+}
 function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
@@ -51,7 +57,7 @@ document.addEventListener("click", ev => {
   else if (act === "bud-xlsx" || act === "bud-csv"){ const bd = budById(b.dataset.id); if (bd) budDownload(bd, act === "bud-csv" ? "csv" : "xlsx", fiscalYearOf(bd.fy)); }
   else if (act === "bud-tpl") budDownload(null, b.dataset.kind, fiscalYearOf(ui.budNew.fy));
   else if (act === "bud-create") budCreate();
-  else if (act === "bud-replace"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd && budUpOk(ui.budUp)){ bd.lines = ui.budUp.lines; ui.budUp = null; ui.budEdit = {id:bd.id, ...budStartSlice(bd)}; persist(); setStatus("Budget replaced"); } render(); }
+  else if (act === "bud-replace"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (!bd && ui.budUp){ const f = ui.budUp.file; ui.budUp = null; budUpLost(f, coId); } else if (bd && budUpOk(ui.budUp)){ bd.lines = ui.budUp.lines; ui.budUp = null; ui.budEdit = {id:bd.id, ...budStartSlice(bd)}; persist(); setStatus("Budget replaced"); } render(); }
   else if (act === "bud-up-cancel"){ ui.budUp = null; render(); }
   else if (act === "bud-clear"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd){ bd.lines = bd.lines.filter(l => l.loc && l.dept); persist(); setStatus("Cleared the unassigned amounts"); } render(); }
   else if (act === "coa-csv") coaCsv();

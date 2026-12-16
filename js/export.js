@@ -10,10 +10,14 @@ const browserDownloads = {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 };
+// Returns "ok", "declined" (the person cancelled) or "failed", so callers only say Saved when it was.
 async function saveFile(filename, blob){
-  if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
-  try { await downloads.save({filename, data:blob}); }
-  catch(e){ if (e && e.code !== "declined") setStatus("Couldn’t save the file", true); }
+  if (!downloads){ setStatus("Downloads aren’t available in this view", true); return "failed"; }
+  try { await downloads.save({filename, data:blob}); return "ok"; }
+  catch(e){
+    if (e && e.code === "declined") return "declined";
+    setStatus("Couldn’t save the file. Check that this site is allowed to download files, then try again.", true); return "failed";
+  }
 }
 const csvCell = v => { const s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csvBlob = rows => new Blob(["\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n")], {type:"text/csv"});
@@ -143,8 +147,9 @@ async function invoicePdf(id){
   }
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted);
   T(`${books.company}. Generated ${fmtDate(TODAY)}.`, M, 750);
-  await saveFile(`${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`, doc.output("blob"));
-  setStatus(ref ? "Saved" : "Saved in this browser");
+  const pdfName = `${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`;
+  const res = await saveFile(pdfName, doc.output("blob"));
+  if (res === "ok") setStatus(`Saved ${pdfName}`); else if (res === "declined") setStatus("Download cancelled");
 }
 
 
@@ -249,6 +254,6 @@ async function stPdf(){
   for (const f of S.foot){ const ls = doc.splitTextToSize(pdfText(f), W - 2*M); if (y + ls.length * 11 + 14 > H - M){ doc.addPage(); y = M; } y += 14; doc.text(ls, M, y); y += (ls.length - 1) * 11; }
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...muted); T(`${S.co}, ${S.title}`, M, H - 24); T(`Page ${i} of ${pages}`, W - M, H - 24, {align:"right"}); }
-  await saveFile(`${S.file}.pdf`, doc.output("blob"));
-  setStatus(ref ? "Saved" : "Saved in this browser");
+  const res = await saveFile(`${S.file}.pdf`, doc.output("blob"));
+  if (res === "ok") setStatus(`Saved ${S.file}.pdf`); else if (res === "declined") setStatus("Download cancelled");
 }

@@ -275,8 +275,17 @@ function budFromRows(rows, fy){
   });
   return {lines:[...by.values()].filter(l => l.m.some(v => v)), probs};
 }
+// Where an upload was going, if it is still there: the New budget form, or a budget in the same company.
+const budUpTarget = (target, co) => co !== coId ? null : target === "new" ? ui.budNew : budById(target);
+function budUpLost(file, co){
+  showNotice("An error occurred with your upload", co !== coId
+    ? `${file} wasn’t added because you switched to another company while it was being read. Nothing was changed. Go back to that company, open the budget and upload the file again.`
+    : `${file} wasn’t added because the budget it was going into was deleted or closed while the file was being read. Nothing was changed. Open the budget you want, or start a new one, and upload the file again.`);
+}
 async function budReadFile(file, target){
-  const fy = fiscalYearOf(target === "new" ? ui.budNew.fy : budById(target).fy);
+  const co = coId, dest = budUpTarget(target, co);
+  if (!dest){ budUpLost(file.name, co); return; }
+  const fy = fiscalYearOf(dest.fy);
   let rows;
   try {
     if (/\.xlsx?$/i.test(file.name)){
@@ -284,7 +293,8 @@ async function budReadFile(file, target){
       const wb = X.read(await file.arrayBuffer(), {type:"array"});
       rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:""});
     } else rows = parseDelimited(await file.text());
-  } catch(e){ ui.budUp = {target, file:file.name, error:"Couldn’t read that file. Save it as a CSV and try again."}; render(); return; }
+  } catch(e){ if (!budUpTarget(target, co)){ budUpLost(file.name, co); return; } ui.budUp = {target, file:file.name, error:"Couldn’t read that file. Save it as a CSV and try again."}; render(); return; }
+  if (!budUpTarget(target, co)){ budUpLost(file.name, co); return; }
   const r = budFromRows(rows.filter(x => x.some(c => String(c).trim())), fy);
   ui.budUp = {target, file:file.name, lines:r.lines || [], probs:r.probs || [], error:r.error || ""};
   render();
