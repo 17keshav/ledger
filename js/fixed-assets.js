@@ -72,11 +72,14 @@ function faStatus(a){
   if (a.date > TODAY) return {k:"future", text:"Not yet in service"};
   return {k:"on", text:"Depreciating"};
 }
+// The next free asset code: FA-0001, FA-0002, …
+function faNextCode(list = faList()){ const n = list.reduce((m, a) => { const x = /^FA-(\d+)$/i.exec(a.code || ""); return x ? Math.max(m, +x[1]) : m; }, 0); return `FA-${String(n + 1).padStart(4, "0")}`; }
 function faDefaults(){
   const pick = (cat, re) => (postable().find(x => baseCat(x.cat) === cat && re.test(x.name)) || postable().find(x => baseCat(x.cat) === cat) || {}).id || "";
-  return {id:"", name:"", acct:pick("asset-inv", /equip|furnit|vehicle|machin|propert/i), accum:pick("asset-dep", /./), exp:pick("exp-op", /depreciation/i),
+  return {id:"", code:faNextCode(), name:"", desc:"", acct:pick("asset-inv", /equip|furnit|vehicle|machin|propert/i), accum:pick("asset-dep", /./), exp:pick("exp-op", /depreciation/i),
     cost:"", salvage:"", prior:"", date:TODAY, from:"", life:"60", loc:books.locations.length === 1 ? books.locations[0].id : "", dept:books.departments.length === 1 ? books.departments[0].id : ""};
 }
+const faLabel = a => a.code ? `${a.code} — ${a.name}` : a.name;
 function faFormHtml(){
   const f = ui.faForm, a = f.id ? faById(f.id) : null, posted = a ? faPosted(a).total > 0 || !!faDisposal(a) : false;
   const acctSel = (k, label, hint) => `<label><span class="lbl">${label}</span><select data-fa="${k}" ${posted ? "disabled" : ""}>${accountOptions(f[k])}</select>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
@@ -85,7 +88,9 @@ function faFormHtml(){
     <p class="hint" style="margin:0">Record the purchase itself as a bill or journal entry to the cost account, as usual. This register works out the depreciation and posts it each period, using straight line over the asset’s useful life. The first period is prorated by the days left in it from the in-service date, and the rest of that period’s share is taken in one extra period at the end.</p>
     ${f.src && books.entries.find(e => e.id === f.src) ? `<p class="hint" style="margin:0">From ${esc((e => e.inv ? `${e.inv.kind === "ap" ? "bill" : "invoice"} ${e.inv.no} (${e.no})` : e.no)(books.entries.find(e => e.id === f.src)))}, dated ${esc(fmtDate(books.entries.find(e => e.id === f.src).date))}.</p>` : ""}
     <div class="fields fa-fields">
+      <label><span class="lbl">Asset code${REQ}</span><input data-fa="code" value="${esc(f.code || "")}" autocomplete="off" placeholder="For example, FA-0001"></label>
       <label class="wide fa-name"><span class="lbl">Name${REQ}</span><input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
+      <label class="wide fa-desc"><span class="lbl">Description${REQ}</span><input data-fa="desc" value="${esc(f.desc || "")}" placeholder="For example, 15 kg drum roaster, serial P-22871, roasting room"></label>
       <label>Category<select data-fa="cat"><option value="">No category</option>${faCats().map(c => `<option value="${c.id}" ${f.cat === c.id ? "selected" : ""}>${esc(c.name)} (${c.life} months)</option>`).join("")}</select>${faCats().length ? "" : `<span class="hint">Add categories on the Categories tab.</span>`}</label>
       <label><span class="lbl">Cost${REQ}</span><input class="amt" inputmode="decimal" data-fa="cost" value="${esc(f.cost)}" placeholder="0.00"></label>
       <label><span class="lbl">In service from${REQ}</span>${dateBox(`data-fa="date"`, f.date)}</label>
@@ -107,7 +112,11 @@ function faFormHtml(){
 function faSave(){
   const f = ui.faForm, bad = t => { ui.faFormMsg = t; render(); };
   const cost = parseAmt(f.cost), salvage = parseAmt(f.salvage), prior = parseAmt(f.prior), life = Number(f.life);
+  const code = String(f.code || "").trim(), desc = String(f.desc || "").trim();
+  if (!code) return bad("Enter an asset code, for example FA-0001.");
+  if (faList().some(x => x.id !== f.id && keyOf(x.code) === keyOf(code))) return bad(`Asset code ${code} is already used. Enter a different code (the next free one is ${faNextCode()}).`);
   if (!f.name.trim()) return bad("Enter a name for the asset.");
+  if (!desc) return bad("Enter a description of the asset, such as its model, serial number or where it is.");
   if (faList().some(x => x.id !== f.id && keyOf(x.name) === keyOf(f.name))) return bad(`There’s already an asset called ${f.name.trim()}. Use a different name.`);
   if (isNaN(cost) || cost <= 0) return bad("Enter the cost as a positive amount.");
   if (!f.date) return bad("Pick the date the asset went into service.");
@@ -119,7 +128,7 @@ function faSave(){
   if (new Set([f.acct, f.accum, f.exp]).size < 3) return bad("Use three different accounts for cost, accumulated depreciation and expense.");
   if (!locById(f.loc)) return bad("Choose a location."); if (!deptById(f.dept)) return bad("Choose a department.");
   const a = f.id ? faById(f.id) : null;
-  const rec = {id:a ? a.id : uid(), name:f.name.trim(), acct:f.acct, accum:f.accum, exp:f.exp, cost, salvage, prior, date:f.date, from:f.from || "", life, loc:f.loc, dept:f.dept};
+  const rec = {id:a ? a.id : uid(), code, name:f.name.trim(), desc, acct:f.acct, accum:f.accum, exp:f.exp, cost, salvage, prior, date:f.date, from:f.from || "", life, loc:f.loc, dept:f.dept};
   if (faCatById(f.cat)) rec.cat = f.cat;
   const src = f.src || (a && a.src); if (src) rec.src = src;
   if (a) delete a.cat;
@@ -146,7 +155,7 @@ function renderFixedAssets(){
   const rows = list.map(a => {
     const s = faStatus(a), sch = faSchedule(a), acc = (a.prior || 0) + faPosted(a).total, thisP = sch.find(r => r.end === cur.end);
     const nextAmt = thisP ? thisP.amt : (sch.find(r => !r.posted && !r.before && !r.after && r.end > TODAY) || {}).amt || 0;
-    return `<tr><td class="l"><strong>${esc(a.name)}</strong><br><span class="hint">${esc([faCatById(a.cat) ? faCatById(a.cat).name : "", locById(a.loc) ? dimLabel(locById(a.loc)) : ""].filter(Boolean).join(", "))}</span></td>
+    return `<tr><td class="l"><strong>${esc(a.code || "")}</strong> ${esc(a.name)}<br><span class="hint">${esc([a.desc || "", faCatById(a.cat) ? faCatById(a.cat).name : "", locById(a.loc) ? dimLabel(locById(a.loc)) : ""].filter(Boolean).join(", "))}</span></td>
       <td>${fmtDate(a.date, true)}</td><td class="amt">${NF.format(a.cost/100)}</td><td>${a.life} mo</td>
       <td class="amt">${s.k === "on" || s.k === "future" ? NF.format(nextAmt/100) : "–"}</td><td class="amt">${NF.format(acc/100)}</td><td class="amt"><strong>${NF.format((a.cost - acc)/100)}</strong></td>
       <td>${s.k === "on" ? s.text : `<span class="hint">${esc(s.text)}</span>`}</td>
@@ -179,7 +188,7 @@ function faSchedDialog(id){
     const st = r.posted ? "Posted" : r.before ? "Before Ledger" : r.after ? "After disposal" : r.end <= TODAY ? `<strong>Due</strong>` : "Planned";
     return `<tr class="${r.before || r.after ? "zero" : ""}"><td class="l">${esc(r.name)}</td><td>${fmtDate(r.end, true)}</td><td class="amt">${r.before || r.after ? "–" : NF.format(r.amt/100)}</td><td class="amt">${r.before ? "–" : NF.format(acc/100)}</td><td class="amt">${r.before ? "–" : NF.format((a.cost - acc)/100)}</td><td>${st}</td></tr>`; }).join("");
   const dlg = $("#ledger");
-  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(a.name)}: depreciation schedule</h2><button class="btn" data-act="close-ledger">Close</button></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(faLabel(a))}: depreciation schedule</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body"><p class="hint">Cost ${NF.format(a.cost/100)}, salvage ${NF.format(a.salvage/100)}, ${a.life} months from ${fmtDate(a.date)}, straight line.${(s => s.f < 1 ? ` The first period counts ${s.left} of its ${s.days} days; the rest falls in ${esc(sch[sch.length - 1].name)}.` : "")(faFirstShare(a))}${a.prior ? ` ${NF.format(a.prior/100)} was recorded before Ledger.` : ""}</p>
     <table class="ledger hist"><thead><tr><th class="l">Period</th><th>Ends</th><th class="amt">Depreciation</th><th class="amt">Accumulated</th><th class="amt">Book value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
@@ -189,7 +198,7 @@ function faDispDialog(id){
   const cash = (postable().find(x => baseCat(x.cat) === "asset-cash") || {}).id || "";
   const gl = (postable().find(x => /gain|loss|disposal/i.test(x.name) && /income|exp/.test(CATS[baseCat(x.cat)] ? CATS[baseCat(x.cat)].t : "")) || postable().find(x => baseCat(x.cat) === "income-oth") || {}).id || "";
   const dlg = $("#ledger");
-  dlg.innerHTML = `<div class="dlg-head"><h2>Dispose of ${esc(a.name)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Dispose of ${esc(faLabel(a))}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body stack dlg-form">
       <p style="margin:0">This posts an entry that removes the asset’s cost and accumulated depreciation, records what you got for it, and books the difference as a gain or loss. Depreciation stops from the disposal date.</p>
       <label style="max-width:240px"><span class="lbl">Disposal date${REQ}</span>${dateBox(`id="fd-date"`, TODAY)}</label>

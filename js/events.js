@@ -88,7 +88,7 @@ document.addEventListener("click", ev => {
   else if (act === "fa-unignore"){ books.faIgnore = []; persist(); render(); }
   else if (act === "fa-rep-csv") faRepDownload("csv");
   else if (act === "fa-rep-xlsx") faRepDownload("xlsx");
-  else if (act === "fa-edit"){ const a = faById(b.dataset.id); if (!a) return; ui.faTab = "register"; ui.faForm = {cat:a.cat || "", src:a.src || "", id:a.id, name:a.name, acct:a.acct, accum:a.accum, exp:a.exp, cost:centsToInput(a.cost), salvage:centsToInput(a.salvage), prior:centsToInput(a.prior), date:a.date, from:a.from || "", life:String(a.life), loc:a.loc, dept:a.dept}; ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
+  else if (act === "fa-edit"){ const a = faById(b.dataset.id); if (!a) return; ui.faTab = "register"; ui.faForm = {cat:a.cat || "", src:a.src || "", id:a.id, code:a.code || "", name:a.name, desc:a.desc || "", acct:a.acct, accum:a.accum, exp:a.exp, cost:centsToInput(a.cost), salvage:centsToInput(a.salvage), prior:centsToInput(a.prior), date:a.date, from:a.from || "", life:String(a.life), loc:a.loc, dept:a.dept}; ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
   else if (act === "fa-cancel"){ ui.faForm = null; ui.faFormMsg = ""; render(); }
   else if (act === "fa-save") faSave();
   else if (act === "fa-del"){ const a = faById(b.dataset.id); if (!a || faPosted(a).total || faDisposal(a)) return; if (!armed(b)) return; books.fixedAssets = faList().filter(x => x !== a); if (ui.faForm && ui.faForm.id === a.id) ui.faForm = null; ui.faMsg = {text:`Deleted ${a.name}.`}; persist(); render(); }
@@ -98,6 +98,8 @@ document.addEventListener("click", ev => {
   else if (act === "fa-disp-post") faDispPost(b.dataset.id);
   else if (act === "fc-week"){ const S = fcState(), i = +b.dataset.i; S.week = S.week === i ? -1 : i; render(); }
   else if (act === "fc-csv") fcCsv();
+  else if (act === "invl-dl") invlDownload(b.dataset.kind);
+  else if (act === "invl-more"){ invlState().shown += 1000; render(); }
   else if (act === "t99-csv") t99Download("csv");
   else if (act === "t99-xlsx") t99Download("xlsx");
   else if (act === "addline"){ const L = ui.draft.lines; L.push(blankLine(L[L.length-1])); render(); const sels = document.querySelectorAll('select[data-l="a"]'); sels[sels.length-1]?.focus(); }
@@ -136,10 +138,10 @@ document.addEventListener("click", ev => {
   else if (act === "item-add") addItem();
   else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
   else if (act === "items-csv") itemsCsv();
-  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["Code","Name","Unit","Barcode or SKU","Category","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","each","012345678905","Coffee","14.50","40","11200","40100","50000"]]));
-  else if (act === "stock-csv"){ const S = invState(), by = stockSums(S.asOf || TODAY, S.loc); saveFile(`stock-on-hand-${S.asOf || TODAY}.csv`, csvBlob([["Item code","Item name","Location code","Location","Quantity","Value"], ...[...by.values()].filter(s => s.q || s.v).map(s => { const x = itemById(s.item) || {}, lo = locById(s.loc) || {}; return [x.code, x.name, lo.code, lo.name, s.q, dec(Math.round(s.v))]; })])); }
+  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["SKU","Name","Category","Description","Unit","Barcode","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","each","012345678905","14.50","40","11200","40100","50000"]]));
+  else if (act === "stock-csv"){ const S = invState(), by = stockSums(S.asOf || TODAY, S.loc); saveFile(`stock-on-hand-${S.asOf || TODAY}.csv`, csvBlob([["SKU","Item name","Location code","Location","Quantity","Value"], ...[...by.values()].filter(s => s.q || s.v).map(s => { const x = itemById(s.item) || {}, lo = locById(s.loc) || {}; return [x.code, x.name, lo.code, lo.name, s.q, dec(Math.round(s.v))]; })])); }
   else if (act === "sales-csv"){ const S = invState(), r = new Map(); for (const e of books.entries){ if (e.date < S.from || e.date > S.to) continue; for (const l of e.lines){ if (!l.item || (S.loc && l.loc !== S.loc)) continue; const t = r.get(l.item) || (r.set(l.item, {q:0, rev:0, cost:0}), r.get(l.item)); if (l.sq){ t.q += l.sq; t.rev += l.c - l.d; } else if (l.auto === "cogs") t.cost += l.d - l.c; } }
-    saveFile(`sales-by-item-${S.from}-to-${S.to}.csv`, csvBlob([["Item code","Item name","Quantity sold","Sales","Cost of sales","Margin"], ...[...r.entries()].map(([id, t]) => { const x = itemById(id) || {}; return [x.code, x.name, t.q, dec(t.rev), dec(Math.round(t.cost)), dec(Math.round(t.rev - t.cost))]; })])); }
+    saveFile(`sales-by-item-${S.from}-to-${S.to}.csv`, csvBlob([["SKU","Item name","Quantity sold","Sales","Cost of sales","Margin"], ...[...r.entries()].map(([id, t]) => { const x = itemById(id) || {}; return [x.code, x.name, t.q, dec(t.rev), dec(Math.round(t.cost)), dec(Math.round(t.rev - t.cost))]; })])); }
   else if (act === "mv-add"){ const S = invState(), M = S[S.tab]; M.rows.push({t:"", q:"", c:"", loc:(M.rows[M.rows.length - 1] || {}).loc || ""}); render(); }
   else if (act === "mv-rm"){ const S = invState(), M = S[S.tab]; M.rows.splice(+b.dataset.i, 1); if (!M.rows.length) M.rows.push({t:"", q:"", c:""}); render(); }
   else if (act === "mv-post" && b.dataset.kind === "link") postLink();
@@ -260,6 +262,8 @@ document.addEventListener("input", ev => {
   }
   if (t.dataset.mv && invState()[invState().tab]){ const M = invState()[invState().tab], tr = t.closest("tr[data-mi]"); if (tr){ M.rows[+tr.dataset.mi][t.dataset.mv] = t.value; } return; }
   if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; return; }
+  if (t.dataset.invl === "q"){ invlState().q = t.value; invlState().shown = 1000; clearTimeout(glTimer);
+    glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-invl="q"]', pos); }, 250); return; }
   if (t.dataset.inv === "q" || t.dataset.cn === "q"){
     if (t.dataset.inv) invState().q = t.value; else invState().count.q = t.value;
     invState().shown = 200; clearTimeout(glTimer);
@@ -327,6 +331,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.facat){ faCatSet(t); return; }
   if (t.dataset.farep){ const S = faRepState(), k = t.dataset.farep; if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.fc){ fcState()[t.dataset.fc] = t.value; render(); return; }
+  if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.rec && ui.recForm){ const k = t.dataset.rec; ui.recForm[k] = t.type === "checkbox" ? t.checked : t.value; ui.recMsg = null; if (k === "every") render(); return; }
@@ -361,9 +366,10 @@ document.addEventListener("change", ev => {
   if (t.dataset.item){
     const x = itemById(ui.itemOpen); if (!x) return;
     const k = t.dataset.item, v = t.value.trim(); ui.itemMsg = "";
-    if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a code."; else if (ex && ex !== x) ui.itemMsg = `Code ${v} is already used by ${ex.name}.`; else { x.code = v; itemIdx.len = -1; } }
+    if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a SKU. The item keeps its old SKU until you do."; else if (ex && ex !== x) ui.itemMsg = `SKU ${v} is already used by ${ex.name}. Enter a different SKU.`; else { x.code = v; itemIdx.len = -1; } }
     else if (k === "name"){ if (v) x.name = v; else ui.itemMsg = "Enter a name."; }
-    else if (k === "sku"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode or SKU is used by ${ex.code}.`; else { x.sku = v; itemIdx.len = -1; } }
+    else if (k === "cat"){ if (v) x.cat = v; else ui.itemMsg = "Enter a category. The item keeps its old category until you do."; }
+    else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Price must be a number."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }

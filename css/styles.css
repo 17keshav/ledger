@@ -461,6 +461,9 @@ table.fa-table td.l{text-align:left}
 .fc-sum > div{flex:1 1 180px;border:1px solid var(--rule);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
 .fc-sum b{font-size:1.25rem}
 .fc-sum .bad{border-color:var(--red)} .fc-sum .bad b{color:var(--red)}
+.invl .invl-item td{padding-top:14px;font-weight:600;border-bottom:1px solid var(--rule)}
+.invl .invl-open td{color:var(--muted)}
+.invl .invl-det{white-space:normal;max-width:280px}
 table.fc-table{min-width:1180px}
 table.fc-table th .linkish{text-decoration:none;font-weight:600}
 table.fc-table th .linkish.on{text-decoration:underline}
@@ -475,6 +478,7 @@ td.t99-cell label.inline{justify-content:flex-start;color:var(--ink);font-weight
 table.parties input.nm{min-width:150px}
 table.fc-table td.l,table.fc-table th.l{white-space:nowrap;min-width:150px;text-align:left}
 .fa-fields .wide.fa-name{grid-column:span 3}
+.fa-fields .wide.fa-desc{grid-column:1 / -1}
 table.fa-cats select{max-width:210px}
 table.fa-cats input.nm{min-width:210px}
 table.fa-rep{min-width:1400px}

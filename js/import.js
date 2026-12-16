@@ -9,7 +9,7 @@ const HDR = {
   due:["duedate","due","paymentdue","dueon"],
   terms:["terms","paymentterms","termsdays","netdays"],
   memo:["description","memo","narration","details","explanation","particulars","notes","note","linememo","linedescription"],
-  itemCode:["itemcode","itemno","itemnumber","itemsku","productcode","partnumber","partno","item"],
+  itemCode:["itemcode","sku","itemno","itemnumber","itemsku","productcode","partnumber","partno","item"],
   iqty:["quantity","qty","units","itemquantity"],
   code:["accountcode","acctcode","accountno","accountnumber","acctno","acctnumber","glcode","glaccountnumber","glaccountcode","code"],
   acct:["account","accountname","acct","acctname","glaccount","glaccountname","ledger","ledgeraccount"],
@@ -358,8 +358,8 @@ function templateCols(type){
     ["Due date",`Optional. If left out, the due date comes from Terms, then the ${ar ? "customer" : "vendor"}’s saved terms; with neither, it’s the ${D} date.`],
     ["Terms","Optional. Net days, such as 30."], ["*Description",`Required on every row. Each line’s description; the first also describes the ${D}.`],
     ...acct, ...dims, ["*Amount",`Required. Each line’s amount. The ${ar ? "receivables" : "payables"} side is posted for you.`],
-    ["Item code",`Optional. An item’s code or barcode. The line then ${ar ? "credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales" : "adds the stock to the item’s inventory account"}; Account code and name can be left blank.`],
-    ["Quantity","Required with Item code. Amount is the line total, so the unit price is Amount divided by Quantity."]];
+    ["SKU",`Optional. An item’s SKU or barcode. The line then ${ar ? "credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales" : "adds the stock to the item’s inventory account"}; Account code and name can be left blank.`],
+    ["Quantity","Required with SKU. Amount is the line total, so the unit price is Amount divided by Quantity."]];
 }
 const columnsHelp = type => templateCols(type).map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("");
 function renderImport(){

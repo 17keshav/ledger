@@ -13,14 +13,14 @@ function itemIndex(){
   const list = items();
   if (itemIdx.src !== list || itemIdx.len !== list.length){
     itemIdx = {src:list, len:list.length, map:new Map(list.map(x => [x.id, x])), code:new Map()};
-    for (const x of list){ itemIdx.code.set(keyOf(x.code), x); if (x.sku) itemIdx.code.set("sku:" + keyOf(x.sku), x); }
+    for (const x of list){ itemIdx.code.set(keyOf(x.code), x); if (x.barcode) itemIdx.code.set("sku:" + keyOf(x.barcode), x); }
   }
   return itemIdx;
 }
 const itemById = id => id ? itemIndex().map.get(id) : undefined;
 const itemByCode = code => itemIndex().code.get(keyOf(code));
 const itemLabel = x => x ? `${x.code} — ${x.name}` : "";
-// What someone typed or picked: "CODE — Name", a code, or a barcode/SKU.
+// What someone typed or picked: "SKU — Name", a SKU, or a barcode. (An item's SKU is kept in x.code.)
 function itemFromText(v){
   const t = String(v || "").trim(); if (!t) return null;
   const code = t.split(" — ")[0].trim();
@@ -166,7 +166,7 @@ const acctPick = (attr, sel, test) => `<select ${attr}>${postable().filter(test)
 const isInvAcct = a => CATS[a.cat].t === "asset" && !a.sub && !a.ic && baseCat(a.cat) !== "asset-cash";
 const isSalesAcct = a => CATS[a.cat].t === "income";
 const isCogsAcct = a => CATS[a.cat].t === "expense";
-function itemMatches(x, q){ return !q || keyOf(x.code).includes(q) || keyOf(x.name).includes(q) || keyOf(x.sku).includes(q) || keyOf(x.cat).includes(q); }
+function itemMatches(x, q){ return !q || keyOf(x.code).includes(q) || keyOf(x.name).includes(q) || keyOf(x.barcode).includes(q) || keyOf(x.cat).includes(q) || keyOf(x.desc).includes(q); }
 function invItemsView(){
   const S = invState(), D = invDefaults(), stock = stockByItem(), q = keyOf(S.q);
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
@@ -175,21 +175,22 @@ function invItemsView(){
       <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td><td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   return `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
-        <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search code, name, barcode or category" aria-label="Search items">
+        <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
       <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">Code</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>Value</th><th>Unit cost</th><th>Price</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>Value</th><th>Unit cost</th><th>Price</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one below, or import them from a CSV file."}</p>`}
     </section>
     <section class="panel">
       <h2>Add an item</h2>
       <div class="fields hdr">
-        <label><span class="lbl">Code${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
-        <label class="wide" style="grid-column:span 2"><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
+        <label><span class="lbl">SKU${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
+        <label><span class="lbl">Category${REQ}</span><input id="ni-cat" placeholder="For example, Coffee" list="item-cats">${itemCatList()}</label>
+        <label class="wide" style="grid-column:1 / -1">Description<input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
         <label>Unit<input id="ni-unit" placeholder="each, kg, case"></label>
-        <label>Barcode or SKU<input id="ni-sku" autocomplete="off"></label>
-        <label>Category<input id="ni-cat" placeholder="Optional"></label>
+        <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
         <label>Sale price<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
         <label>Inventory account${acctPick('id="ni-inv"', D.inv, isInvAcct)}</label>
@@ -217,13 +218,13 @@ function invStockView(){
     <div class="period" style="margin:0 0 6px;max-width:none">
       <label>As of${dateBox(`data-inv="asOf"`, asOf)}</label>
       <label>Location<select data-inv="loc"><option value="">All locations</option>${locs.map(x => `<option value="${x.id}" ${x.id === S.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
-      <label>Search<input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Code, name or barcode"></label>
+      <label>Search<input type="search" data-inv="q" value="${esc(S.q)}" placeholder="SKU, name or barcode"></label>
       <label class="inline" style="align-self:end"><input type="checkbox" data-inv="low" ${S.low ? "checked" : ""}> Only items to reorder</label>
       <label class="inline" style="align-self:end"><input type="checkbox" data-inv="neg" ${S.neg ? "checked" : ""}> Only negative stock</label>
     </div>
     ${S.loc || S.q || S.low ? "" : `<div class="recon"><div class="fig"><span>Inventory accounts, general ledger</span><span>${money(glInv, false)}</span></div><div class="fig"><span>Items, valued at FIFO cost</span><span>${money(Math.round(all), false)}</span></div>
       <div class="verdict ${Math.round(all) === glInv ? "" : "bad"}"><span class="dot"></span>${Math.round(all) === glInv ? "Item values agree with the general ledger." : `<span>${NF.format(Math.abs(glInv - Math.round(all))/100)} on the inventory accounts isn’t linked to items, for example entries posted to Inventory without an item. <button class="linkish" data-act="inv-tab" data-v="link">Link it to items</button></span>`}</div></div>`}
-    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:760px"><thead><tr><th class="l">Code</th><th class="l">Name</th>${S.loc ? "" : `<th class="l">By location</th>`}<th>On hand</th><th>Reorder at</th><th>Value</th></tr></thead><tbody>${rows}
+    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:760px"><thead><tr><th class="l">SKU</th><th class="l">Name</th>${S.loc ? "" : `<th class="l">By location</th>`}<th>On hand</th><th>Reorder at</th><th>Value</th></tr></thead><tbody>${rows}
       <tr class="tot"><td class="l" colspan="${S.loc ? 4 : 5}">Total</td><td>${money(Math.round(totQ), false)}</td></tr></tbody></table></div>
       ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}` : `<p class="hint">${S.neg ? "No items have negative stock." : S.low ? "No items are at or below their reorder point." : "No stock for these filters."}</p>`}
   </section>`;
@@ -235,7 +236,7 @@ function invMoveView(kind){
   const opening = kind === "opening", by = !opening && M.loc ? stockByItem(M.date, M.loc) : null;
   const locOpts = sel => [...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const rows = M.rows.map((r, i) => { const it = itemFromText(r.t), have = by && it ? (by.get(it.id) || {q:0}).q : null;
-    return `<tr data-mi="${i}"><td style="min-width:20em"><input list="item-dl" data-mv="t" value="${esc(r.t)}" placeholder="Item code, name or barcode" style="width:100%" aria-label="Item, row ${i+1}">${r.t && !it ? `<div class="prob">No item with that code</div>` : ""}</td>
+    return `<tr data-mi="${i}"><td style="min-width:20em"><input list="item-dl" data-mv="t" value="${esc(r.t)}" placeholder="SKU, name or barcode" style="width:100%" aria-label="Item, row ${i+1}">${r.t && !it ? `<div class="prob">No item with that SKU</div>` : ""}</td>
       <td class="amt"><input class="amt" data-mv="q" value="${esc(r.q)}" inputmode="decimal" placeholder="0" aria-label="Quantity, row ${i+1}">${have != null ? `<div class="hint">${fmtQty(have)} on hand</div>` : ""}</td>
       ${opening ? `<td class="amt"><input class="amt" data-mv="c" value="${esc(r.c)}" inputmode="decimal" placeholder="0.00" aria-label="Unit cost, row ${i+1}"></td><td class="amt">${it && parseQty(r.q) && parseAmt(r.c) >= 0 ? NF.format(Math.round(parseQty(r.q) * parseAmt(r.c))/100) : ""}</td>` : ""}
       <td><button class="x" data-act="mv-rm" data-i="${i}" aria-label="Remove row ${i+1}">×</button></td></tr>`; }).join("");
@@ -292,7 +293,7 @@ function invLinkView(){
   const locOpts = sel => [...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const val = new Map(P.rows.map(r => [r.i, r.v]));
   const rows = K.rows.map((r, i) => { const it = itemFromText(r.t);
-    return `<tr data-mi="${i}"><td style="min-width:18em"><input list="item-dl" data-mv="t" value="${esc(r.t)}" placeholder="Item code, name or barcode" style="width:100%" aria-label="Item, row ${i+1}">${r.t && !it ? `<div class="prob">No item with that code</div>` : ""}</td>
+    return `<tr data-mi="${i}"><td style="min-width:18em"><input list="item-dl" data-mv="t" value="${esc(r.t)}" placeholder="SKU, name or barcode" style="width:100%" aria-label="Item, row ${i+1}">${r.t && !it ? `<div class="prob">No item with that SKU</div>` : ""}</td>
       <td><select data-mv="loc" aria-label="Location, row ${i+1}"><option value="">Choose location</option>${locOpts(r.loc)}</select></td>
       <td class="amt"><input class="amt" data-mv="q" value="${esc(r.q)}" inputmode="decimal" placeholder="0" aria-label="Quantity, row ${i+1}"></td>
       <td class="amt"><input class="amt" data-mv="c" value="${esc(r.c)}" inputmode="decimal" placeholder="Share" title="Leave blank to share what’s left by quantity" aria-label="Unit cost, row ${i+1}"></td>
@@ -309,7 +310,7 @@ function invLinkView(){
     <div class="recon">${[...P.un.entries()].map(([a, v]) => `<div class="fig"><span>${esc(acctLabel(acctById(a)))}, not on items</span><span>${money(v, false)}</span></div>`).join("") || `<div class="fig"><span>Not on items</span><span>0.00</span></div>`}
       <div class="fig"><span>Linked by these rows</span><span>${money(linked, false)}</span></div><div class="fig"><span>Left over</span><span>${money(left, false)}</span></div></div>
     <div class="st-wrap"><table class="lines" style="min-width:820px"><thead><tr><th>Item</th><th>Location</th><th class="amt">Quantity</th><th class="amt">Unit cost</th><th class="amt">Value</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <div class="row" style="margin-top:10px"><button class="btn" data-act="mv-add">Add row</button><span class="hint" style="align-self:center">CSV columns: Item code, Location code, Quantity, Unit cost (optional).</span></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="mv-add">Add row</button><span class="hint" style="align-self:center">CSV columns: SKU, Location code, Quantity, Unit cost (optional).</span></div>
     ${P.rest.length ? `<label class="inline" style="margin-top:10px"><input type="checkbox" data-mv="adjRest" ${K.adjRest ? "checked" : ""}> Post what’s left over (${NF.format(left/100)}) to Inventory adjustments, so the inventory accounts are fully on items</label>` : ""}
     ${P.probs.length ? `<p class="prob">${esc(P.probs.slice(0, 4).join("; "))}</p>` : ""}
     <div class="form-foot"><span class="msg"></span><button class="btn primary" data-act="mv-post" data-kind="link" ${P.rows.length && !P.probs.length ? "" : "disabled"}>Post link entry</button></div>
@@ -346,11 +347,11 @@ function invCountView(){
       <label><span class="lbl">Count date${REQ}</span>${dateBox(`data-cn="date"`, C.date)}</label>
       <label><span class="lbl">Location${REQ}</span><select data-cn="loc"><option value="">Choose location</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === C.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-cn="dept">${dimOptions(books.departments, C.dept, "department")}</select></label>
-      <label>Search<input type="search" data-cn="q" value="${esc(C.q)}" placeholder="Code, name or barcode"></label>
+      <label>Search<input type="search" data-cn="q" value="${esc(C.q)}" placeholder="SKU, name or barcode"></label>
       <label class="inline" style="align-self:end"><input type="checkbox" data-cn="all" ${C.all ? "checked" : ""}> Show items with no stock</label>
       <label class="btn" style="align-self:end">Import counts (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="count"></label>
     </div>
-    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:640px"><thead><tr><th class="l">Code</th><th class="l">Name</th><th>In records</th><th>Counted</th><th>Difference</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:640px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th>In records</th><th>Counted</th><th>Difference</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}` : `<p class="hint">No items with stock at this location. Search for an item to count it, or tick Show items with no stock.</p>`}
     <div class="form-foot"><span class="msg" id="cn-msg">${diffs ? `${diffs} ${diffs === 1 ? "difference" : "differences"}, about ${NF.format(diffV/100)}.` : "No differences entered."}</span>
       <button class="btn" data-act="cn-clear">Clear counts</button><button class="btn primary" data-act="cn-post" ${diffs ? "" : "disabled"}>Post count</button></div>
@@ -375,12 +376,14 @@ function invSalesView(){
       <label>From${dateBox(`data-inv="from"`, S.from)}</label><label>To${dateBox(`data-inv="to"`, S.to)}</label>
       <label>Location<select data-inv="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === S.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
     </div>
-    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">Code</th><th class="l">Name</th><th>Quantity sold</th><th>Sales</th><th>Cost of sales</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>
+    ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th>Quantity sold</th><th>Sales</th><th>Cost of sales</th><th>Margin</th><th>Margin %</th></tr></thead><tbody>
       ${list.slice(0, 500).map(r => `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l" style="white-space:normal">${esc(r.x.name)}</td><td>${fmtQty(r.q)}</td><td>${money(r.rev)}</td><td>${money(Math.round(r.cost))}</td><td>${money(Math.round(r.rev - r.cost))}</td><td>${pct(r.rev - r.cost, r.rev)}</td></tr>`).join("")}
       <tr class="tot"><td class="l" colspan="2">Total</td><td>${fmtQty(T.q)}</td><td>${money(T.rev, false)}</td><td>${money(Math.round(T.cost), false)}</td><td>${money(Math.round(T.rev - T.cost), false)}</td><td>${pct(T.rev - T.cost, T.rev)}</td></tr></tbody></table></div>
       ${list.length > 500 ? `<p class="hint">Showing the top 500 items by sales. Export to see them all.</p>` : ""}` : `<p class="hint">No item sales in this period. Item sales come from customer invoices with item lines.</p>`}
   </section>`;
 }
+// What kind of movement an item line is (item history and the inventory ledger).
+const invKind = (e, l) => e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
@@ -388,17 +391,18 @@ function openItem(id){
   const hist = [];
   for (const e of books.entries) for (const l of e.lines) if (l.item === id && (l.qty || l.sq)) hist.push({e, l});
   const used = hist.length > 0;
-  const kindOf = (e, l) => e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+  const kindOf = invKind;
   const D = invDefaults();
   const dlg = $("#ledger");
   dlg.innerHTML = `<div class="dlg-head"><h2>${esc(x.code)} — ${esc(x.name)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body">
       <div class="fields hdr" style="margin-top:12px">
-        <label><span class="lbl">Code${REQ}</span><input data-item="code" value="${esc(x.code)}"></label>
-        <label class="wide" style="grid-column:span 2"><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
+        <label><span class="lbl">SKU${REQ}</span><input data-item="code" value="${esc(x.code)}"></label>
+        <label><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
+        <label><span class="lbl">Category${REQ}</span><input data-item="cat" value="${esc(x.cat || "")}" list="item-cats">${itemCatList()}</label>
+        <label class="wide" style="grid-column:1 / -1">Description<input data-item="desc" value="${esc(x.desc || "")}"></label>
         <label>Unit<input data-item="unit" value="${esc(x.unit || "")}"></label>
-        <label>Barcode or SKU<input data-item="sku" value="${esc(x.sku || "")}"></label>
-        <label>Category<input data-item="cat" value="${esc(x.cat || "")}"></label>
+        <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
         <label>Sale price<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
@@ -406,7 +410,7 @@ function openItem(id){
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
-      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || "")}</p>
+      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (x.cat ? "" : "Add a category for this item."))}</p>
       <h3>On hand</h3>
       <p style="margin:4px 0">${fmtQty(s.q)} ${esc(x.unit || "")}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -421,18 +425,20 @@ function openItem(id){
 }
 function addItem(){
   const v = id => $(id).value.trim(), msg = $("#ni-msg");
-  const code = v("#ni-code"), name = v("#ni-name"), price = parseAmt(v("#ni-price")), reorder = v("#ni-reorder") === "" ? null : parseQty(v("#ni-reorder"));
-  if (!code || !name){ msg.textContent = "Enter a code and a name."; return; }
-  if (itemByCode(code)){ msg.textContent = `Code ${code} is already used.`; return; }
-  if (v("#ni-sku") && itemIndex().code.get("sku:" + keyOf(v("#ni-sku")))){ msg.textContent = "That barcode or SKU is already used."; return; }
+  const code = v("#ni-code"), name = v("#ni-name"), cat = v("#ni-cat"), barcode = v("#ni-barcode"), price = parseAmt(v("#ni-price")), reorder = v("#ni-reorder") === "" ? null : parseQty(v("#ni-reorder"));
+  const miss = [!code && "a SKU", !name && "a name", !cat && "a category"].filter(Boolean);
+  if (miss.length){ msg.textContent = `Enter ${miss.length > 1 ? miss.slice(0, -1).join(", ") + " and " + miss[miss.length - 1] : miss[0]}.`; return; }
+  if (itemByCode(code)){ msg.textContent = `SKU ${code} is already used. Enter a different SKU.`; return; }
+  if (barcode && itemIndex().code.get("sku:" + keyOf(barcode))){ msg.textContent = "That barcode is already used by another item."; return; }
   if (isNaN(price) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Price and reorder quantity must be numbers."; return; }
-  items().push({id:"i" + uid(), code, name, unit:v("#ni-unit"), sku:v("#ni-sku"), cat:v("#ni-cat"), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
+  items().push({id:"i" + uid(), code, name, desc:v("#ni-desc"), unit:v("#ni-unit"), barcode, cat, price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
   invState().done = `Added ${code} ${name}.`; invState().msg = "";
   persist(); render();
 }
-// Items CSV: added or updated by code.
-const ITEM_HDR = {code:["code","itemcode","item","sku code","itemno","itemnumber","productcode","partnumber","partno"], name:["name","itemname","description","productname","title"], desc:["details","longdescription"],
-  unit:["unit","uom","unitofmeasure","units"], sku:["sku","barcode","upc","ean","gtin"], cat:["category","group","itemgroup","type","productcategory"], price:["price","saleprice","salesprice","unitprice","sellingprice","listprice"],
+// Items CSV: added or updated by SKU (kept in x.code).
+function itemCatList(){ const cats = [...new Set(items().map(x => x.cat).filter(Boolean))].sort(); return `<datalist id="item-cats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`; }
+const ITEM_HDR = {code:["sku","code","itemcode","item","skucode","itemsku","itemno","itemnumber","productcode","partnumber","partno"], name:["name","itemname","productname","title"], desc:["description","details","longdescription","itemdescription"],
+  unit:["unit","uom","unitofmeasure","units"], barcode:["barcode","upc","ean","gtin","barcodeorsku"], cat:["category","group","itemgroup","type","productcategory"], price:["price","saleprice","salesprice","unitprice","sellingprice","listprice"],
   reorder:["reorder","reorderpoint","reorderat","reorderlevel","minimum","minqty"], taxable:["taxable","salestax","istaxable"], inv:["inventoryaccount","inventoryaccountcode","assetaccount"], sales:["salesaccount","salesaccountcode","incomeaccount","revenueaccount"], cogs:["costofsalesaccount","cogsaccount","cogsaccountcode","expenseaccount","costaccount"],
   loc:["locationcode","location","loccode","site"], qty:["quantity","qty","onhand","counted","count","countedquantity","quantityonhand"], cost:["unitcost","cost","costeach","averagecost"]};
 function csvMap(rows, need){
@@ -448,19 +454,20 @@ function invImport(kind, rows, name){
   rows = rows.filter(r => r.some(c => String(c).trim()));
   const need = kind === "items" ? ["code", "name"] : kind === "opening" ? ["code", "qty"] : ["code", "qty"];
   const hm = csvMap(rows, need);
-  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "Code and Name" : kind === "opening" ? "Item code, Quantity and Unit cost (Location code optional)" : "Item code and Counted quantity"}.`; render(); return; }
+  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "SKU, Name and Category" : kind === "opening" ? "SKU, Quantity and Unit cost (Location code optional)" : "SKU and Counted quantity"}.`; render(); return; }
   const {h, map} = hm, g = (r, k) => map[k] === undefined ? "" : String(r[map[k]] ?? "").trim(), acc = code => code ? (books.accounts.find(a => a.code === code && !a.header) || {}).id : "";
   const body = rows.slice(h + 1), D = invDefaults(); let added = 0, updated = 0; const bad = [];
   if (kind === "items"){
     body.forEach((r, i) => {
       const code = g(r, "code"), nm = g(r, "name"); if (!code){ return; } if (!nm){ bad.push(`row ${h + i + 2}: no name`); return; }
+      if (!g(r, "cat") && !(itemByCode(code) || {}).cat){ bad.push(`row ${h + i + 2}: no category`); return; }
       const price = g(r, "price") ? parseMoney(g(r, "price")) : 0, reorder = g(r, "reorder") === "" ? null : parseQty(g(r, "reorder"));
-      const patch = {name:nm, ...(g(r, "unit") ? {unit:g(r, "unit")} : {}), ...(g(r, "sku") ? {sku:g(r, "sku")} : {}), ...(g(r, "cat") ? {cat:g(r, "cat")} : {}), ...(g(r, "desc") ? {desc:g(r, "desc")} : {}),
+      const patch = {name:nm, ...(g(r, "unit") ? {unit:g(r, "unit")} : {}), ...(g(r, "barcode") ? {barcode:g(r, "barcode")} : {}), ...(g(r, "cat") ? {cat:g(r, "cat")} : {}), ...(g(r, "desc") ? {desc:g(r, "desc")} : {}),
         ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),
         ...(acc(g(r, "inv")) ? {inv:acc(g(r, "inv"))} : {}), ...(acc(g(r, "sales")) ? {sales:acc(g(r, "sales"))} : {}), ...(acc(g(r, "cogs")) ? {cogs:acc(g(r, "cogs"))} : {})};
       const ex = itemByCode(code);
       if (ex){ Object.assign(ex, patch); updated++; }
-      else { items().push({id:"i" + uid(), code, unit:"", sku:"", cat:"", price:0, reorder:null, inv:D.inv, sales:D.sales, cogs:D.cogs, ...patch}); itemIdx.len = -1; added++; }
+      else { items().push({id:"i" + uid(), code, unit:"", barcode:"", cat:"", price:0, reorder:null, inv:D.inv, sales:D.sales, cogs:D.cogs, ...patch}); itemIdx.len = -1; added++; }
     });
     S.done = `${name}: added ${added.toLocaleString()} and updated ${updated.toLocaleString()} items${bad.length ? `; skipped ${bad.length} (${bad.slice(0, 3).join(", ")})` : ""}.`;
     persist(); render(); return;
@@ -555,8 +562,8 @@ function postCount(){
 }
 function itemsCsv(){
   const by = stockByItem(), acc = id => (acctById(id) || {}).code || "";
-  const rows = [["Code","Name","Description","Unit","Barcode or SKU","Category","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code","On hand","Value"],
-    ...items().slice().sort(byCodeStr).map(x => { const s = by.get(x.id) || {q:0, v:0}; return [x.code, x.name, x.desc || "", x.unit || "", x.sku || "", x.cat || "", x.price ? dec(x.price) : "", x.reorder ?? "", acc(x.inv), acc(x.sales), acc(x.cogs), s.q, dec(Math.round(s.v))]; })];
+  const rows = [["SKU","Name","Description","Unit","Barcode","Category","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code","On hand","Value"],
+    ...items().slice().sort(byCodeStr).map(x => { const s = by.get(x.id) || {q:0, v:0}; return [x.code, x.name, x.desc || "", x.unit || "", x.barcode || "", x.cat || "", x.price ? dec(x.price) : "", x.reorder ?? "", acc(x.inv), acc(x.sales), acc(x.cogs), s.q, dec(Math.round(s.v))]; })];
   saveFile(`items-${TODAY}.csv`, csvBlob(rows));
 }
 
@@ -594,7 +601,7 @@ function itemRowsBlock(d){
   const ar = docSub(d.type) === "ar";
   if (!d.items) d.items = [blankItemRow()];
   const rows = d.items.map((r, i) => { const it = itemFromText(r.t), q = parseQty(r.q), p = parseAmt(r.p);
-    return `<tr data-ii="${i}"><td><input list="item-dl" data-it="t" value="${esc(r.t)}" placeholder="Item code, name or barcode" style="width:100%" aria-label="Item, item row ${i+1}">${r.t && !it ? `<div class="prob">No item with that code</div>` : ""}</td>
+    return `<tr data-ii="${i}"><td><input list="item-dl" data-it="t" value="${esc(r.t)}" placeholder="SKU, name or barcode" style="width:100%" aria-label="Item, item row ${i+1}">${r.t && !it ? `<div class="prob">No item with that SKU</div>` : ""}</td>
       <td><select data-it="loc" aria-label="Location, item row ${i+1}">${dimOptions(books.locations, r.loc, "location")}</select></td>
       <td><select data-it="dept" aria-label="Department, item row ${i+1}">${dimOptions(books.departments, r.dept, "department")}</select></td>
       <td class="amt"><input class="amt" data-it="q" value="${esc(r.q)}" inputmode="decimal" placeholder="0" aria-label="Quantity, item row ${i+1}"></td>

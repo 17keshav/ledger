@@ -79,7 +79,7 @@ const faPurchaseIds = () => new Set(faPurchases().map(p => p.e.id));
 function faFromPurchase(entryId, acctId){
   const p = faPurchases().find(x => x.e.id === entryId && (!acctId || x.a === acctId)); if (!p) return false;
   const f = faDefaults(), cs = faCats().filter(c => c.acct === p.a), cat = cs.length === 1 ? cs[0] : null;
-  Object.assign(f, {name:(p.l.m || p.e.memo || "").slice(0, 80), cost:centsToInput(p.amt), date:p.e.date, acct:p.a, loc:p.l.loc || f.loc, dept:p.l.dept || f.dept, src:p.e.id, cat:cat ? cat.id : ""});
+  Object.assign(f, {name:(p.l.m || p.e.memo || "").slice(0, 80), desc:p.l.m && p.e.memo && p.l.m !== p.e.memo ? p.e.memo : "", cost:centsToInput(p.amt), date:p.e.date, acct:p.a, loc:p.l.loc || f.loc, dept:p.l.dept || f.dept, src:p.e.id, cat:cat ? cat.id : ""});
   if (cat){ f.life = String(cat.life); if (cat.accum) f.accum = cat.accum; if (cat.exp) f.exp = cat.exp; }
   ui.faForm = f; ui.faFormMsg = ""; ui.faMsg = null; ui.faTab = "register";
   return true;
@@ -144,7 +144,7 @@ function renderFaReport(){
   const S = faRepState(), R = faRepData(), due = faDue().filter(g => g.end <= S.to);
   const cells = o => FA_COLS.map(([k]) => `<td class="amt">${money(o[k])}</td>`).join("");
   const body = R.groups.map(g => `<tr class="fa-grp"><td class="l" colspan="${FA_COLS.length + 1}"><strong>${esc(g.name)}</strong></td></tr>`
-    + g.rows.map(r => `<tr><td class="l fa-ind">${esc(r.a.name)}</td>${cells(r)}</tr>`).join("")
+    + g.rows.map(r => `<tr><td class="l fa-ind">${esc(faLabel(r.a))}</td>${cells(r)}</tr>`).join("")
     + `<tr class="fa-sub"><td class="l fa-ind">Total ${esc(g.name)}</td>${cells(g.tot)}</tr>`).join("");
   return `<section class="panel stack">
     <div class="ent-head"><h2>Fixed asset report</h2>${downloads ? `<div class="row"><button class="btn" data-act="fa-rep-csv">Download CSV</button><button class="btn" data-act="fa-rep-xlsx">Download Excel</button></div>` : ""}</div>
@@ -161,14 +161,14 @@ function renderFaReport(){
 }
 function faRepRows(){
   const S = faRepState(), R = faRepData(), c = v => (v / 100).toFixed(2);
-  return [[`Fixed asset report, ${S.from} to ${S.to}`], [S.by === "loc" ? "Location" : "Category", "Asset", "In service", ...FA_COLS.map(([, t]) => t)],
-    ...R.groups.flatMap(g => [...g.rows.map(r => [g.name, r.a.name, r.a.date, ...FA_COLS.map(([k]) => c(r[k]))]), [g.name, `Total ${g.name}`, "", ...FA_COLS.map(([k]) => c(g.tot[k]))]]),
-    ["", "Total", "", ...FA_COLS.map(([k]) => c(R.tot[k]))]];
+  return [[`Fixed asset report, ${S.from} to ${S.to}`], [S.by === "loc" ? "Location" : "Category", "Asset code", "Asset", "Description", "In service", ...FA_COLS.map(([, t]) => t)],
+    ...R.groups.flatMap(g => [...g.rows.map(r => [g.name, r.a.code || "", r.a.name, r.a.desc || "", r.a.date, ...FA_COLS.map(([k]) => c(r[k]))]), [g.name, "", `Total ${g.name}`, "", "", ...FA_COLS.map(([k]) => c(g.tot[k]))]]),
+    ["", "", "Total", "", "", ...FA_COLS.map(([k]) => c(R.tot[k]))]];
 }
 function faRepDownload(kind){
   const S = faRepState(), name = `fixed-asset-report-${S.from}-to-${S.to}`, rows = faRepRows();
   if (kind === "csv") saveFile(`${name}.csv`, csvBlob(rows)).then(r => { if (r === "ok") setStatus(`Saved ${name}.csv`); });
-  else xlsxSave(`${name}.xlsx`, [{name:"Fixed assets", rows, widths:[24, 30, 12, ...FA_COLS.map(() => 16)]}]);
+  else xlsxSave(`${name}.xlsx`, [{name:"Fixed assets", rows, widths:[24, 12, 30, 40, 12, ...FA_COLS.map(() => 16)]}]);
 }
 function faTabs(){
   const t = ui.faTab || "register", n = faPurchases().length;

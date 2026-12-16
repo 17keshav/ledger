@@ -167,7 +167,7 @@ function sampleBooks(){
   for (const e of E){ const extra = icLines(icPairs(e.lines), "a1150", "a2050"); if (extra.length) e.lines.push(...extra); }
   const entries = sortEntries(E.filter(e => e.date <= TODAY));
   entries.forEach((e, i) => { e.no = `JE-${String(i+1).padStart(5,"0")}`; });
-  const b = {v:7, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
+  const b = {v:8, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
     accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties,
     locations:[{id:L1, code:"101", name:"Dallas Roastery"},{id:L2, code:"102", name:"Fort Worth Café"}],
     departments:[{id:OPS, code:"201", name:"Operations"},{id:SAL, code:"202", name:"Sales"},{id:FIN, code:"203", name:"Finance"},{id:HR, code:"204", name:"HR"},{id:MKT, code:"205", name:"Marketing"}],
@@ -234,6 +234,13 @@ function migrate(b){
       add("a2050", "20500", "Intercompany payables", "liab-op", "pay");
     }
     b.v = 7;
+  }
+  if (b.v < 8){
+    // Items: the item code is now called the SKU (still x.code); the old "Barcode or SKU" field becomes Barcode.
+    for (const x of b.items || []){ if ("sku" in x){ if (x.sku && !x.barcode) x.barcode = x.sku; delete x.sku; } }
+    // Fixed assets: every asset has a code (FA-0001, …) and a description (asked for the next time the asset is changed).
+    for (const a of b.fixedAssets || []) if (!a.code) a.code = faNextCode(b.fixedAssets);
+    b.v = 8;
   }
   return b;
 }

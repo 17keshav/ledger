@@ -72,6 +72,7 @@ function render(){
   else if (v === "recurring") main.innerHTML = renderRecurring();
   else if (v === "fixed-assets") main.innerHTML = renderFixedAssets();
   else if (v === "cash-forecast") main.innerHTML = renderForecast();
+  else if (v === "inventory-ledger") main.innerHTML = renderInvLedger();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099() : periodBar(true, true) + renderSub(sub));
@@ -131,7 +132,7 @@ async function createCompany(thenImport){
   const codes = [...locs, ...depts].map(parseDimLine).map(x => x.code).filter(Boolean);
   s.msg = !s.company.trim() ? "Enter the company name." : calProblem(s) || (!locs.length ? "Add at least one location." : !depts.length ? "Add at least one department." : new Set(codes).size !== codes.length ? "Two locations or departments share a code. Each code must be different." : "");
   if (s.msg){ render(); return; }
-  const nb = {v:7, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
+  const nb = {v:8, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
     locations:locs.map(parseDimLine).map(x => ({id:"l"+uid(), ...x})), departments:depts.map(parseDimLine).map(x => ({id:"d"+uid(), ...x})), categories:[], entries:[],
     ...(books && books.dateFormat ? {dateFormat:books.dateFormat} : {})};
   assignDimCodes(nb);

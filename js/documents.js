@@ -23,7 +23,7 @@ function docToDraft(D){
   D.lines.forEach((r, i) => {
     const empty = !String(r.t).trim() && !r.a && !String(r.p).trim() && !String(r.desc).trim() && !String(r.q).trim(); if (empty) return;
     const loc = r.loc || D.loc, dept = r.dept || D.dept, it = itemFromText(r.t);
-    if (String(r.t).trim() && !it) return probs.push(`Line ${i + 1}: no item with code “${r.t}”`);
+    if (String(r.t).trim() && !it) return probs.push(`Line ${i + 1}: no item with SKU “${r.t}”`);
     const q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p);
     if (isNaN(q) || q <= 0) return probs.push(`Line ${i + 1}: enter a quantity more than zero`);
     if (isNaN(p) || !String(r.p).trim()) return probs.push(`Line ${i + 1}: enter a ${D.kind === "ap" ? "cost" : D.kind === "dn" ? "credit" : "price"}`);
