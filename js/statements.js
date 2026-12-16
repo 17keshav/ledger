@@ -59,11 +59,13 @@ function reportCols(noElim){
 }
 const colFilter = c => l => (c.loc ? l.loc === c.loc : (ui.cmp === "loc" || !ui.loc || l.loc === ui.loc))
                           && (c.dept ? l.dept === c.dept : (ui.cmp === "dept" || !ui.dept || l.dept === ui.dept));
+// The budget compared, or an empty one when there are none yet.
+const cols0Bud = bd => bd || {lines:[], fy:fiscalYearOf(ui.to).start};
 function startReport(noElim, asOf){
   ui.drills = [];
   let cols, base;
   if (ui.cmp === "per"){ ({cols, base} = periodCols(asOf)); }
-  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:bd || {lines:[], fy:fiscalYearOf(ui.to).start}}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}]; base = 0; }
+  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:cols0Bud(bd)}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}, {label:"Full-year budget", bud:cols0Bud(bd), full:true}, {label:"Remaining", vary:true, a:4, b:0}]; base = 0; }
   else { cols = reportCols(noElim); base = cols.length - 1; }
   for (const c of cols) if (!c.period && !c.vary && !c.pct){ c.from = ui.from; c.to = ui.to; }
   RC = {cols, n:cols.length, base, summary:false};
@@ -77,7 +79,7 @@ function colSums(predFor){
   const ic = books.accounts.filter(a => a.ic).map(a => a.id);
   const out = RC.cols.map(c => {
     if (c.vary || c.pct) return {};
-    if (c.bud) return budSums(c.bud, c.from, c.to).sums;
+    if (c.bud){ const fy = fiscalYearOf(c.bud.fy); return budSums(c.bud, c.full ? fy.start : c.from, c.full ? fy.end : c.to).sums; }
     const pred = predFor(c);
     if (c.elim){ const g = sums(pred, false, colFilter({})), m = {}; for (const id of ic) if (g[id]) m[id] = -g[id]; return m; }
     const m = sums(pred, false, colFilter(c));

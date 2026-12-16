@@ -36,7 +36,7 @@ function budNote(bud){
   if (!count) out.push(`These dates don’t cover any whole period of ${bud.name} (${fy.label}), so the budget column is empty. Pick dates inside ${fy.label}.`);
   else if (split.length) out.push(`The budget counts whole periods only. ${split.map(m => m.label).join(" and ")} ${split.length === 1 ? "is" : "are"} only partly inside these dates, so ${split.length === 1 ? "its" : "their"} budget isn’t included.`);
   if (ui.loc || ui.dept) out.push("With a location or department filter, only budget amounts set for that location or department are counted.");
-  out.push("Variance is favorable when positive: income above budget, or costs below it.");
+  out.push(`Variance is favorable when positive: income above budget, or costs below it. Full-year budget is all of ${fy.label}, and Remaining is the full-year budget minus actual results for these dates: income still to earn, or budget still to spend.`);
   return out.map(t => `<div class="st-foot"><span class="dot"></span>${esc(t)}</div>`).join("");
 }
 
