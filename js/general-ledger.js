@@ -62,7 +62,7 @@ function renderGL(){
       <div class="period" style="margin:0;max-width:none">
         <label>From${dateBox(`data-g="from"`, g.from)}</label>
         <label>To${dateBox(`data-g="to"`, g.to)}</label>
-        <label>Fiscal period<select data-g="period">${periodOptions(g.from, g.to, false)}</select></label>
+        ${fiscalPickers(`data-g="period"`, g.from, g.to, false)}
         <label>Accounts${acctSel}</label>
         ${dimSelects()}
         <label>Search<input type="search" data-g="q" value="${esc(g.q)}" placeholder="Entry, description, name"></label>

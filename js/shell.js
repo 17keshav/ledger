@@ -139,12 +139,23 @@ function presetRange(k){
 }
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView})); } catch(e){} }
-function periodOptions(from, to, asOf){
-  const cur = fiscalYearOf(TODAY), prev = fiscalYearOf(addDays(cur.start, -1));
-  const opt = fy => `<optgroup label="${fy.label}"><option value="${fy.start}|${fy.end}" ${(asOf ? to === fy.end : (from === fy.start && to === fy.end)) ? "selected" : ""}>Full year ${fy.label}: ${fmtDate(fy.start,true)} to ${fmtDate(fy.end,true)}</option>${fy.months.map(m => {
-    const sel = asOf ? to === m.end : (from === m.start && to === m.end);
-    return `<option value="${m.start}|${m.end}" ${sel ? "selected" : ""}>${esc(m.label)}: ${fmtDate(m.start,true)} to ${fmtDate(m.end,true)}</option>`; }).join("")}</optgroup>`;
-  return `<option value="">Choose a fiscal period</option>${opt(cur)}${opt(prev)}`;
+// Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets
+// the report dates. Switching year keeps the month that was chosen (period 3 stays period 3); otherwise it picks the full year.
+function fiscalPickers(attr, from, to, asOf){
+  const fy = fiscalYearOf(asOf ? to : from), match = m => asOf ? to === m.end : (from === m.start && to === m.end);
+  const full = asOf ? to === fy.end : (from === fy.start && to === fy.end), mo = asOf && full ? null : fy.months.find(match);
+  const hasYtd = TODAY >= fy.start && TODAY < fy.end, ytd = hasYtd && !mo && (asOf ? to === TODAY : (from === fy.start && to === TODAY));
+  const first = fiscalYearOf(firstDate() < TODAY ? firstDate() : TODAY), last = fiscalYearOf(fiscalYearOf(TODAY).nextStart), years = [];
+  for (let y = first; y.start <= last.start; y = fiscalYearOf(y.nextStart)) years.push(y);
+  if (!years.some(y => y.start === fy.start)) years.push(fy);
+  years.sort((a, b) => b.start.localeCompare(a.start));
+  const range = r => `${r.start}|${r.end}`;
+  const yOpts = years.map(y => `<option value="${range(mo ? y.months[mo.n - 1] : y)}" ${y.start === fy.start ? "selected" : ""}>${esc(y.label)}</option>`).join("");
+  const mOpts = (!mo && !full && !ytd ? `<option value="" selected disabled>Custom dates</option>` : "")
+    + `<option value="${range(fy)}" ${full ? "selected" : ""}>Full year</option>`
+    + (hasYtd ? `<option value="${fy.start}|${TODAY}" ${ytd ? "selected" : ""}>Year to date</option>` : "")
+    + fy.months.map(m => `<option value="${range(m)}" ${mo === m ? "selected" : ""}>${esc(m.label)}: ${fmtDate(m.start,true)} to ${fmtDate(m.end,true)}</option>`).join("");
+  return `<label>Fiscal year<select ${attr} aria-label="Fiscal year">${yOpts}</select></label><label>Fiscal month<select ${attr} aria-label="Fiscal month">${mOpts}</select></label>`;
 }
 function dimSelects(hideLoc, hideDept){
   return `${hideLoc ? "" : `<label>Location<select data-p="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${ui.loc===x.id?"selected":""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>`}
@@ -161,7 +172,7 @@ function periodBar(asOf, noDims){
   return `<div class="period">
     ${asOf ? "" : `<label>From${dateBox(`data-p="from"`, ui.from)}</label>`}
     <label>${asOf ? "As of" : "To"}${dateBox(`data-p="to"`, ui.to)}</label>
-    <label>Fiscal period<select data-p="period">${periodOptions(ui.from, ui.to, asOf)}</select></label>
+    ${fiscalPickers(`data-p="period"`, ui.from, ui.to, asOf)}
     ${noDims ? "" : dimSelects(ui.cmp === "loc", ui.cmp === "dept")}
     ${cmp}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
