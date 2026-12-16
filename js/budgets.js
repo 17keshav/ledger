@@ -2,7 +2,8 @@
 /* ---------- Budgets: amounts by account and fiscal period, compared with actuals on the P&L ---------- */
 // books.budgets: [{id, name, fy (first day of its fiscal year), lines:[{a, loc, dept, m:[12 amounts in cents]}]}]
 // Amounts follow each account's natural direction, so income and expenses are both entered as positive numbers.
-// loc and dept are "" when a line is for the whole company. Budgets never touch entries or balances.
+// Every line has a location and a department (older lines without them still count, and the editor offers to clear them).
+// Budgets never touch entries or balances.
 const budgets = () => books.budgets || (books.budgets = []);
 const budById = id => budgets().find(b => b.id === id);
 const budAccounts = () => postable().filter(a => CATS[a.cat].pl);
@@ -87,10 +88,9 @@ function renderBudgets(){
           <option value="upload" ${n.start === "upload" ? "selected" : ""}>A spreadsheet (CSV or Excel)</option></select></label>
         ${n.start === "actuals" ? `<label>Copy actual results from<select data-bn="src">${yOpt(n.src)}</select></label>
           <label>Adjust every amount by, in percent<input data-bn="pct" value="${esc(n.pct)}" inputmode="decimal"></label>
-          <p class="hint" style="margin:0">For example, 5 for 5% more or -10 for 10% less. Each period copies the same period of that year.</p>
-          <label class="inline"><input type="checkbox" data-bn="split" ${n.split ? "checked" : ""}> Keep the split by location and department</label>` : ""}
+          <p class="hint" style="margin:0">For example, 5 for 5% more or -10 for 10% less. Each period copies the same period of that year, by location and department.</p>` : ""}
         ${n.start === "upload" ? `${downloads ? `<div class="row"><button class="btn" data-act="bud-tpl" data-kind="xlsx">Download template (Excel)</button><button class="btn" data-act="bud-tpl" data-kind="csv">Download template (CSV)</button></div>` : ""}
-          <p class="hint" style="margin:0">The template lists your income and expense accounts with one column per fiscal period of the year chosen above. Fill in the amounts, and add a location or department code to a row to budget for just that location or department. A row with only a Total is spread evenly over the year, and rows for the same account, location and department are added together.</p>
+          <p class="hint" style="margin:0">The template has a row for each income and expense account at each location and department, with one column per fiscal period of the year chosen above. Fill in the amounts you need; rows left blank are skipped. Every row needs a location code and a department code. A row with only a Total is spread evenly over the year, and rows for the same account, location and department are added together.</p>
           <label class="btn">Choose a file<input type="file" hidden accept=".csv,.xlsx,.xls,text/csv" data-budfile="new"></label>
           ${budUpPreview(up)}` : ""}
         <div class="row"><button class="btn primary" data-act="bud-create" ${n.start === "upload" && !(up && up.lines.length) ? "disabled" : ""}>Create budget</button></div>
@@ -106,36 +106,57 @@ function budUpPreview(up){
     ${up.probs.length ? `<p class="msg bad" style="margin:0">${up.probs.length} ${up.probs.length === 1 ? "row was" : "rows were"} skipped. Fix ${up.probs.length === 1 ? "it" : "them"} in the file and choose it again, or go ahead without ${up.probs.length === 1 ? "it" : "them"}:</p>
       <ul class="hint" style="margin:0;padding-left:18px">${up.probs.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join("")}${up.probs.length > 12 ? `<li>and ${up.probs.length - 12} more</li>` : ""}</ul>` : ""}</div>`;
 }
-// The editor: one grid per location and department combination ("" for the whole company).
+// The editor: one grid per location and department pair. Every amount belongs to a location and a department.
+// Amounts without both (saved before that rule) still count in the totals; the editor points them out and can clear them.
+const budUnassigned = bud => bud.lines.filter(l => (!l.loc || !l.dept) && l.m.some(v => v));
+function budUnassignedWarning(bud){
+  const un = budUnassigned(bud); if (!un.length) return "";
+  const accts = [...new Set(un.map(l => l.a))].map(acctById).filter(Boolean), list = accts.slice(0, 6).map(acctLabel).join(", ");
+  return `This budget has amounts that aren’t assigned to both a location and a department, for ${list}${accts.length > 6 ? ` and ${accts.length - 6} more` : ""}. Budgets are set by location and department, so these can’t be edited, but they still count in the totals. Download the budget, add a location and department code to those rows and replace from the spreadsheet, or clear them.`;
+}
+// The first location and department pair to open: one with amounts, else the first of each.
+function budStartSlice(bud){
+  const l = bud.lines.find(x => x.loc && x.dept && locById(x.loc) && deptById(x.dept));
+  if (l) return {loc:l.loc, dept:l.dept};
+  return {loc:([...books.locations].sort(byCodeStr)[0] || {}).id || "", dept:([...books.departments].sort(byCodeStr)[0] || {}).id || ""};
+}
+// combined (Location "All, combined") shows every line added together, read-only.
+const budIn = (E, l) => E.loc === "*" || (l.loc === E.loc && l.dept === E.dept);
 function renderBudEditor(bud){
-  const E = ui.budEdit, fy = fiscalYearOf(bud.fy), accts = budAccounts();
-  const lineOf = id => bud.lines.find(l => l.a === id && l.loc === E.loc && l.dept === E.dept);
+  const E = ui.budEdit, fy = fiscalYearOf(bud.fy), accts = budAccounts(), combined = E.loc === "*";
+  const sumOf = id => { const m = Array(12).fill(0); let any = false; for (const l of bud.lines) if (l.a === id && budIn(E, l)){ any = true; l.m.forEach((v, i) => { m[i] += v || 0; }); } return any ? m : null; };
   const head = fy.months.map(m => `<th class="amt">${esc(m.label.replace(/^(\w{3})\w* (\d{4})$/, "$1 $2"))}</th>`).join("");
-  const cell = (id, i, v) => `<td><input class="bud-in" data-bc="${id}" data-i="${i}" value="${v ? (v/100).toFixed(2) : ""}" inputmode="decimal" aria-label="${esc(acctLabel(acctById(id)))}, ${i === "t" ? "total" : esc(fy.months[i].label)}"></td>`;
+  const cell = combined ? (id, i, v) => `<td class="amt">${money(v || 0)}</td>`
+    : (id, i, v) => `<td><input class="bud-in" data-bc="${id}" data-i="${i}" value="${v ? (v/100).toFixed(2) : ""}" inputmode="decimal" aria-label="${esc(acctLabel(acctById(id)))}, ${i === "t" ? "total" : esc(fy.months[i].label)}"></td>`;
+  const mixed = new Set(budUnassigned(bud).map(l => l.a));
   let body = "";
   for (const [k, label] of BUD_SECS){
     const list = accts.filter(a => CATS[a.cat].pl === k); if (!list.length) continue;
     body += `<tr class="bud-sec"><td colspan="14">${esc(label)}</td></tr>`;
-    body += list.map(a => { const l = lineOf(a.id), m = l ? l.m : []; return `<tr><td class="bud-acct">${esc(acctLabel(a))}</td>${fy.months.map((_, i) => cell(a.id, i, m[i])).join("")}${cell(a.id, "t", l ? budTotal(l) : 0)}</tr>`; }).join("");
+    body += list.map(a => { const m = sumOf(a.id) || []; return `<tr${mixed.has(a.id) ? ` class="bud-mixed" title="This account has amounts without a location and department"` : ""}><td class="bud-acct">${esc(acctLabel(a))}${mixed.has(a.id) ? ` <span class="bud-flag" aria-label="Has amounts without a location and department">!</span>` : ""}</td>${fy.months.map((_, i) => cell(a.id, i, m[i])).join("")}${cell(a.id, "t", m.reduce((x, y) => x + y, 0))}</tr>`; }).join("");
     body += `<tr class="bud-tot"><td>Total ${esc(label.toLowerCase())}</td>${fy.months.map((_, i) => `<td class="amt" data-bt="${k}:${i}"></td>`).join("")}<td class="amt" data-bt="${k}:t"></td></tr>`;
   }
   body += `<tr class="bud-ni"><td>Net income</td>${fy.months.map((_, i) => `<td class="amt" data-bt="ni:${i}"></td>`).join("")}<td class="amt" data-bt="ni:t"></td></tr>`;
-  const slices = [...new Set(bud.lines.filter(l => (l.loc || l.dept) && !(l.loc === E.loc && l.dept === E.dept)).map(l => l.loc + "|" + l.dept))];
-  const sliceName = (loc, dept) => [loc ? dimLabel(locById(loc)) : "", dept ? dimLabel(deptById(dept)) : ""].filter(Boolean).join(", ") || "Whole company";
-  const dimOpt = (list, sel, none) => `<option value="">${none}</option>` + [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${sel === x.id ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
+  const slices = [...new Set(bud.lines.filter(l => l.loc && l.dept && l.m.some(v => v) && (combined || !(l.loc === E.loc && l.dept === E.dept))).map(l => l.loc + "|" + l.dept))]
+    .sort((x, y) => (x === "|" ? -1 : y === "|" ? 1 : x.localeCompare(y)));
+  const sliceName = (loc, dept) => [loc ? dimLabel(locById(loc)) : "", dept ? dimLabel(deptById(dept)) : ""].filter(Boolean).join(", ") || "No location or department";
+  const dimOpt = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${sel === x.id ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const up = ui.budUp && ui.budUp.target === bud.id ? ui.budUp : null;
   return `<section class="panel stack">
     <div class="ent-head"><h2>${esc(bud.name.includes(fy.label) ? bud.name : `${bud.name}, ${fy.label}`)}</h2><div class="row"><button class="btn" data-act="bud-back">Back to budgets</button>
       ${downloads ? `<button class="btn" data-act="bud-xlsx" data-id="${bud.id}">Download (Excel)</button><button class="btn" data-act="bud-csv" data-id="${bud.id}">Download CSV</button>` : ""}</div></div>
     <div class="period" style="margin:0;max-width:none">
       <label>Name<input data-be="name" value="${esc(bud.name)}"></label>
-      <label>Location<select data-be="loc">${dimOpt(books.locations, E.loc, "None (whole company)")}</select></label>
-      <label>Department<select data-be="dept">${dimOpt(books.departments, E.dept, "None (whole company)")}</select></label>
+      <label>Location<select data-be="loc"><option value="*" ${combined ? "selected" : ""}>All, combined (read-only)</option>${dimOpt(books.locations, combined ? "-" : E.loc)}</select></label>
+      ${combined ? "" : `<label>Department<select data-be="dept">${dimOpt(books.departments, E.dept)}</select></label>`}
       <label class="btn" style="align-self:end">Replace from a spreadsheet<input type="file" hidden accept=".csv,.xlsx,.xls,text/csv" data-budfile="${bud.id}"></label>
     </div>
     ${up ? `<div class="restore stack" style="gap:8px">${budUpPreview(up)}${up.lines.length ? `<div class="row"><button class="btn danger" data-act="bud-replace" data-id="${bud.id}">Replace all amounts in this budget</button><button class="btn" data-act="bud-up-cancel">Cancel</button></div>` : `<div class="row"><button class="btn" data-act="bud-up-cancel">Cancel</button></div>`}</div>` : ""}
-    <p class="hint" style="margin:0">You’re editing the amounts for <strong>${esc(sliceName(E.loc, E.dept))}</strong>. Enter income and expenses as positive numbers. Type in a period, or type a total in the Total column to spread it evenly over the year. Changes save as you go.
-      ${slices.length ? ` This budget also has amounts for: ${slices.map(s => { const [l, d] = s.split("|"); return `<button class="linkish" data-act="bud-slice" data-loc="${l}" data-dept="${d}">${esc(sliceName(l, d))}</button>`; }).join(", ")}${E.loc || E.dept ? `, <button class="linkish" data-act="bud-slice" data-loc="" data-dept="">Whole company</button>` : ""}.` : ""}</p>
+    ${budUnassignedWarning(bud) ? `<div class="stack" style="gap:6px"><p class="msg bad" style="margin:0">${esc(budUnassignedWarning(bud))}</p><div class="row"><button class="btn danger" data-act="bud-clear" data-id="${bud.id}">Clear the unassigned amounts</button></div></div>` : ""}
+    <p class="hint" style="margin:0">${combined ? `This is every amount in the budget added together, across all locations and departments, as the Profit &amp; loss counts them with no filter. It can’t be edited here: choose a location to change amounts.`
+      : `You’re editing the amounts for <strong>${esc(sliceName(E.loc, E.dept))}</strong>. Every budget amount belongs to a location and a department. Enter income and expenses as positive numbers. Type in a period, or type a total in the Total column to spread it evenly over the year. Changes save as you go.`}
+      ${slices.length ? ` ${combined ? "Amounts are set for" : "This budget also has amounts for"}: ${slices.map(s => { const [l, d] = s.split("|"); return `<button class="linkish" data-act="bud-slice" data-loc="${l}" data-dept="${d}">${esc(sliceName(l, d))}</button>`; }).join(", ")}.` : ""}
+      ${combined ? "" : ` <button class="linkish" data-act="bud-slice" data-loc="*" data-dept="">See all of it combined</button>.`}</p>
     <div class="st-wrap"><table class="bud-grid"><thead><tr><th>Account</th>${head}<th class="amt">Total</th></tr></thead><tbody>${body}</tbody></table></div>
   </section>`;
 }
@@ -145,7 +166,7 @@ function budRefresh(){
   const t = {ni:Array(13).fill(0)};
   for (const [k] of BUD_SECS) t[k] = Array(13).fill(0);
   for (const l of bud.lines){
-    if (l.loc !== E.loc || l.dept !== E.dept) continue;
+    if (!budIn(E, l)) continue;
     const a = acctById(l.a), k = a && CATS[a.cat].pl; if (!k) continue;
     for (let i = 0; i < 12; i++){ const v = l.m[i] || 0; t[k][i] += v; t[k][12] += v; t.ni[i] += budSign(k) * v; t.ni[12] += budSign(k) * v; }
   }
@@ -163,7 +184,7 @@ function budSpread(total){
   return Array.from({length:12}, (_, i) => sign * (base + (i < rest ? 1 : 0)));
 }
 function budSetCell(inp){
-  const E = ui.budEdit, bud = E && budById(E.id); if (!bud) return;
+  const E = ui.budEdit, bud = E && budById(E.id); if (!bud || !E.loc || !E.dept || E.loc === "*") return;
   const v = budParse(inp.value);
   if (isNaN(v)){ inp.classList.add("bad"); setStatus("Type a number, such as 1250 or 1,250.00", true); return; }
   inp.classList.remove("bad");
@@ -188,8 +209,9 @@ function budCreate(){
       const i = src.months.findIndex(m => e.date >= m.start && e.date <= m.end); if (i < 0) continue;
       for (const l of e.lines){
         const a = acctById(l.a); if (!a || !CATS[a.cat].pl) continue;
-        const key = n.split ? `${a.id}|${l.loc || ""}|${l.dept || ""}` : a.id;
-        if (!by.has(key)) by.set(key, {a:a.id, loc:n.split ? l.loc || "" : "", dept:n.split ? l.dept || "" : "", m:Array(12).fill(0)});
+        if (!l.loc || !l.dept) continue;
+        const key = `${a.id}|${l.loc}|${l.dept}`;
+        if (!by.has(key)) by.set(key, {a:a.id, loc:l.loc, dept:l.dept, m:Array(12).fill(0)});
         by.get(key).m[i] += nat(a, (l.d || 0) - (l.c || 0));
       }
     }
@@ -201,8 +223,7 @@ function budCreate(){
   const bud = {id:"b" + uid(), name, fy:fy.start, lines};
   list.push(bud);
   ui.budNew = null; ui.budUp = null; ui.budMsg = null;
-  ui.budEdit = {id:bud.id, loc:"", dept:""};
-  if (!lines.some(l => !l.loc && !l.dept) && lines.length){ ui.budEdit.loc = lines[0].loc; ui.budEdit.dept = lines[0].dept; }
+  ui.budEdit = {id:bud.id, ...budStartSlice(bud)};
   persist(); render();
 }
 // Reads an uploaded budget: Account code, optional Account name, Location and Department codes, 12 period columns and an optional Total.
@@ -212,6 +233,7 @@ function budFromRows(rows, fy){
   const cName = find(/name/), cCode = hdr.findIndex((h, i) => i !== cName && /code|account/.test(h) && !/location|department/.test(h));
   const cLoc = find(/location/), cDept = find(/department/), cTot = find(/^total$/);
   if (cCode < 0) return {error:"The first row needs an Account code column. Start from the template to get the columns right."};
+  if (cLoc < 0 || cDept < 0) return {error:"The first row needs Location and Department columns, because every budget amount belongs to a location and a department. Start from the template to get the columns right."};
   const fixed = new Set([cName, cCode, cLoc, cDept, cTot]), per = hdr.map((h, i) => i).filter(i => !fixed.has(i) && hdr[i]);
   if (per.length && per.length !== 12) return {error:`The file has ${per.length} period columns, and a budget needs 12, one for each fiscal period of ${fy.label}. Start from the template to get the columns right.`};
   if (!per.length && cTot < 0) return {error:"The file needs 12 period columns or a Total column. Start from the template to get the columns right."};
@@ -219,11 +241,13 @@ function budFromRows(rows, fy){
   const locs = dim(books.locations), depts = dim(books.departments), by = new Map();
   rows.slice(1).forEach((r, k) => {
     const row = k + 2, code = String(r[cCode] ?? "").trim(); if (!code && !r.some(c => String(c).trim())) return;
+    if (![...per, cTot].some(i => i >= 0 && String(r[i] ?? "").trim())) return;   // no amounts: an unfilled template row
     const a = byCode.get(code);
     if (!a) return probs.push(`Row ${row}: there’s no account with code ${code || "(blank)"}`);
     if (a.header) return probs.push(`Row ${row}: ${code} is a header account. Budget its accounts instead`);
     if (!CATS[a.cat].pl) return probs.push(`Row ${row}: ${code} ${a.name} is a balance sheet account. Budgets are for income and expense accounts`);
     const lc = cLoc >= 0 ? String(r[cLoc] ?? "").trim() : "", dc = cDept >= 0 ? String(r[cDept] ?? "").trim() : "";
+    if (!lc || !dc) return probs.push(`Row ${row}: add a location code and a department code. Every budget amount belongs to a location and a department`);
     if (lc && !locs.has(lc)) return probs.push(`Row ${row}: there’s no location with code ${lc}`);
     if (dc && !depts.has(dc)) return probs.push(`Row ${row}: there’s no department with code ${dc}`);
     let m = per.map(i => budParse(r[i]));
@@ -259,7 +283,8 @@ function budRows(bud, fy){
   const order = new Map(budAccounts().map((a, i) => [a.id, i]));
   lines.sort((x, y) => (order.get(x.a) ?? 1e9) - (order.get(y.a) ?? 1e9) || budCodeOf(x.loc).localeCompare(budCodeOf(y.loc)) || budCodeOf(x.dept).localeCompare(budCodeOf(y.dept)));
   for (const l of lines){ const a = acctById(l.a); if (!a) continue; has.add(a.id); out.push([a.code, a.name, budCodeOf(l.loc), budCodeOf(l.dept), ...l.m.map(v => v / 100), budTotal(l) / 100]); }
-  for (const a of budAccounts()) if (!has.has(a.id) && !bud) out.push([a.code, a.name, "", "", ...Array(12).fill(""), ""]);
+  // The template has a row for every account at every location and department pair.
+  if (!bud) for (const L of [...books.locations].sort(byCodeStr)) for (const D of [...books.departments].sort(byCodeStr)) for (const a of budAccounts()) out.push([a.code, a.name, L.code, D.code, ...Array(12).fill(""), ""]);
   return out;
 }
 async function budDownload(bud, kind, fy){
@@ -275,7 +300,7 @@ async function budDownload(bud, kind, fy){
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Budget");
   saveFile(`${base}.xlsx`, new Blob([X.write(wb, {bookType:"xlsx", type:"array"})], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
 }
-// The sample company's budget: its full-year plan by location, a little above or below what then happened.
+// The sample company's budget: its full-year plan by location and department, a little above or below what then happened.
 function sampleBudget(b, allEntries){
   return withCal(b.calendar, () => {
     const fy = fiscalYearOf(TODAY), cats = new Map(b.accounts.map(a => [a.id, a])), by = new Map();
@@ -284,13 +309,14 @@ function sampleBudget(b, allEntries){
       const i = fy.months.findIndex(m => e.date >= m.start && e.date <= m.end);
       for (const l of e.lines){
         const a = cats.get(l.a); if (!a || !CATS[a.cat] || !CATS[a.cat].pl) continue;
-        const k = a.id + "|" + (l.loc || "");
-        if (!by.has(k)) by.set(k, {a:a.id, loc:l.loc || "", dept:"", m:Array(12).fill(0)});
+        if (!l.loc || !l.dept) continue;
+        const k = a.id + "|" + l.loc + "|" + l.dept;
+        if (!by.has(k)) by.set(k, {a:a.id, loc:l.loc, dept:l.dept, m:Array(12).fill(0)});
         by.get(k).m[i] += debitNormal(a.cat) ? (l.d || 0) - (l.c || 0) : (l.c || 0) - (l.d || 0);
       }
     }
     const lines = [...by.values()].map(l => { const f = 1 + ((+cats.get(l.a).code.slice(1, 4) % 7) - 3) * 0.02;
-      return {...l, m:l.m.map(v => Math.round(v * f / 10000) * 10000)}; }).filter(l => l.m.some(v => v));
+      return {...l, m:l.m.map(v => Math.round(v * f / 1000) * 1000)}; }).filter(l => l.m.some(v => v));
     return [{id:"bsample", name:`${fy.label} plan`, fy:fy.start, lines}];
   });
 }

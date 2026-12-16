@@ -42,7 +42,8 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
   (damaged-return quantity), `fix` (vendor credit amount).
   Sales tax: `tx` `{r rate id, p part name, rate, base}` on tax lines; `txr` (rate id or "none") on revenue lines.
 - `budgets`: `{id, name, fy (first day of its fiscal year), lines:[{a, loc, dept, m:[12 cents]}]}`. Amounts follow the account's natural side
-  (income and expenses both positive); `loc`/`dept` are "" for the whole company. The P&L counts only whole fiscal periods inside the dates.
+  (income and expenses both positive). Every line needs a `loc` and a `dept`: there are no whole-company amounts (older lines without them
+  still count, and the editor offers to clear them). The P&L counts only whole fiscal periods inside the dates.
 - Also: `parties` (customers and vendors, with terms and tax settings), `locations`, `departments` (3-digit codes), `items`,
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 

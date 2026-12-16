@@ -398,3 +398,4 @@ table.bud-grid tr.bud-sec td{font-weight:700;padding-top:14px}
 table.bud-grid tr.bud-tot td{font-weight:700;border-top:1px solid var(--rule);padding:5px 3px}
 table.bud-grid tr.bud-ni td{font-weight:800;border-top:2px solid var(--ink);padding:7px 3px}
 table.bud-grid tr td:last-child input{font-weight:700}
+table.bud-grid .bud-flag{display:inline-block;margin-left:6px;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:var(--red);color:#fff;font-size:.7rem;font-weight:800}
