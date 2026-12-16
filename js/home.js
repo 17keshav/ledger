@@ -84,8 +84,8 @@ function renderHome(){
   if (ap.nSoon) att.push(["ap", `${plural(ap.nSoon, "bill", "bills")} due in the next 7 days`, ap.soon]);
   if (ar.nSoon) att.push(["ar", `${plural(ar.nSoon, "invoice", "invoices")} due in the next 7 days`, ar.soon]);
   const stock = new Map(); for (const s of stockSums(TODAY).values()) stock.set(s.item, (stock.get(s.item) || 0) + s.q);
-  const low = items().filter(x => x.reorder != null && (stock.get(x.id) || 0) <= x.reorder).length;
-  if (low) att.push(["low", `${plural(low, "item is", "items are")} at or below the reorder point`, null]);
+  const onOrd = ordOnOrder(), low = items().filter(x => x.reorder != null && (stock.get(x.id) || 0) + (onOrd.get(x.id) || 0) <= x.reorder).length;
+  if (low) att.push(["low", `${plural(low, "item needs", "items need")} reordering`, null]);
   const lastBank = books.entries.reduce((d, e) => e.bank && e.date > d ? e.date : d, "");
   if (lastBank && daysBetween(lastBank, TODAY) > 14) att.push(["bank", `Bank and card transactions are imported up to ${fmtDate(lastBank)}, ${daysBetween(lastBank, TODAY)} days ago`, null]);
   const fd = faDueCount(); if (fd) att.push(["fa", `Depreciation is due for ${plural(fd, "period", "periods")}`, null]);
@@ -120,7 +120,7 @@ function homeGo(v){
   else if (v === "ar"){ sv("ar", "overview"); go("receivables"); }
   else if (v === "ap"){ sv("ap", "overview"); go("payables"); }
   else if (v === "pl"){ reportDefaults(); go("profit-and-loss"); }
-  else if (v === "low"){ const S = invState(); S.tab = "stock"; S.low = true; go("inventory"); }
+  else if (v === "low"){ const S = invState(); S.tab = "reorder"; S.loc = ""; S.msg = ""; S.done = ""; go("inventory"); }
   else if (v === "bank") go("bank-import");
   else if (v === "backup"){ doBackup(); return; }
   else if (v === "recurring") go("recurring");

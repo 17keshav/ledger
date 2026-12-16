@@ -93,6 +93,20 @@ document.addEventListener("click", ev => {
   else if (act === "fa-save") faSave();
   else if (act === "fa-del"){ const a = faById(b.dataset.id); if (!a || faPosted(a).total || faDisposal(a)) return; if (!armed(b)) return; books.fixedAssets = faList().filter(x => x !== a); if (ui.faForm && ui.faForm.id === a.id) ui.faForm = null; ui.faMsg = {text:`Deleted ${a.name}.`}; persist(); render(); }
   else if (act === "fa-sched") faSchedDialog(b.dataset.id);
+  else if (act === "ord-tab"){ const S = ordState(); S.tab = b.dataset.v; S.form = null; S.msg = ""; S.done = ""; render(); }
+  else if (act === "ord-new"){ const S = ordState(); S.form = ordNew(S.tab); S.msg = ""; S.done = ""; render(); scrollTo(0, 0); }
+  else if (act === "ord-edit"){ const o = ordById(b.dataset.id); if (!o) return; const S = ordState(); S.tab = o.kind; S.form = ordToForm(o); S.msg = ""; S.done = ""; closeDlg("#ledger"); if (ui.view !== "orders") go("orders"); else render(); scrollTo(0, 0); }
+  else if (act === "gs-party") gsParty(b.dataset.id);
+  else if (act === "gs-acct") gsAcct(b.dataset.id);
+  else if (act === "ord-cancel"){ const S = ordState(); S.form = null; S.msg = ""; render(); }
+  else if (act === "ord-save") ordSave();
+  else if (act === "ord-line-add"){ const f = ordState().form; if (f){ f.lines.push(blankOrdLine()); render(); } }
+  else if (act === "ord-line-del"){ const f = ordState().form; if (f){ f.lines.splice(+b.dataset.i, 1); if (!f.lines.length) f.lines.push(blankOrdLine()); render(); } }
+  else if (act === "ord-convert") ordConvert(b.dataset.id);
+  else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
+  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done") return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
+  else if (act === "ro-create") roCreate();
+  else if (act === "fa-template") saveFile("fixed-assets-import-template.csv", csvBlob(FA_TEMPLATE));
   else if (act === "fa-post") faPostDue();
   else if (act === "fa-disp") faDispDialog(b.dataset.id);
   else if (act === "fa-disp-post") faDispPost(b.dataset.id);
@@ -266,6 +280,10 @@ document.addEventListener("input", ev => {
   }
   if (t.dataset.mv && invState()[invState().tab]){ const M = invState()[invState().tab], tr = t.closest("tr[data-mi]"); if (tr){ M.rows[+tr.dataset.mi][t.dataset.mv] = t.value; } return; }
   if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; return; }
+  if (t.dataset.of && ordState().form){ ordState().form[t.dataset.of] = t.value; return; }
+  if (t.dataset.ol && ordState().form){ const tr = t.closest("tr[data-oi]"), r = tr && ordState().form.lines[+tr.dataset.oi]; if (r){ r[t.dataset.ol] = t.value; if (t.dataset.ol === "q" || t.dataset.ol === "p") ordRefreshTotals(); } return; }
+  if (t.dataset.ordq !== undefined && t.matches("[data-ordq]")){ ordState().q = t.value; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-ordq]", pos); }, 250); return; }
+  if (t.dataset.ro === "qty"){ const S = invState(); (S.ro || (S.ro = {qty:{}, ven:{}, off:{}})).qty[t.dataset.id] = t.value; return; }
   if (t.dataset.invl === "q"){ invlState().q = t.value; invlState().shown = 1000; clearTimeout(glTimer);
     glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-invl="q"]', pos); }, 250); return; }
   if (t.dataset.inv === "q" || t.dataset.cn === "q"){
@@ -335,6 +353,11 @@ document.addEventListener("change", ev => {
   if (t.dataset.facat){ faCatSet(t); return; }
   if (t.dataset.farep){ const S = faRepState(), k = t.dataset.farep; if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.fc){ fcState()[t.dataset.fc] = t.value; render(); return; }
+  if (t.dataset.of && ordState().form){ ordState().form[t.dataset.of] = t.value; if (t.dataset.of === "party") render(); return; }
+  if (t.dataset.ol && ordState().form){ const i = +t.closest("tr[data-oi]").dataset.oi, r = ordState().form.lines[i]; if (!r) return; r[t.dataset.ol] = t.value;
+    if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else ordRefreshTotals(); return; }
+  if (t.matches("[data-ordshow]")){ ordState().show = t.value; render(); return; }
+  if (t.dataset.ro && t.dataset.ro !== "qty"){ const S = invState(), R = S.ro || (S.ro = {qty:{}, ven:{}, off:{}}); if (t.dataset.ro === "on"){ if (t.checked) delete R.off[t.dataset.id]; else R.off[t.dataset.id] = true; } else R.ven[t.dataset.id] = t.value; render(); return; }
   if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
@@ -359,6 +382,7 @@ document.addEventListener("change", ev => {
     } else { syncCtrlAmount(); updateTotals(); }
     return;
   }
+  if (t.hasAttribute("data-fa-file")){ const f = t.files && t.files[0]; if (f) f.text().then(x => faImport(parseDelimited(x), f.name)).catch(() => { ui.faMsg = {bad:true, text:"Couldn’t read that file. Save it as a CSV and try again."}; render(); }); t.value = ""; return; }
   if (t.hasAttribute("data-inv-file")){ const f = t.files && t.files[0], kind = t.dataset.invFile; if (f){ if (kind === "opening" && !invState().opening) invMoveView("opening"); if (kind === "count" && !invState().count) invCountView(); if (kind === "link" && !invState().link) invLinkView(); f.text().then(x => invImport(kind, parseDelimited(x), f.name)).catch(() => { invState().msg = "Couldn’t read that file. Save it as a CSV and try again."; render(); }); } return; }
   if (t.dataset.inv && t.dataset.inv !== "q"){ const S = invState(), k = t.dataset.inv; S[k] = k === "low" || k === "neg" ? t.checked : t.value; S.shown = 200; render(); return; }
   if (t.dataset.mv){ const S = invState(), M = S[S.tab]; if (!M) return; const k = t.dataset.mv, tr = t.closest("tr[data-mi]");
@@ -385,6 +409,7 @@ document.addEventListener("change", ev => {
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Price must be a number."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
+    else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n) x.reorderQty = n; else delete x.reorderQty; }
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }
     else x[k] = v;
     persist(); render(); openItem(x.id); return;

@@ -175,3 +175,67 @@ function faTabs(){
   const b = (k, label) => `<button class="btn ${t === k ? "on" : ""}" data-act="fa-tab" data-v="${k}" aria-pressed="${t === k}">${label}</button>`;
   return `<div class="seg sub-tabs" role="group" aria-label="View">${b("register", `Register${n ? ` <span class="pill">${n} to add</span>` : ""}`)}${b("categories", "Categories")}${b("report", "Report")}</div>`;
 }
+
+/* ---------- Importing the register from a CSV file ----------
+   One asset per row. Category, accounts, location and department are matched by name or code; a category that doesn't exist yet is
+   created with the row's useful life and accounts. Each row passes the same checks as the form (faCheck); rows that don't are skipped
+   and listed. Assets already in the register (same asset code) are left as they are. Nothing is posted. */
+const FA_HDR = {code:["assetcode","code","assetno","assetnumber","assettag","tag"], name:["name","assetname","asset"], desc:["description","desc","details"],
+  cat:["category","assetcategory","class","assetclass"], cost:["cost","originalcost","purchaseprice","purchasecost","amount"],
+  date:["inservicedate","inservicefrom","inservice","dateplacedinservice","purchasedate","acquisitiondate","acquired","date"], life:["usefullifemonths","usefullife","lifemonths","life","months"],
+  salvage:["salvagevalue","salvage","residualvalue","residual"], acct:["costaccountcode","costaccount","assetaccountcode","assetaccount"],
+  accum:["accumulateddepreciationaccountcode","accumulateddepreciationaccount","accumaccount"], exp:["depreciationexpenseaccountcode","depreciationexpenseaccount","expenseaccountcode","expenseaccount"],
+  loc:["locationcode","location"], dept:["departmentcode","department"], prior:["depreciationalreadyrecorded","accumulateddepreciation","priordepreciation","prior"], from:["startpostingfrom","postfrom","startfrom"]};
+const FA_TEMPLATE = [["Asset code","Name","Description","Category","Cost","In service date","Useful life (months)","Salvage value","Cost account code","Accumulated depreciation account code","Depreciation expense account code","Location code","Department code","Depreciation already recorded","Start posting from"],
+  ["FA-0001","Probat roaster","15 kg drum roaster, serial P-22871","Machinery and equipment","36000.00","2025-01-15","84","2000.00","","","","","","4500.00","2026-01-01"]];
+function faImport(rows, file){
+  rows = rows.filter(r => r.some(c => String(c).trim()));
+  let h = -1, map = null;
+  for (let i = 0; i < Math.min(rows.length, 10) && h < 0; i++){
+    const names = rows[i].map(normH), m = {}, taken = new Set();
+    for (const [k, list] of Object.entries(FA_HDR)){ let best = -1, rank = Infinity; names.forEach((n, j) => { const x = list.indexOf(n); if (x >= 0 && x < rank && !taken.has(j)){ rank = x; best = j; } }); if (best >= 0){ m[k] = best; taken.add(best); } }
+    if (["code", "name", "cost", "date"].every(k => m[k] !== undefined)){ h = i; map = m; }
+  }
+  if (h < 0){ ui.faMsg = {bad:true, text:`Couldn’t find the columns in ${file}. It needs at least Asset code, Name, Cost and In service date. Download the template to see every column.`}; render(); return; }
+  const g = (r, k) => map[k] === undefined ? "" : String(r[map[k]] ?? "").trim();
+  const order = /^d/i.test(books.dateFormat || "") ? "dmy" : "mdy";
+  const acc = v => { if (!v) return ""; const a = books.accounts.find(x => !x.header && (x.code === v || keyOf(x.name) === keyOf(v))); return a ? a.id : null; };
+  const dim = (list, v) => { if (!v) return onlyId(list) || ""; const x = list.find(d => d.code === v || keyOf(d.name) === keyOf(v)); return x ? x.id : null; };
+  const cents = v => { if (!v) return ""; const n = parseMoney(v); return isNaN(n) ? "x" : centsToInput(Math.abs(n)); };
+  let added = 0, newCats = 0; const bad = [];
+  rows.slice(h + 1).forEach((r, i) => {
+    const row = h + i + 2, code = g(r, "code"); if (!code && !g(r, "name")) return;
+    const fail = t => bad.push(`row ${row}${code ? ` (${code})` : ""}: ${t}`);
+    if (code && faList().some(a => keyOf(a.code) === keyOf(code))) return fail("already in the register");
+    const f = faDefaults(); f.code = code; f.name = g(r, "name"); f.desc = g(r, "desc");
+    const date = g(r, "date") ? parseDateStr(g(r, "date"), order) : ""; if (g(r, "date") && !date) return fail(`couldn’t read the date ${g(r, "date")}`);
+    const from = g(r, "from") ? parseDateStr(g(r, "from"), order) : ""; if (g(r, "from") && !from) return fail(`couldn’t read the date ${g(r, "from")}`);
+    f.date = date || ""; f.from = from || "";
+    for (const k of ["acct", "accum", "exp"]){ const id = acc(g(r, k)); if (id === null) return fail(`no account ${g(r, k)}`); if (id) f[k] = id; }
+    if (bad.length && bad[bad.length - 1].startsWith(`row ${row}`)) return;
+    const loc = dim(books.locations, g(r, "loc")), dept = dim(books.departments, g(r, "dept"));
+    if (loc === null) return fail(`no location ${g(r, "loc")}`); if (dept === null) return fail(`no department ${g(r, "dept")}`);
+    if (loc) f.loc = loc; if (dept) f.dept = dept;
+    f.cost = cents(g(r, "cost")); f.salvage = cents(g(r, "salvage")); f.prior = cents(g(r, "prior"));
+    if (g(r, "life")) f.life = g(r, "life");
+    const cn = g(r, "cat"); let made = null;
+    if (cn){
+      let c = faCats().find(x => keyOf(x.name) === keyOf(cn));
+      if (!c){ const life = parseInt(g(r, "life"), 10); c = made = {id:uid(), name:cn, life:life > 0 && life <= 600 ? life : 60, acct:f.acct, accum:f.accum, exp:f.exp}; faCats().push(c); }
+      f.cat = c.id;
+      if (!g(r, "life")) f.life = String(c.life);
+      for (const k of ["acct", "accum", "exp"]) if (!g(r, k) && c[k]) f[k] = c[k];
+    }
+    const err = faCheck(f);
+    if (err){ if (made) books.faCats = faCats().filter(c => c !== made);
+      const say = {"Choose a location.":"enter a Location code", "Choose a department.":"enter a Department code"}[err] || err.replace(/\.$/, "").replace(/^./, s => s.toLowerCase());
+      return fail(say); }
+    if (made) newCats++;
+    faList().push({id:uid(), code:f.code.trim(), name:f.name.trim(), desc:f.desc.trim(), acct:f.acct, accum:f.accum, exp:f.exp, cost:parseAmt(f.cost), salvage:parseAmt(f.salvage), prior:parseAmt(f.prior),
+      date:f.date, from:f.from || "", life:Number(f.life), loc:f.loc, dept:f.dept, cat:f.cat});
+    added++;
+  });
+  ui.faTab = "register"; ui.faForm = null;
+  ui.faMsg = {bad:!added && bad.length > 0, text:`${file}: added ${plural(added, "asset", "assets")}${newCats ? ` and ${plural(newCats, "category", "categories")}` : ""}${bad.length ? `; skipped ${bad.length}: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? "; …" : ""}` : ""}.${added && faDue().length ? " Depreciation is due: post it below." : ""}`};
+  persist(); render();
+}

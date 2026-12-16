@@ -36,7 +36,7 @@ function renderTabs(){
     return `<button class="tab-menu" popovertarget="menu-${m.id}" ${m.views.includes(ui.view) && books ? 'aria-current="page"' : ""}>${m.label}<span class="caret" aria-hidden="true">▾</span></button>`;
   }).join("");
   for (const m of TAB_MENUS) $(`#menu-${m.id}`).innerHTML = m.views.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
-  $("#tabs-wrap").hidden = !books;
+  $("#tabs-wrap").hidden = !books; $("#gsearch").hidden = !books;
   // Keep the current tab in view, then show an arrow on each side that has more tabs.
   const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');
   if (cur && books){ const l = cur.offsetLeft - n.offsetLeft, r = l + cur.offsetWidth;
@@ -73,6 +73,7 @@ function render(){
   else if (v === "fixed-assets") main.innerHTML = renderFixedAssets();
   else if (v === "cash-forecast") main.innerHTML = renderForecast();
   else if (v === "inventory-ledger") main.innerHTML = renderInvLedger();
+  else if (v === "orders") main.innerHTML = renderOrders();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099() : periodBar(true, true) + renderSub(sub));

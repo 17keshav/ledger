@@ -156,10 +156,10 @@ const invState = () => ui.inv || (ui.inv = {tab:"items", q:"", shown:200, low:fa
 
 /* Inventory screens */
 function renderInventory(){
-  const S = invState(), tabs = [["items","Items"],["stock","Stock on hand"],["opening","Opening stock"],["count","Stock count"],["transfer","Transfer"],["sales","Sales by item"]];
+  const S = invState(), tabs = [["items","Items"],["stock","Stock on hand"],["opening","Opening stock"],["count","Stock count"],["transfer","Transfer"],["sales","Sales by item"],["reorder","Reorder"]];
   const head = `<div class="seg sub-tabs" role="group" aria-label="Inventory">${tabs.map(([k, l]) => `<button class="btn ${S.tab === k ? "on" : ""}" data-act="inv-tab" data-v="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join("")}</div>
     ${S.msg ? `<p class="msg bad">${esc(S.msg)}</p>` : ""}${S.done ? `<p class="msg ok">${esc(S.done)}</p>` : ""}`;
-  const body = S.tab === "link" ? invLinkView() : S.tab === "stock" ? invStockView() : S.tab === "opening" ? invMoveView("opening") : S.tab === "count" ? invCountView() : S.tab === "transfer" ? invMoveView("transfer") : S.tab === "sales" ? invSalesView() : invItemsView();
+  const body = S.tab === "link" ? invLinkView() : S.tab === "stock" ? invStockView() : S.tab === "opening" ? invMoveView("opening") : S.tab === "count" ? invCountView() : S.tab === "transfer" ? invMoveView("transfer") : S.tab === "reorder" ? invReorderView() : S.tab === "sales" ? invSalesView() : invItemsView();
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${head}${body}</div>`;
 }
 const acctPick = (attr, sel, test) => `<select ${attr}>${postable().filter(test).map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select>`;
@@ -170,15 +170,16 @@ function itemMatches(x, q){ return !q || keyOf(x.code).includes(q) || keyOf(x.na
 function invItemsView(){
   const S = invState(), D = invDefaults(), stock = stockByItem(), q = keyOf(S.q);
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
+  const onOrd = ordOnOrder();
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
     return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${x.cat ? ` <span class="hint">${esc(x.cat)}</span>` : ""}</td>
-      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td><td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
+      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td><td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   return `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
       <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>Value</th><th>Unit cost</th><th>Price</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Price</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one below, or import them from a CSV file."}</p>`}
     </section>
@@ -193,6 +194,7 @@ function invItemsView(){
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
         <label>Sale price<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
+        <label>Reorder quantity<input id="ni-reorderqty" inputmode="decimal" placeholder="Optional"></label>
         <label>Inventory account${acctPick('id="ni-inv"', D.inv, isInvAcct)}</label>
         <label>Sales account${acctPick('id="ni-sales"', D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('id="ni-cogs"', D.cogs, isCogsAcct)}</label>
@@ -407,6 +409,7 @@ function openItem(id){
         <label>Sale price<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
+        <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isInvAcct)}</label>
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
@@ -434,7 +437,9 @@ function addItem(){
   if (isNaN(price) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Price and reorder quantity must be numbers."; return; }
   if (v("#ni-unit") === "__new" && !v("#ni-unit-new")){ msg.textContent = "Enter the new unit, or choose one from the list."; return; }
   const unit = v("#ni-unit") === "__new" ? itemUnitAdd(v("#ni-unit-new")) : v("#ni-unit");
-  items().push({id:"i" + uid(), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
+  const rq = v("#ni-reorderqty") === "" ? 0 : parseQty(v("#ni-reorderqty"));
+  if (isNaN(rq) || rq < 0){ msg.textContent = "Reorder quantity must be a number more than zero, or blank."; return; }
+  items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
   invState().done = `Added ${code} ${name}.`; invState().msg = "";
   persist(); render();
 }
@@ -493,7 +498,7 @@ function itemCatRename(old, v){
 }
 const ITEM_HDR = {code:["sku","code","itemcode","item","skucode","itemsku","itemno","itemnumber","productcode","partnumber","partno"], name:["name","itemname","productname","title"], desc:["description","details","longdescription","itemdescription"],
   unit:["unit","uom","unitofmeasure","units"], barcode:["barcode","upc","ean","gtin","barcodeorsku"], cat:["category","group","itemgroup","type","productcategory"], price:["price","saleprice","salesprice","unitprice","sellingprice","listprice"],
-  reorder:["reorder","reorderpoint","reorderat","reorderlevel","minimum","minqty"], taxable:["taxable","salestax","istaxable"], inv:["inventoryaccount","inventoryaccountcode","assetaccount"], sales:["salesaccount","salesaccountcode","incomeaccount","revenueaccount"], cogs:["costofsalesaccount","cogsaccount","cogsaccountcode","expenseaccount","costaccount"],
+  reorder:["reorder","reorderpoint","reorderat","reorderlevel","minimum","minqty"], reorderQty:["reorderquantity","reorderqty","orderquantity","orderqty"], taxable:["taxable","salestax","istaxable"], inv:["inventoryaccount","inventoryaccountcode","assetaccount"], sales:["salesaccount","salesaccountcode","incomeaccount","revenueaccount"], cogs:["costofsalesaccount","cogsaccount","cogsaccountcode","expenseaccount","costaccount"],
   loc:["locationcode","location","loccode","site"], qty:["quantity","qty","onhand","counted","count","countedquantity","quantityonhand"], cost:["unitcost","cost","costeach","averagecost"]};
 function csvMap(rows, need){
   for (let h = 0; h < Math.min(rows.length, 10); h++){
@@ -519,7 +524,7 @@ function invImport(kind, rows, name){
       if (g(r, "cat")) r[map.cat] = itemCatAdd(g(r, "cat"));
       const price = g(r, "price") ? parseMoney(g(r, "price")) : 0, reorder = g(r, "reorder") === "" ? null : parseQty(g(r, "reorder"));
       const patch = {name:nm, ...(g(r, "unit") ? {unit:g(r, "unit")} : {}), ...(g(r, "barcode") ? {barcode:g(r, "barcode")} : {}), ...(g(r, "cat") ? {cat:g(r, "cat")} : {}), ...(g(r, "desc") ? {desc:g(r, "desc")} : {}),
-        ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),
+        ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(parseQty(g(r, "reorderQty")) > 0 ? {reorderQty:parseQty(g(r, "reorderQty"))} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),
         ...(acc(g(r, "inv")) ? {inv:acc(g(r, "inv"))} : {}), ...(acc(g(r, "sales")) ? {sales:acc(g(r, "sales"))} : {}), ...(acc(g(r, "cogs")) ? {cogs:acc(g(r, "cogs"))} : {})};
       const ex = itemByCode(code);
       if (ex){ Object.assign(ex, patch); updated++; }

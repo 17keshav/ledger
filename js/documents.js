@@ -217,7 +217,8 @@ function docSave(andNew){
   const e = books.entries.find(x => x.id === ui.flashId);
   ui.draft = keep && keep !== chk.draft ? keep : null;
   const pp = partyById(D.party);
-  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(e.inv || e.cn || {}).no} for ${pp ? pp.name : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.` : "Saved.";
+  const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
+  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(e.inv || e.cn || {}).no} for ${pp ? pp.name : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? ` ${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.` : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
   render(); scrollTo(0, 0);

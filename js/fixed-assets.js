@@ -109,8 +109,9 @@ function faFormHtml(){
     <div class="form-foot" style="margin:0"><button class="btn" data-act="fa-cancel">Cancel</button><button class="btn primary" data-act="fa-save">${a ? "Save changes" : "Add asset"}</button></div>
   </section>`;
 }
-function faSave(){
-  const f = ui.faForm, bad = t => { ui.faFormMsg = t; render(); };
+// The checks a new or changed asset must pass (the form and CSV import). Returns what to fix, or "".
+function faCheck(f){
+  const bad = t => t;
   const cost = parseAmt(f.cost), salvage = parseAmt(f.salvage), prior = parseAmt(f.prior), life = Number(f.life);
   const code = String(f.code || "").trim(), desc = String(f.desc || "").trim();
   if (!code) return bad("Enter an asset code, for example FA-0001.");
@@ -128,6 +129,13 @@ function faSave(){
   for (const [k, w] of [["acct", "cost"], ["accum", "accumulated depreciation"], ["exp", "depreciation expense"]]){ const x = acctById(f[k]); if (!x || x.header) return bad(`Choose the ${w} account.`); }
   if (new Set([f.acct, f.accum, f.exp]).size < 3) return bad("Use three different accounts for cost, accumulated depreciation and expense.");
   if (!locById(f.loc)) return bad("Choose a location."); if (!deptById(f.dept)) return bad("Choose a department.");
+  return "";
+}
+function faSave(){
+  const f = ui.faForm, bad = t => { ui.faFormMsg = t; render(); };
+  const err = faCheck(f); if (err) return bad(err);
+  const cost = parseAmt(f.cost), salvage = parseAmt(f.salvage), prior = parseAmt(f.prior), life = Number(f.life);
+  const code = String(f.code || "").trim(), desc = String(f.desc || "").trim();
   const a = f.id ? faById(f.id) : null;
   const rec = {id:a ? a.id : uid(), code, name:f.name.trim(), desc, acct:f.acct, accum:f.accum, exp:f.exp, cost, salvage, prior, date:f.date, from:f.from || "", life, loc:f.loc, dept:f.dept};
   if (faCatById(f.cat)) rec.cat = f.cat;
@@ -171,7 +179,7 @@ function renderFixedAssets(){
     ${faTabs()}
     ${ui.faForm ? faFormHtml() : ""}
     <section class="panel stack">
-      <div class="ent-head"><h2>Fixed assets <span class="hint">(${list.length})</span></h2>${ui.faForm ? "" : `<button class="btn" data-act="fa-new">Add a fixed asset</button>`}</div>
+      <div class="ent-head"><h2>Fixed assets <span class="hint">(${list.length})</span></h2><div class="row"><label class="btn">Import assets (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-fa-file></label>${downloads ? `<button class="btn" data-act="fa-template">Template</button>` : ""}${ui.faForm ? "" : `<button class="btn" data-act="fa-new">Add a fixed asset</button>`}</div></div>
       <p class="hint" style="margin:0">Equipment, vehicles, furniture and other things that last more than a year. Each period’s depreciation is worked out here and posted as one journal entry. Due depreciation also shows on Home.</p>
       ${ui.faMsg ? `<p class="msg${ui.faMsg.bad ? " bad" : " ok"}" style="margin:0">${esc(ui.faMsg.text)}</p>` : ""}
       ${due.length ? `<div class="fa-due"><span><strong>Depreciation due</strong> for ${plural(due.length, "period", "periods")} (${esc(due[0].name)}${due.length > 1 ? ` to ${esc(due[due.length - 1].name)}` : ""}): ${NF.format(dueTotal/100)}</span><button class="btn primary" data-act="fa-post">Post depreciation</button></div>` : list.length ? `<p class="hint" style="margin:0">Depreciation is posted through ${esc(faPeriodAt(addDays(cur.start, -1)).name)}. ${esc(cur.name)} is due once it ends.</p>` : ""}
