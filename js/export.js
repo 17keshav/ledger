@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- Exports: CSV and PDF ---------- */
+/* ---------- Exports: CSV, Excel and PDF ---------- */
 // Outside Claude there's no downloads capability, so files are saved the ordinary way: a temporary link to the file, clicked.
 const browserDownloads = {
   async save({filename, data}){
@@ -147,3 +147,93 @@ async function invoicePdf(id){
   setStatus(ref ? "Saved" : "Saved in this browser");
 }
 
+
+/* ---------- Statement downloads: P&L, balance sheet and cash flow ---------- */
+// Read back from the statement on screen, so a download has the same period, filters, comparison columns and view.
+function stRead(){
+  const art = $("main article.sheet"), tb = art && art.querySelector("table.st"); if (!tb) return null;
+  const per = [], tx = n => n.textContent.replace(/\s+/g, " ").trim(); let cur = "";
+  for (const n of art.querySelector(".per").childNodes){ if (n.nodeName === "BR"){ per.push(cur.trim()); cur = ""; } else cur += n.textContent; }
+  if (cur.trim()) per.push(cur.trim());
+  const cols = [...tb.querySelectorAll("tr.colhead td")].slice(1).map(tx), rows = [];
+  for (const tr of tb.querySelectorAll("tr:not(.colhead)")){
+    const kind = ["sec","grp","hdr","line","sub","key","total"].find(k => tr.classList.contains(k)) || "line";
+    const tds = [...tr.children], first = tds[0].cloneNode(true), note = first.querySelector(".note");
+    if (note) note.remove();
+    rows.push({kind, child:tr.classList.contains("child"), empty:tr.classList.contains("empty"), label:tx(first), note:note ? tx(note) : "", vals:tds.slice(1).map(tx)});
+  }
+  const title = tx(art.querySelector("h1"));
+  // Footer notes keep their findings but drop hints about clicking, which mean nothing in a file.
+  const foot = [...art.querySelectorAll(".st-foot")].map(f => tx(f).split(/(?<=\.)\s+/).filter(s => !/^(Select|Filter to)\b/.test(s)).join(" ")).filter(Boolean);
+  return {co:tx(art.querySelector(".co")), title, per, cols, rows, foot,
+    file:`${ui.view}-${ui.view === "balance-sheet" ? ui.to : `${ui.from}-to-${ui.to}`}`};
+}
+// "(1,234.00)" → -1234, "12.3%" → 0.123, "–" → blank; anything else stays text.
+function stValue(t){
+  if (t === "" || t === "–") return null;
+  const m = /^(\(?)(-?)([\d,]+(?:\.\d+)?)(%?)\)?$/.exec(t); if (!m) return t;
+  const v = +m[3].replace(/,/g, "") * (m[1] || m[2] ? -1 : 1);
+  return m[4] ? {v:v/100, z:"0.0%"} : {v, z:"#,##0.00;(#,##0.00);\"–\""};
+}
+async function stXlsx(){
+  const S = stRead(); if (!S) return;
+  if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
+  let X;
+  try { X = await loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js", () => window.XLSX); }
+  catch(e){ setStatus("Couldn’t load the spreadsheet tools. Check your internet connection and try again.", true); return; }
+  const aoa = [[S.co], [S.title], ...S.per.map(p => [p]), [], ["", ...S.cols]];
+  for (const r of S.rows){
+    const pad = r.kind === "line" ? (r.child ? "      " : "   ") : r.kind === "hdr" || (r.kind === "sub" && r.child) ? "   " : "";
+    aoa.push([pad + r.label + (r.note ? ` (${r.note})` : ""), ...r.vals.map(stValue)]);
+  }
+  if (S.foot.length) aoa.push([], ...S.foot.map(f => [f]));
+  const ws = X.utils.aoa_to_sheet(aoa.map(r => r.map(c => c && typeof c === "object" ? c.v : c)));
+  aoa.forEach((r, i) => r.forEach((c, j) => { if (c && typeof c === "object"){ const ref = X.utils.encode_cell({r:i, c:j}); ws[ref].z = c.z; } }));
+  ws["!cols"] = [{wch:Math.min(60, Math.max(30, ...S.rows.map(r => r.label.length + 8)))}, ...S.cols.map(c => ({wch:Math.max(14, c.length + 2)}))];
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, S.title.slice(0, 31));
+  saveFile(`${S.file}.xlsx`, new Blob([X.write(wb, {bookType:"xlsx", type:"array"})], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+}
+async function stPdf(){
+  const S = stRead(); if (!S) return;
+  if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
+  setStatus("Preparing PDF…");
+  let jsPDF;
+  try { jsPDF = await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF); }
+  catch(e){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return; }
+  const n = S.cols.length, wide = n > 3, doc = new jsPDF({unit:"pt", format:"letter", orientation:wide ? "landscape" : "portrait"});
+  const W = wide ? 792 : 612, H = wide ? 612 : 792, M = 44, ink = [19,46,39], muted = [90,113,106], red = [179,38,30], rule = [188,210,224];
+  const fs = n > 8 ? 6.5 : n > 5 ? 7.5 : 9, lh = fs * 1.55, colW = Math.min(92, (W - 2*M - 170) / n), labW = W - 2*M - n*colW;
+  const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
+  const xr = j => M + labW + (j + 1) * colW;
+  let y = M + 10;
+  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(11); T(S.co, W/2, y, {align:"center"});
+  doc.setFontSize(15); y += 20; T(S.title, W/2, y, {align:"center"});
+  doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(...muted);
+  for (const p of S.per){ y += 13; T(p, W/2, y, {align:"center"}); }
+  y += 22;
+  const head = () => {
+    doc.setFont("helvetica","bold"); doc.setFontSize(fs); doc.setTextColor(...muted);
+    S.cols.forEach((c, j) => { const ls = doc.splitTextToSize(pdfText(c), colW - 6); doc.text(ls, xr(j), y - (ls.length - 1) * fs, {align:"right"}); });
+    doc.setDrawColor(...ink); doc.setLineWidth(0.8); doc.line(M, y + 4, W - M, y + 4); y += lh + 4;
+  };
+  head();
+  for (const r of S.rows){
+    const bold = ["sec","grp","sub","key","total"].includes(r.kind), ind = r.kind === "line" ? (r.child ? 20 : 10) : r.kind === "hdr" || (r.kind === "sub" && r.child) ? 10 : 0;
+    doc.setFont("helvetica", bold || r.kind === "hdr" ? "bold" : r.empty ? "italic" : "normal"); doc.setFontSize(r.kind === "sec" ? fs + 1 : fs);
+    const ls = doc.splitTextToSize(pdfText(r.label), (r.vals.length ? labW : W - 2*M) - ind - 4), h = ls.length * lh + (r.kind === "sec" ? 6 : 0);
+    if (y + h > H - M - 20){ doc.addPage(); y = M + 14; head(); }
+    if (r.kind === "sec") y += 6;
+    if (r.kind === "key" || r.kind === "total"){ doc.setFillColor(232,240,234); doc.rect(M - 4, y - fs - 2, W - 2*M + 8, h + 1, "F"); }
+    if (r.kind === "sub" || r.kind === "total"){ doc.setDrawColor(...rule); doc.setLineWidth(0.6); doc.line(M + labW, y - lh + 4.5, W - M, y - lh + 4.5); }
+    doc.setTextColor(...(r.empty ? muted : ink)); doc.text(ls, M + ind, y);
+    r.vals.forEach((v, j) => { doc.setTextColor(...(/^\(|^-\d/.test(v) ? red : ink)); T(v, xr(j), y, {align:"right"}); });
+    if (r.kind === "total"){ doc.setDrawColor(...ink); doc.setLineWidth(0.6); doc.line(M + labW, y + h - lh + 4, W - M, y + h - lh + 4); doc.line(M + labW, y + h - lh + 6, W - M, y + h - lh + 6); }
+    y += h;
+  }
+  doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...muted);
+  for (const f of S.foot){ const ls = doc.splitTextToSize(pdfText(f), W - 2*M); if (y + ls.length * 11 + 14 > H - M){ doc.addPage(); y = M; } y += 14; doc.text(ls, M, y); y += (ls.length - 1) * 11; }
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++){ doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...muted); T(`${S.co}, ${S.title}`, M, H - 24); T(`Page ${i} of ${pages}`, W - M, H - 24, {align:"right"}); }
+  await saveFile(`${S.file}.pdf`, doc.output("blob"));
+  setStatus(ref ? "Saved" : "Saved in this browser");
+}

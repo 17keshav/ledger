@@ -9,7 +9,7 @@ expenses chart, recent entries); double-entry journal; P&L (detail and summary v
 comparisons by period, location or department; receivables and payables aging and subledgers; receive payments and pay bills;
 bank and credit card CSV import with rules and reconciliation; inventory with FIFO costing, counts, transfers, linking an existing
 balance; invoices, bills, customer credit notes and vendor credits; sales tax with multi-part rates; multiple companies;
-custom and 4-4-5 fiscal calendars; intercompany lines between locations; CSV/Excel import and export; invoice PDFs.
+custom and 4-4-5 fiscal calendars; intercompany lines between locations; CSV/Excel import and export; invoice PDFs; P&L, balance sheet and cash flow downloads as Excel or PDF (`stXlsx`, `stPdf` in `js/export.js`, read from the statement on screen).
 
 ## Running it
 

@@ -43,6 +43,8 @@ document.addEventListener("click", ev => {
   else if (act === "gpreset"){ const r = presetRange(b.dataset.preset); glSet({from:r.from, to:r.to}); }
   else if (act === "drill") openDrill(b.dataset.k);
   else if (act === "gl-csv") glCsv();
+  else if (act === "st-xlsx") stXlsx();
+  else if (act === "st-pdf") stPdf();
   else if (act === "coa-csv") coaCsv();
   else if (act === "acct-full"){ try { localStorage.setItem("ledger-acct-full", accFull() ? "0" : "1"); } catch(e){} render(); }
   else if (act === "acct-cols-reset"){ acctColsCache = [...ACCT_COL_DEFAULT]; saveAcctCols(); render(); }

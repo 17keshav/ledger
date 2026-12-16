@@ -148,6 +148,7 @@ function periodBar(asOf, noDims){
     <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}</div>
     ${cmp}
     ${ui.view === "profit-and-loss" ? `<div class="seg" role="group" aria-label="Level of detail"><span>View</span>${[["detail","Detail"],["summary","Summary"]].map(([k,l]) => `<button class="btn ${(ui.plView || "detail") === k ? "on" : ""}" data-act="plview" data-v="${k}" aria-pressed="${(ui.plView || "detail") === k}">${l}</button>`).join("")}</div>` : ""}
+    ${!noDims && downloads ? `<div class="seg" role="group" aria-label="Download"><span>Download</span><button class="btn" data-act="st-xlsx">Excel</button><button class="btn" data-act="st-pdf">PDF</button></div>` : ""}
   </div>`;
 }
 
