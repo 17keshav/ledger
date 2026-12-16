@@ -1,7 +1,7 @@
 "use strict";
-/* ---------- Closed periods and the change history ---------- */
+/* ---------- Closed periods and the audit log ---------- */
 // books.lockDate: entries dated on or before it can't be added, changed or deleted until the period is reopened.
-// books.audit: what was added, changed or deleted, newest last. persist() compares the entries with a snapshot
+// books.audit (the audit log): what was added, changed or deleted, newest last. persist() compares the entries with a snapshot
 // taken at the last save, so every way of changing entries is covered. Automatic inventory amounts are left out
 // of the comparison: they are worked out again on every save and aren't changes anyone made.
 const AUDIT_MAX = 2000, AUDIT_BULK = 50;
@@ -13,7 +13,7 @@ const isLocked = date => !!lockDate() && !!date && date <= lockDate();
 // The message for a change that touches a closed period, or "" when the dates are open.
 function lockErr(...dates){
   if (!dates.some(isLocked)) return "";
-  return `The books are closed through ${fmtDate(lockDate())}, so entries dated on or before then can’t be added, changed or deleted. Use a later date, or reopen the period in Settings, Company.`;
+  return `The books are closed through ${fmtDate(lockDate())}, so entries dated on or before then can’t be added, changed or deleted. Use a later date, or reopen the period in Settings, Calendar.`;
 }
 function auditSnapshot(){
   auditOf = books; auditFull = new Map(); auditKey = new Map();
@@ -54,7 +54,7 @@ function auditCheck(){
     books.entries = [...auditFull.values()].map(s => JSON.parse(s));
     const e = bad.a || bad.b, n = ch.length;
     setStatus("Not saved: the period is closed", true);
-    showNotice("This change wasn’t saved", `${e.no ? `Entry ${e.no}` : "An entry"}, dated ${fmtDate(e.date)}, is in a closed period: the books are closed through ${fmtDate(lockDate())}. ${n > 1 ? `None of the ${n} changes made together with it were saved. ` : ""}Nothing was changed. To make this change, reopen the period in Settings, Company, then try again.`);
+    showNotice("This change wasn’t saved", `${e.no ? `Entry ${e.no}` : "An entry"}, dated ${fmtDate(e.date)}, is in a closed period: the books are closed through ${fmtDate(lockDate())}. ${n > 1 ? `None of the ${n} changes made together with it were saved. ` : ""}Nothing was changed. To make this change, reopen the period in Settings, Calendar, then try again.`);
     return false;
   }
   st.forEach(auditPush);
@@ -78,7 +78,7 @@ function auditCheck(){
 /* ---------- Settings that change closed reports: where accounts sit on the statements, and the fiscal calendar ---------- */
 // While the books are closed, an account with entries in the closed period keeps its category, header account and
 // tracking, and the fiscal periods up to the closing date keep their dates. Renaming and recoding are allowed.
-// Every change to accounts, categories and the calendar goes into the change history.
+// Every change to accounts, categories and the calendar goes into the audit log.
 const catBaseIn = (cat, cats) => (cats.find(c => c.id === cat) || {}).base || cat;
 const catName = cat => (CATS[cat] && CATS[cat].label) || cat;
 const acctPlace = (a, cats) => [a.cat, catBaseIn(a.cat, cats), a.parent || "", a.header ? 1 : 0, a.ebitda || ""].join("|");
@@ -95,7 +95,7 @@ function closedMonths(calendar){
 // The message for a calendar that would move closed fiscal periods, or "".
 function calLockErr(next){
   if (!lockDate() || closedMonths(books.calendar) === closedMonths(next)) return "";
-  return `This calendar would move fiscal periods on or before ${fmtDate(lockDate())}, and the books are closed through then, so reports you’ve closed would change. Nothing was changed. To change the calendar, reopen the period in Settings, Company, first.`;
+  return `This calendar would move fiscal periods on or before ${fmtDate(lockDate())}, and the books are closed through then, so reports you’ve closed would change. Nothing was changed. To change the calendar, reopen the period in Settings, Calendar, first.`;
 }
 const EBITDA_WORDS = {int:"interest", tax:"taxes", da:"depreciation and amortization"};
 function acctDiff(b, a){
@@ -149,14 +149,14 @@ function settingsCheck(){
   if (bad || calBad){
     books.accounts = prev.accounts; books.categories = prev.categories; books.calendar = prev.calendar; applyCats();
     setStatus("Not saved: the period is closed", true);
-    if (calBad) showNotice("This change wasn’t saved", `The new calendar would move fiscal periods on or before ${fmtDate(L)}, and the books are closed through then. Nothing was changed. To change the calendar, reopen the period in Settings, Company, first.`);
-    else showNotice("This change wasn’t saved", `${acctLabel(bad.b)} has entries on or before ${fmtDate(L)}, and the books are closed through then. ${bad.cat ? `Changing what ${bad.cat.name} is based on` : "Changing its category, header account or EBITDA tracking"} would move its amounts on reports you’ve closed. Nothing was changed. You can still rename it or change its code. To make this change, reopen the period in Settings, Company, first.`);
+    if (calBad) showNotice("This change wasn’t saved", `The new calendar would move fiscal periods on or before ${fmtDate(L)}, and the books are closed through then. Nothing was changed. To change the calendar, reopen the period in Settings, Calendar, first.`);
+    else showNotice("This change wasn’t saved", `${acctLabel(bad.b)} has entries on or before ${fmtDate(L)}, and the books are closed through then. ${bad.cat ? `Changing what ${bad.cat.name} is based on` : "Changing its category, header account or EBITDA tracking"} would move its amounts on reports you’ve closed. Nothing was changed. You can still rename it or change its code. To make this change, reopen the period in Settings, Calendar, first.`);
     return false;
   }
   if (calChanged){ const d = c => !c ? "none" : c.type === "retail" ? `custom weeks from ${fmtDate(c.start)}, ${c.pattern}` : `calendar months from ${new Date(2000, (c.startMonth || 1) - 1, 1).toLocaleDateString("en-US", {month:"long"})}`, dn = c => d(c) + (c ? `, years named by the year they ${c.naming === "start" ? "start" : "end"}` : ""); recs.push({k:"cal", text:`${dn(prev.calendar)} → ${dn(books.calendar)}`}); }
   return recs;
 }
-/* ---------- Closing a period (Settings, Company) ---------- */
+/* ---------- Closing a period (Settings, Calendar) ---------- */
 function lockPanel(){
   const L = lockDate(), n = L ? books.entries.filter(e => e.date <= L).length : 0;
   const sug = addDays(monthAt(TODAY).m.start, -1);
@@ -187,7 +187,7 @@ function lockOpen(){
   persist(); render();
 }
 
-/* ---------- Change history page (Settings, Change history) ---------- */
+/* ---------- Audit log page (Settings, Audit log) ---------- */
 const AUDIT_WHAT = {add:"Added", edit:"Changed", del:"Deleted", "bulk-add":"Added", "bulk-edit":"Changed", "bulk-del":"Deleted", lock:"Closed the books", unlock:"Reopened the books", restore:"Restored a backup", acct:"Changed an account", "acct-add":"Added an account", "acct-del":"Deleted an account", cat:"Changed a category", cal:"Changed the calendar"};
 function auditTime(t){ const d = new Date(t), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return `${fmtDate(iso)} ${d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"})}`; }
 function auditDesc(r){
@@ -229,7 +229,7 @@ function renderHistory(){
   }).join("");
   const opt = (v, l) => `<option value="${v}" ${kind === v ? "selected" : ""}>${l}</option>`;
   return `<section class="panel stack">
-    <h2>Change history</h2>
+    <h2>Audit log</h2>
     <p class="hint" style="margin:0">Every entry added, changed or deleted in this company, newest first, with what it looked like before. Changes to accounts, categories and the fiscal calendar, closing and reopening the books, and restoring a backup are listed too. The latest ${AUDIT_MAX.toLocaleString()} changes are kept. On this website there’s one user per browser, so the history records when and what, not who.</p>
     <div class="row" style="align-items:end">
       <label>Search<input data-aud="q" value="${esc(ui.audQ || "")}" placeholder="Entry number, description, page"></label>
@@ -248,7 +248,7 @@ function auditCsv(){
     rows.push([d.toISOString(), AUDIT_WHAT[r.k] || r.k, r.no || "", r.date || "", r.memo || (r.k.startsWith("bulk-") || r.text || r.k === "lock" || r.k === "unlock" || r.k === "restore" ? auditDesc(r) : ""), r.amt != null ? dec(r.amt) : "", r.w || "",
       r.k === "edit" && r.b && r.a ? `Before: ${r.b.date} total ${dec(entryAmt(r.b))}; after: ${r.a.date} total ${dec(entryAmt(r.a))}` : ""]);
   }
-  saveFile(`change-history-${TODAY}.csv`, csvBlob(rows));
+  saveFile(`audit-log-${TODAY}.csv`, csvBlob(rows));
 }
 
 /* ---------- Backups: a reminder on the website, where the books live only in this browser ---------- */

@@ -68,7 +68,7 @@ function render(){
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();
   else if (v === "budgets") main.innerHTML = renderBudgets();
-  else if (v === "history") main.innerHTML = renderHistory();
+  else if (v === "audit-log") main.innerHTML = renderHistory();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : periodBar(true, true) + renderSub(sub));

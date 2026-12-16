@@ -78,6 +78,7 @@ function renderCalendar(){
         <div class="row"><button class="btn primary" data-act="cal-save" ${changed && !calProblem(s) ? "" : "disabled"}>Save calendar</button>${changed ? `<button class="btn" data-act="cal-reset">Discard changes</button>` : ""}</div>
         <p class="hint" style="margin:0">Changing the calendar re-maps fiscal years, periods and weeks in every report and export. Entries and their dates don’t change.</p>
       </section>
+      ${lockPanel()}
       <section class="panel stack">
         <h2>Fiscal years</h2>
         <table class="ledger"><thead><tr><th>Year</th><th>Start</th><th>End</th><th class="amt">Weeks</th></tr></thead><tbody>
@@ -126,7 +127,6 @@ function renderSetup(){
           <div class="row"><button class="btn danger" data-act="restore-go">Replace my books with this backup</button><button class="btn" data-act="restore-cancel">Cancel</button></div></div>` : ""}
         ${!downloads ? `<p class="hint" style="margin:0">Downloading a backup isn’t available in this view.</p>` : ""}
       </section>
-      ${lockPanel()}
     </div>
     <div class="stack">${companiesPanel()}
     <section class="panel stack">
