@@ -125,7 +125,6 @@ function renderSetup(){
           <div class="row"><button class="btn danger" data-act="restore-go">Replace my books with this backup</button><button class="btn" data-act="restore-cancel">Cancel</button></div></div>` : ""}
         ${!downloads ? `<p class="hint" style="margin:0">Downloading a backup isn’t available in this view.</p>` : ""}
       </section>
-      ${desktopPanel()}
     </div>
     <div class="stack">${companiesPanel()}
     <section class="panel stack">

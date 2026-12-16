@@ -60,12 +60,6 @@ document.addEventListener("click", ev => {
   else if (act === "rmline"){ ui.draft.lines.splice(+b.dataset.i, 1); render(); }
   else if (act === "save") saveDraft();
   else if (act === "att-del"){ if (!armed(b)) return; attRemove(b.dataset.owner, b.dataset.id, b.dataset.aid); }
-  else if (act === "dt-install"){ desktop.install.request().then(r => { installState = r === "installed" ? "installed" : installState; render(); }).catch(() => {}); }
-  else if (act === "bk-on") enableLocalBackup();
-  else if (act === "bk-off") disableLocalBackup();
-  else if (act === "bk-now") runLocalBackup();
-  else if (act === "bk-open") desktop.shell.openPath(bkPath()).catch(e => { bk.error = `Couldn’t open the folder (${String(e.message || e).slice(0, 80)}).`; render(); });
-  else if (act === "bk-perms") desktop.permissions.manage().then(startDesktop).catch(() => {});
   else if (act === "backup") saveFile(`ledger-backup-${TODAY}.json`, backupBlob());
   else if (act === "restore-go"){ if (!armed(b)) return; restoreBackup(); }
   else if (act === "restore-cancel"){ ui.restore = null; render(); }

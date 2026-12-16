@@ -2,7 +2,7 @@
 
 A bookkeeping app in HTML, CSS and plain JavaScript, with no build step and no dependencies to install: `index.html` (markup),
 `css/styles.css`, and `js/*.js`, one file per area. `ledger.html` is the original single-file version, kept for reference.
-It was built as a Claude artifact and is published at https://claude.ai/artifact/XnoTP1atXmsVxzm43RoowA (private to the owner).
+It is published as a website on GitHub Pages at https://17keshav.github.io/ledger/ (public repo 17keshav/ledger, served from main). It started as a Claude artifact; that artifact was deleted and the website is the only version now.
 
 Features: a Home page (cash, receivables, payables, net income, what needs attention, quick actions, a 12-period income and
 expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, general ledger with drill-down;
@@ -13,7 +13,7 @@ custom and 4-4-5 fiscal calendars; intercompany lines between locations; CSV/Exc
 
 ## Running it
 
-Open `index.html` through a local web server (VS Code's Live Server extension, or `npx serve .`). Outside Claude it saves to the
+Open `index.html` through a local web server (VS Code's Live Server extension, or `npx serve .`), or use the live site. On the website it saves to the
 browser's localStorage only.
 
 ## Claude platform dependencies
@@ -25,7 +25,6 @@ browser's localStorage only.
 - `assets`: attachment uploads (served at `/_blob/<id>`).
 - `downloads`: every file download (CSV, Excel, PDF, backups). Outside Claude, `browserDownloads`
   (in `js/export.js`) saves files with an `<a download>` link to a Blob URL instead.
-- `desktop`: installed desktop app, app icon, and local backups to `Documents\Ledger`.
 Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 
 ## Data model (the `books` object, one per company)
@@ -59,7 +58,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 The `js/` files are classic scripts (not modules) that share one global scope, loaded in the order listed in `index.html`:
 basics, chart-of-accounts, state, storage (persistence and companies), calendar (routing and fiscal calendar), shell, statements,
 general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, sales-tax, documents, import, export, attachments,
-desktop, home, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
+home, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. The tab bar shows `VIEWS`, with
@@ -73,7 +72,7 @@ Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` 
 ## Testing
 
 Changes were tested with Playwright: the page served locally, with `window.claude` stubbed (an in-memory `db`, fake `assets`,
-`downloads` and `desktop`) and the sample company loaded ("Explore a sample company" on the welcome screen). Check results against hand
+and `downloads`) and the sample company loaded ("Explore a sample company" on the welcome screen). Check results against hand
 calculations, and confirm the balance sheet still says "Balanced" and that the Stock on hand page agrees with the general ledger.
 
 ## UI conventions

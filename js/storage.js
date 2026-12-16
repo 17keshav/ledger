@@ -11,7 +11,6 @@ function persist(){
   try { revalueInventory(); } catch(e){ console.error(e); }
   books.savedAt = Date.now();
   lsSet(books);
-  queueLocalBackup();
   if (!ref){ setStatus("Saved in this browser"); return; }
   dirty = true; setStatus("Saving…");
   clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
@@ -126,11 +125,10 @@ async function openCompany(id){
   else if (books){ lsSet(books); setStatus(ref ? "Saved" : "Saved in this browser"); }
   else setStatus("");
 }
-// Waits for pending saves (to the account and the local backup folder) before another company is opened.
+// Waits for pending saves to the account before another company is opened.
 async function settleSaves(){
   clearTimeout(saveTimer);
   for (let i = 0; ref && (dirty || writing) && i < 150; i++){ if (dirty && !writing) await flush(); else await new Promise(r => setTimeout(r, 100)); }
-  if (bkTimer){ clearTimeout(bkTimer); bkTimer = null; if (bk.on && desktop && desktop.fs) await runLocalBackup(); }
 }
 function resetCompanyUi(){
   Object.assign(ui, {draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
@@ -147,15 +145,13 @@ async function switchCompany(id){
   else setPreset(ui.preset || "ytd");
   render();
 }
-// A new company gets its own id, its own storage and its own backup folder, then opens.
+// A new company gets its own id and its own storage, then opens.
 async function startNewCompany(newBooks){
   await settleSaves();
-  const id = "c" + uid(), taken = new Set((coReg ? coReg.list : []).map(x => (x.folder || "").toLowerCase()));
-  let folder = safeName(newBooks.company).trim() || "Company", n = 2; const base = folder;
-  while (taken.has(folder.toLowerCase())) folder = `${base} ${n++}`;
+  const id = "c" + uid();
   if (!coReg) coReg = {list:[]};
   const first = !coReg.list.length && !books;
-  const entry = first ? {id:"main", name:newBooks.company, folder:""} : {id, name:newBooks.company, folder};
+  const entry = {id:first ? "main" : id, name:newBooks.company};
   coReg.list.push(entry); saveReg();
   resetCompanyUi();
   coId = entry.id; lsKey = coLsKey(entry.id); written = []; writtenItems = [];
@@ -190,7 +186,7 @@ function companiesPanel(){
     <table class="accts parties" style="min-width:0"><tbody>${list.map(c => `<tr><td>${esc(c.name)}${c.id === coId ? ` <span class="pill">Open</span>` : ""}</td>
       <td class="amt" style="white-space:nowrap">${c.id === coId ? "" : `<button class="btn mini-btn" data-act="co-open" data-id="${c.id}">Open</button> <button class="btn mini-btn danger" data-act="co-remove" data-id="${c.id}" title="Deletes this company’s books for good">Remove</button>`}</td></tr>`).join("")}</tbody></table>
     <div class="row"><button class="btn primary" data-act="co-add">Add a company</button></div>
-    ${list.length > 1 ? `<p class="hint" style="margin:0">Remove deletes that company’s books, and its attached files, for good: download a backup of it first. Its backups on this computer aren’t touched.</p>` : ""}
+    ${list.length > 1 ? `<p class="hint" style="margin:0">Remove deletes that company’s books, and its attached files, for good: download a backup of it first.</p>` : ""}
   </section>`;
 }
 
@@ -199,7 +195,6 @@ async function boot(){
   if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
   else downloads = browserDownloads;
   if (window.claude && typeof window.claude.use === "function") window.claude.use("assets").then(a => { assets = a; if (books) render(); }).catch(() => {});
-  if (window.claude && typeof window.claude.use === "function") window.claude.use("desktop").then(d => { desktop = d; startDesktop(); }).catch(() => {});
   const res = await withTimeout((async () => {
     const c = await connectDb(); if (!c) return null;
     const snap = await c.col.doc("companies").get().catch(() => null);
@@ -213,7 +208,7 @@ async function boot(){
   if (coReg && !coReg.list.some(x => x.id === cur)) cur = coReg.list[0].id;
   await openCompany(cur);
   // Books made before companies existed become the first company.
-  if (books && !coReg){ coReg = {list:[{id:coId, name:books.company, folder:""}]}; saveReg(); }
+  if (books && !coReg){ coReg = {list:[{id:coId, name:books.company}]}; saveReg(); }
   readHash();
   if (books && ui.preset) setPreset(ui.preset);
   render();
