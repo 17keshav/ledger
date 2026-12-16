@@ -93,18 +93,21 @@ function renderBudgets(){
           <p class="hint" style="margin:0">The template has a row for each income and expense account at each location and department, with one column per fiscal period of the year chosen above. Fill in the amounts you need; rows left blank are skipped. Every row needs a location code and a department code. A row with only a Total is spread evenly over the year, and rows for the same account, location and department are added together.</p>
           <label class="btn">Choose a file<input type="file" hidden accept=".csv,.xlsx,.xls,text/csv" data-budfile="new"></label>
           ${budUpPreview(up)}` : ""}
-        <div class="row"><button class="btn primary" data-act="bud-create" ${n.start === "upload" && !(up && up.lines.length) ? "disabled" : ""}>Create budget</button></div>
+        <div class="row"><button class="btn primary" data-act="bud-create" ${n.start === "upload" && !budUpOk(up) ? "disabled" : ""}>Create budget</button></div>
       </section>
     </div>
   </div>`;
 }
+// An upload goes through only when every row is right: any problem blocks it, and nothing is saved until the file is fixed.
+const budUpOk = up => !!up && !up.error && !up.probs.length && up.lines.length > 0;
 function budUpPreview(up){
   if (!up) return "";
-  if (up.error) return `<p class="msg bad" style="margin:0">${esc(up.error)}</p>`;
+  if (up.error) return `<p class="msg bad" style="margin:0">${esc(up.error)} Nothing was uploaded.</p>`;
+  if (up.probs.length) return `<div class="stack" style="gap:6px"><p class="msg bad" style="margin:0"><strong>${esc(up.file)}</strong> can’t be uploaded: ${up.probs.length} ${up.probs.length === 1 ? "row has a problem" : "rows have problems"}. Fix ${up.probs.length === 1 ? "it" : "them"} in the file and choose it again. Nothing was uploaded.</p>
+      <ul class="hint" style="margin:0;padding-left:18px">${up.probs.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join("")}${up.probs.length > 12 ? `<li>and ${up.probs.length - 12} more</li>` : ""}</ul></div>`;
+  if (!up.lines.length) return `<p class="msg bad" style="margin:0"><strong>${esc(up.file)}</strong> has no amounts. Fill in the amounts and choose it again. Nothing was uploaded.</p>`;
   const s = budSummary({lines:up.lines});
-  return `<div class="stack" style="gap:6px"><p style="margin:0"><strong>${esc(up.file)}</strong>: ${up.lines.length} ${up.lines.length === 1 ? "row" : "rows"} ready. Income ${money(s.rev + s.oinc, false)}, costs ${money(s.cogs + s.opex + s.oexp, false)}, net income ${money(s.ni, false)}.</p>
-    ${up.probs.length ? `<p class="msg bad" style="margin:0">${up.probs.length} ${up.probs.length === 1 ? "row was" : "rows were"} skipped. Fix ${up.probs.length === 1 ? "it" : "them"} in the file and choose it again, or go ahead without ${up.probs.length === 1 ? "it" : "them"}:</p>
-      <ul class="hint" style="margin:0;padding-left:18px">${up.probs.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join("")}${up.probs.length > 12 ? `<li>and ${up.probs.length - 12} more</li>` : ""}</ul>` : ""}</div>`;
+  return `<p style="margin:0"><strong>${esc(up.file)}</strong>: ${up.lines.length} ${up.lines.length === 1 ? "row" : "rows"} ready. Income ${money(s.rev + s.oinc, false)}, costs ${money(s.cogs + s.opex + s.oexp, false)}, net income ${money(s.ni, false)}.</p>`;
 }
 // The editor: one grid per location and department pair. Every amount belongs to a location and a department.
 // Amounts without both (saved before that rule) still count in the totals; the editor points them out and can clear them.
@@ -151,7 +154,7 @@ function renderBudEditor(bud){
       ${combined ? "" : `<label>Department<select data-be="dept">${dimOpt(books.departments, E.dept)}</select></label>`}
       <label class="btn" style="align-self:end">Replace from a spreadsheet<input type="file" hidden accept=".csv,.xlsx,.xls,text/csv" data-budfile="${bud.id}"></label>
     </div>
-    ${up ? `<div class="restore stack" style="gap:8px">${budUpPreview(up)}${up.lines.length ? `<div class="row"><button class="btn danger" data-act="bud-replace" data-id="${bud.id}">Replace all amounts in this budget</button><button class="btn" data-act="bud-up-cancel">Cancel</button></div>` : `<div class="row"><button class="btn" data-act="bud-up-cancel">Cancel</button></div>`}</div>` : ""}
+    ${up ? `<div class="restore stack" style="gap:8px">${budUpPreview(up)}${budUpOk(up) ? `<div class="row"><button class="btn danger" data-act="bud-replace" data-id="${bud.id}">Replace all amounts in this budget</button><button class="btn" data-act="bud-up-cancel">Cancel</button></div>` : `<div class="row"><button class="btn" data-act="bud-up-cancel">Cancel</button></div>`}</div>` : ""}
     ${budUnassignedWarning(bud) ? `<div class="stack" style="gap:6px"><p class="msg bad" style="margin:0">${esc(budUnassignedWarning(bud))}</p><div class="row"><button class="btn danger" data-act="bud-clear" data-id="${bud.id}">Clear the unassigned amounts</button></div></div>` : ""}
     <p class="hint" style="margin:0">${combined ? `This is every amount in the budget added together, across all locations and departments, as the Profit &amp; loss counts them with no filter. It can’t be edited here: choose a location to change amounts.`
       : `You’re editing the amounts for <strong>${esc(sliceName(E.loc, E.dept))}</strong>. Every budget amount belongs to a location and a department. Enter income and expenses as positive numbers. Type in a period, or type a total in the Total column to spread it evenly over the year. Changes save as you go.`}
@@ -199,6 +202,7 @@ function budSetCell(inp){
 }
 function budCreate(){
   const n = ui.budNew, fy = fiscalYearOf(n.fy), list = budgets();
+  if (n.start === "upload" && !budUpOk(ui.budUp)) return;
   const name = n.name.trim() || `${fy.label} plan`;
   if (list.some(b => b.name.trim().toLowerCase() === name.toLowerCase() && b.fy === fy.start)){ ui.budMsg = {bad:true, text:`There’s already a budget called ${name} for ${fy.label}. Give this one a different name.`}; render(); return; }
   let lines = [];
@@ -217,7 +221,7 @@ function budCreate(){
     }
     lines = [...by.values()].map(l => ({...l, m:l.m.map(v => Math.round(v * f))})).filter(l => l.m.some(v => v));
   } else if (n.start === "upload"){
-    if (!ui.budUp || !ui.budUp.lines.length) return;
+    if (!budUpOk(ui.budUp)) return;
     lines = ui.budUp.lines;
   }
   const bud = {id:"b" + uid(), name, fy:fy.start, lines};

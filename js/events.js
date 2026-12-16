@@ -51,7 +51,7 @@ document.addEventListener("click", ev => {
   else if (act === "bud-xlsx" || act === "bud-csv"){ const bd = budById(b.dataset.id); if (bd) budDownload(bd, act === "bud-csv" ? "csv" : "xlsx", fiscalYearOf(bd.fy)); }
   else if (act === "bud-tpl") budDownload(null, b.dataset.kind, fiscalYearOf(ui.budNew.fy));
   else if (act === "bud-create") budCreate();
-  else if (act === "bud-replace"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd && ui.budUp && ui.budUp.lines.length){ bd.lines = ui.budUp.lines; ui.budUp = null; ui.budEdit = {id:bd.id, ...budStartSlice(bd)}; persist(); setStatus("Budget replaced"); } render(); }
+  else if (act === "bud-replace"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd && budUpOk(ui.budUp)){ bd.lines = ui.budUp.lines; ui.budUp = null; ui.budEdit = {id:bd.id, ...budStartSlice(bd)}; persist(); setStatus("Budget replaced"); } render(); }
   else if (act === "bud-up-cancel"){ ui.budUp = null; render(); }
   else if (act === "bud-clear"){ if (!armed(b)) return; const bd = budById(b.dataset.id); if (bd){ bd.lines = bd.lines.filter(l => l.loc && l.dept); persist(); setStatus("Cleared the unassigned amounts"); } render(); }
   else if (act === "coa-csv") coaCsv();
