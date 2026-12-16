@@ -81,8 +81,9 @@ function renderCalendar(){
       ${lockPanel()}
       <section class="panel stack">
         <h2>Fiscal years</h2>
-        <table class="ledger"><thead><tr><th>Year</th><th>Start</th><th>End</th><th class="amt">Weeks</th></tr></thead><tbody>
-          ${years.map(y => `<tr class="${y.start === cur.start ? "now" : ""}"><td><button class="acct" data-act="cal-year" data-v="${y.start}">${y.label}</button></td><td>${fmtDate(y.start,true)}</td><td>${fmtDate(y.end,true)}</td><td class="amt">${y.weeks.length}</td></tr>`).join("")}
+        <p class="hint" style="margin:0">Select a year to see its periods and weeks.</p>
+        <table class="ledger fy-table"><thead><tr><th>Year</th><th>Start</th><th>End</th><th class="amt">Weeks</th></tr></thead><tbody>
+          ${years.map(y => `<tr class="${y.start === cur.start ? "now" : ""}${y.start === sel.start ? " sel" : ""}"><td><button class="acct" data-act="cal-year" data-v="${y.start}">${y.label}</button>${y.start === cur.start ? ` <span class="pill">Current</span>` : ""}</td><td>${fmtDate(y.start,true)}</td><td>${fmtDate(y.end,true)}</td><td class="amt">${y.weeks.length}</td></tr>`).join("")}
         </tbody></table>
       </section>
     </div>

@@ -84,8 +84,8 @@ function renderJournal(){
     const dr = e.lines.filter(l => l.d), cr = e.lines.filter(l => l.c);
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
-        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
-        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button><button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
+        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
+        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
       <table class="mini"><tbody>
         ${dr.map(l => `<tr><td>${esc(lbl(l))}${dims(l)}</td><td class="amt">${money(l.d)}</td><td class="amt"></td></tr>`).join("")}
         ${cr.map(l => `<tr><td class="cr">${esc(lbl(l))}${dims(l)}</td><td class="amt"></td><td class="amt">${money(l.c)}</td></tr>`).join("")}
@@ -244,7 +244,7 @@ function saveDraft(){
         {a:it.inv || invDefaults().inv, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
     }
   }
-  const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
+  const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
@@ -260,7 +260,7 @@ function saveDraft(){
   persist(); render();
 }
 function draftFromEntry(e){
-  const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
+  const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
     lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   const dk = e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : "";
   if (e.cn){ d.type = dk; d.invNo = e.cn.no; d.dmg = !!e.cn.dmg; d.due = ""; }

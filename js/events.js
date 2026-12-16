@@ -81,6 +81,14 @@ document.addEventListener("click", ev => {
   else if (act === "lock-set") lockSet();
   else if (act === "lock-open"){ if (!armed(b)) return; lockOpen(); }
   else if (act === "aud-csv") auditCsv();
+  else if (act === "rec-new") recStart(b.dataset.id);
+  else if (act === "rec-save") recSave();
+  else if (act === "rec-cancel"){ ui.recForm = null; ui.recMsg = null; render(); }
+  else if (act === "rec-edit") recEditStart(b.dataset.id);
+  else if (act === "rec-run") recRun(b.dataset.id);
+  else if (act === "rec-run-all") recRun("");
+  else if (act === "rec-skip") recSkip(b.dataset.id);
+  else if (act === "rec-del"){ if (!armed(b)) return; const r = recById(b.dataset.id); if (r){ books.recurring = recList().filter(x => x !== r); if (ui.recForm && ui.recForm.id === r.id) ui.recForm = null; ui.recMsg = {text:`Deleted ${r.name}. Entries it already created stay.`}; persist(); } render(); }
   else if (act === "aud-more"){ ui.audShown = (ui.audShown || 100) + 100; render(); }
   else if (act === "restore-go"){ if (!armed(b)) return; restoreBackup(); }
   else if (act === "restore-cancel"){ ui.restore = null; render(); }
@@ -205,6 +213,7 @@ function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f
 document.addEventListener("input", ev => {
   const t = ev.target;
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
+  if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
@@ -281,6 +290,7 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.dataset.rec && ui.recForm){ const k = t.dataset.rec; ui.recForm[k] = t.type === "checkbox" ? t.checked : t.value; ui.recMsg = null; if (k === "every") render(); return; }
   if (t.hasAttribute("data-lockdate")){ ui.lockPick = t.value; ui.lockMsg = null; return; }
   if (t.dataset.bn && ui.budNew){ if (t.dataset.bn === "name" || t.dataset.bn === "pct") return; ui.budNew[t.dataset.bn] = t.type === "checkbox" ? t.checked : t.value; if (t.dataset.bn === "fy" || t.dataset.bn === "start") ui.budUp = null; render(); return; }
   if (t.dataset.be && ui.budEdit){ const bd = budById(ui.budEdit.id); if (!bd) return;

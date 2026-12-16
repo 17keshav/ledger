@@ -5,6 +5,7 @@
 // taken at the last save, so every way of changing entries is covered. Automatic inventory amounts are left out
 // of the comparison: they are worked out again on every save and aren't changes anyone made.
 const AUDIT_MAX = 2000, AUDIT_BULK = 50;
+let auditWhere = "";
 let auditOf = null, auditFull = new Map(), auditKey = new Map(), setSnap = null;
 const auditSlim = e => ({...e, lines:e.lines.filter(l => !l.auto)});
 const auditK = e => JSON.stringify(auditSlim(e));
@@ -39,7 +40,7 @@ const attOnly = x => x.k === "edit" && noAtt(x.b) === noAtt(x.a);
 const entryAmt = e => e.lines.reduce((t, l) => t + (l.d || 0), 0);
 function auditPush(rec){
   if (!Array.isArray(books.audit)) books.audit = [];
-  books.audit.push({t:Date.now(), w:VIEWS[ui.view] || "", ...rec});
+  books.audit.push({t:Date.now(), w:auditWhere || VIEWS[ui.view] || "", ...rec});
   if (books.audit.length > AUDIT_MAX) books.audit.splice(0, books.audit.length - AUDIT_MAX);
 }
 // Runs at the start of every save. Returns false, after putting the entries back, when a change touches a closed period.

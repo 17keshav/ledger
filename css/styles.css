@@ -407,3 +407,10 @@ table.st tr.colgroup td:first-child{border-bottom:0}
 .aud-det h3{font-size:.9rem;margin:10px 0 4px}
 .audit-lines{min-width:0;font-size:.85rem}
 table.hist>tbody>tr>td{vertical-align:top}
+/* Fiscal years list on the Calendar page: fits its panel; the year shown on the right is marked */
+table.fy-table{min-width:0;table-layout:fixed}
+table.fy-table th:first-child,table.fy-table td:first-child{width:38%}
+table.fy-table th:last-child,table.fy-table td:last-child{width:16%}
+table.fy-table tr.sel td{font-weight:600}
+table.fy-table tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent,#3fae7a)}
+table.fy-table th:first-child,table.fy-table td:first-child{padding-left:10px}

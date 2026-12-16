@@ -141,7 +141,7 @@ async function settleSaves(){
   for (let i = 0; ref && (dirty || writing) && i < 150; i++){ if (dirty && !writing) await flush(); else await new Promise(r => setTimeout(r, 100)); }
 }
 function resetCompanyUi(){
-  Object.assign(ui, {audQ:"", audK:"", audShown:100, lockMsg:null, lockPick:"", budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
+  Object.assign(ui, {recForm:null, recMsg:null, audQ:"", audK:"", audShown:100, lockMsg:null, lockPick:"", budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
   imp = null; closeDlg("#ledger"); closeDlg("#import");
 }
 async function switchCompany(id){
@@ -153,6 +153,7 @@ async function switchCompany(id){
   try { localStorage.setItem(curKey(), id); } catch(e){}
   if (!books){ setStatus(`Couldn’t open ${coEntry(id).name}`, true); }
   else setPreset(ui.preset || "ytd");
+  recAuto();
   render();
 }
 // A new company gets its own id and its own storage, then opens.
@@ -221,6 +222,7 @@ async function boot(){
   await openCompany(cur);
   // Books made before companies existed become the first company.
   if (books && !coReg){ coReg = {list:[{id:coId, name:books.company}]}; saveReg(); }
+  recAuto();
   readHash();
   if (books && isReport(ui.view)) reportDefaults();
   else if (books && ui.preset) setPreset(ui.preset);
