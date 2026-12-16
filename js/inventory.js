@@ -187,8 +187,8 @@ function invItemsView(){
       <div class="fields hdr">
         <label><span class="lbl">SKU${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
         <label><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
-        <label><span class="lbl">Category${REQ}</span><input id="ni-cat" placeholder="For example, Coffee" list="item-cats">${itemCatList()}</label>
-        <label class="wide" style="grid-column:1 / -1">Description<input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
+        <label><span class="lbl">Category${REQ}</span><select id="ni-cat" data-catpick="ni-cat-new">${itemCatOptions("")}</select><input id="ni-cat-new" ${itemCats().length ? "hidden" : ""} placeholder="New category name, for example Coffee" aria-label="New category name"></label>
+        <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
         <label>Unit<input id="ni-unit" placeholder="each, kg, case"></label>
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
         <label>Sale price<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
@@ -198,7 +198,8 @@ function invItemsView(){
         <label>Cost of sales account${acctPick('id="ni-cogs"', D.cogs, isCogsAcct)}</label>
       </div>
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn primary" data-act="item-add">Add item</button></div>
-    </section>`;
+    </section>
+    ${itemCatsPanel()}`;
 }
 function invStockView(){
   const S = invState(), asOf = S.asOf || TODAY, by = stockByItem(asOf, S.loc), q = keyOf(S.q);
@@ -399,8 +400,8 @@ function openItem(id){
       <div class="fields hdr" style="margin-top:12px">
         <label><span class="lbl">SKU${REQ}</span><input data-item="code" value="${esc(x.code)}"></label>
         <label><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
-        <label><span class="lbl">Category${REQ}</span><input data-item="cat" value="${esc(x.cat || "")}" list="item-cats">${itemCatList()}</label>
-        <label class="wide" style="grid-column:1 / -1">Description<input data-item="desc" value="${esc(x.desc || "")}"></label>
+        <label><span class="lbl">Category${REQ}</span><select data-item="cat">${itemCatOptions(x.cat || "")}</select>${ui.itemCatNew ? `<input data-item="catNew" placeholder="New category name" aria-label="New category name">` : ""}</label>
+        <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input data-item="desc" value="${esc(x.desc || "")}"></label>
         <label>Unit<input data-item="unit" value="${esc(x.unit || "")}"></label>
         <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
         <label>Sale price<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
@@ -410,7 +411,7 @@ function openItem(id){
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
-      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (x.cat ? "" : "Add a category for this item."))}</p>
+      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : ""))}</p>
       <h3>On hand</h3>
       <p style="margin:4px 0">${fmtQty(s.q)} ${esc(x.unit || "")}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -425,18 +426,54 @@ function openItem(id){
 }
 function addItem(){
   const v = id => $(id).value.trim(), msg = $("#ni-msg");
-  const code = v("#ni-code"), name = v("#ni-name"), cat = v("#ni-cat"), barcode = v("#ni-barcode"), price = parseAmt(v("#ni-price")), reorder = v("#ni-reorder") === "" ? null : parseQty(v("#ni-reorder"));
-  const miss = [!code && "a SKU", !name && "a name", !cat && "a category"].filter(Boolean);
+  const code = v("#ni-code"), name = v("#ni-name"), desc = v("#ni-desc"), pick = v("#ni-cat"), catNew = v("#ni-cat-new"), cat = pick && pick !== "__new" ? pick : (pick === "__new" || !itemCats().length ? catNew : ""), barcode = v("#ni-barcode"), price = parseAmt(v("#ni-price")), reorder = v("#ni-reorder") === "" ? null : parseQty(v("#ni-reorder"));
+  const miss = [!code && "a SKU", !name && "a name", !cat && (pick === "__new" || !itemCats().length ? "a name for the new category" : "a category"), !desc && "a description"].filter(Boolean);
   if (miss.length){ msg.textContent = `Enter ${miss.length > 1 ? miss.slice(0, -1).join(", ") + " and " + miss[miss.length - 1] : miss[0]}.`; return; }
   if (itemByCode(code)){ msg.textContent = `SKU ${code} is already used. Enter a different SKU.`; return; }
   if (barcode && itemIndex().code.get("sku:" + keyOf(barcode))){ msg.textContent = "That barcode is already used by another item."; return; }
   if (isNaN(price) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Price and reorder quantity must be numbers."; return; }
-  items().push({id:"i" + uid(), code, name, desc:v("#ni-desc"), unit:v("#ni-unit"), barcode, cat, price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
+  items().push({id:"i" + uid(), code, name, desc, unit:v("#ni-unit"), barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
   invState().done = `Added ${code} ${name}.`; invState().msg = "";
   persist(); render();
 }
 // Items CSV: added or updated by SKU (kept in x.code).
-function itemCatList(){ const cats = [...new Set(items().map(x => x.cat).filter(Boolean))].sort(); return `<datalist id="item-cats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist>`; }
+// Item categories: books.itemCats (names), plus any category an item already uses. Items keep the category's name in x.cat.
+function itemCats(){
+  const m = new Map();
+  for (const n of [...(books.itemCats || []), ...items().map(x => x.cat)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
+  return [...m.values()].sort((a, b) => a.localeCompare(b));
+}
+// Adds a category if it's new and returns the name to use (an existing category's spelling when only the case differs).
+function itemCatAdd(name){
+  name = String(name || "").trim(); if (!name) return "";
+  const ex = itemCats().find(c => keyOf(c) === keyOf(name)); if (ex) return ex;
+  (books.itemCats || (books.itemCats = [])).push(name); return name;
+}
+function itemCatOptions(sel){
+  const cats = itemCats();
+  return `<option value="">${cats.length ? "Choose category" : "No categories yet"}</option>${cats.map(c => `<option value="${esc(c)}" ${keyOf(c) === keyOf(sel) && sel ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__new">Add a new category…</option>`;
+}
+function itemCatsPanel(){
+  const cats = itemCats(), used = new Map(); for (const x of items()) if (x.cat) used.set(keyOf(x.cat), (used.get(keyOf(x.cat)) || 0) + 1);
+  const m = ui.itemCatMsg;
+  return `<section class="panel stack">
+    <h2>Item categories <span class="hint">(${cats.length})</span></h2>
+    <p class="hint" style="margin:0">Every item belongs to a category. Rename a category here to change it on all its items. A category can be deleted once no item uses it.</p>
+    ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
+    <div class="addrow"><label class="grow"><span class="lbl">New category${REQ}</span><input id="icat-new" placeholder="For example, Coffee"></label><button class="btn primary" data-act="icat-add">Add category</button></div>
+    ${cats.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${cats.map(c => `<tr><td><input class="nm" data-icat="${esc(c)}" value="${esc(c)}" aria-label="Category name"></td><td class="amt">${used.get(keyOf(c)) || 0}</td>
+      <td>${used.get(keyOf(c)) ? "" : `<button class="x" data-act="icat-del" data-name="${esc(c)}" aria-label="Delete ${esc(c)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
+  </section>`;
+}
+function itemCatRename(old, v){
+  v = String(v || "").trim();
+  if (!v){ ui.itemCatMsg = {bad:true, text:"Enter a name for the category."}; render(); return; }
+  const other = itemCats().find(c => keyOf(c) === keyOf(v) && keyOf(c) !== keyOf(old));
+  if (other){ ui.itemCatMsg = {bad:true, text:`There’s already a category called ${other}. Use a different name.`}; render(); return; }
+  for (const x of items()) if (keyOf(x.cat) === keyOf(old)) x.cat = v;
+  books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(old)); books.itemCats.push(v);
+  ui.itemCatMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
+}
 const ITEM_HDR = {code:["sku","code","itemcode","item","skucode","itemsku","itemno","itemnumber","productcode","partnumber","partno"], name:["name","itemname","productname","title"], desc:["description","details","longdescription","itemdescription"],
   unit:["unit","uom","unitofmeasure","units"], barcode:["barcode","upc","ean","gtin","barcodeorsku"], cat:["category","group","itemgroup","type","productcategory"], price:["price","saleprice","salesprice","unitprice","sellingprice","listprice"],
   reorder:["reorder","reorderpoint","reorderat","reorderlevel","minimum","minqty"], taxable:["taxable","salestax","istaxable"], inv:["inventoryaccount","inventoryaccountcode","assetaccount"], sales:["salesaccount","salesaccountcode","incomeaccount","revenueaccount"], cogs:["costofsalesaccount","cogsaccount","cogsaccountcode","expenseaccount","costaccount"],
@@ -454,13 +491,15 @@ function invImport(kind, rows, name){
   rows = rows.filter(r => r.some(c => String(c).trim()));
   const need = kind === "items" ? ["code", "name"] : kind === "opening" ? ["code", "qty"] : ["code", "qty"];
   const hm = csvMap(rows, need);
-  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "SKU, Name and Category" : kind === "opening" ? "SKU, Quantity and Unit cost (Location code optional)" : "SKU and Counted quantity"}.`; render(); return; }
+  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "SKU, Name, Category and Description" : kind === "opening" ? "SKU, Quantity and Unit cost (Location code optional)" : "SKU and Counted quantity"}.`; render(); return; }
   const {h, map} = hm, g = (r, k) => map[k] === undefined ? "" : String(r[map[k]] ?? "").trim(), acc = code => code ? (books.accounts.find(a => a.code === code && !a.header) || {}).id : "";
   const body = rows.slice(h + 1), D = invDefaults(); let added = 0, updated = 0; const bad = [];
   if (kind === "items"){
     body.forEach((r, i) => {
       const code = g(r, "code"), nm = g(r, "name"); if (!code){ return; } if (!nm){ bad.push(`row ${h + i + 2}: no name`); return; }
       if (!g(r, "cat") && !(itemByCode(code) || {}).cat){ bad.push(`row ${h + i + 2}: no category`); return; }
+      if (!g(r, "desc") && !(itemByCode(code) || {}).desc){ bad.push(`row ${h + i + 2}: no description`); return; }
+      if (g(r, "cat")) r[map.cat] = itemCatAdd(g(r, "cat"));
       const price = g(r, "price") ? parseMoney(g(r, "price")) : 0, reorder = g(r, "reorder") === "" ? null : parseQty(g(r, "reorder"));
       const patch = {name:nm, ...(g(r, "unit") ? {unit:g(r, "unit")} : {}), ...(g(r, "barcode") ? {barcode:g(r, "barcode")} : {}), ...(g(r, "cat") ? {cat:g(r, "cat")} : {}), ...(g(r, "desc") ? {desc:g(r, "desc")} : {}),
         ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),

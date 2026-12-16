@@ -134,8 +134,12 @@ document.addEventListener("click", ev => {
   else if (act === "cash-save") cashSave();
   else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
   else if (act === "inv-more"){ invState().shown += 500; render(); }
-  else if (act === "item-open"){ ui.itemMsg = ""; openItem(b.dataset.id); }
+  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; openItem(b.dataset.id); }
   else if (act === "item-add") addItem();
+  else if (act === "icat-add"){ const el = $("#icat-new"), v = el ? el.value.trim() : ""; if (!v) ui.itemCatMsg = {bad:true, text:"Enter a name for the new category."};
+    else if (itemCats().some(c => keyOf(c) === keyOf(v))) ui.itemCatMsg = {bad:true, text:`There’s already a category called ${v}.`};
+    else { itemCatAdd(v); ui.itemCatMsg = {text:`Added ${v}.`}; persist(); } render(); }
+  else if (act === "icat-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.cat) === keyOf(n))) return; books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCatMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
   else if (act === "items-csv") itemsCsv();
   else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["SKU","Name","Category","Description","Unit","Barcode","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","each","012345678905","14.50","40","11200","40100","50000"]]));
@@ -363,12 +367,18 @@ document.addEventListener("change", ev => {
     render(); return; }
   if (t.dataset.cn && t.dataset.cn !== "q"){ const C = invState().count; C[t.dataset.cn] = t.dataset.cn === "all" ? t.checked : t.value; render(); return; }
   if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; render(); refocus(`[data-cnt="${t.dataset.cnt}"]`, 0); return; }
+  if (t.dataset.catpick){ const el = $("#" + t.dataset.catpick); if (el){ el.hidden = t.value !== "__new"; if (!el.hidden) el.focus(); } return; }
+  if (t.dataset.icat !== undefined && t.matches("[data-icat]")){ itemCatRename(t.dataset.icat, t.value); return; }
+  if (t.dataset.item === "cat" && t.value === "__new"){ ui.itemCatNew = true; ui.itemMsg = ""; openItem(ui.itemOpen); const n = document.querySelector('[data-item="catNew"]'); if (n) n.focus(); return; }
+  if (t.dataset.item === "catNew"){ const x = itemById(ui.itemOpen); if (!x) return; const v = t.value.trim(); ui.itemCatNew = false; ui.itemMsg = v ? "" : "Enter a name for the new category, or choose one from the list.";
+    if (v){ x.cat = itemCatAdd(v); persist(); render(); } openItem(x.id); return; }
   if (t.dataset.item){
     const x = itemById(ui.itemOpen); if (!x) return;
     const k = t.dataset.item, v = t.value.trim(); ui.itemMsg = "";
     if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a SKU. The item keeps its old SKU until you do."; else if (ex && ex !== x) ui.itemMsg = `SKU ${v} is already used by ${ex.name}. Enter a different SKU.`; else { x.code = v; itemIdx.len = -1; } }
     else if (k === "name"){ if (v) x.name = v; else ui.itemMsg = "Enter a name."; }
-    else if (k === "cat"){ if (v) x.cat = v; else ui.itemMsg = "Enter a category. The item keeps its old category until you do."; }
+    else if (k === "cat"){ if (v) x.cat = v; else ui.itemMsg = "Choose a category. The item keeps its old category until you do."; }
+    else if (k === "desc"){ if (v) x.desc = v; else ui.itemMsg = "Enter a description. The item keeps its old description until you do."; }
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Price must be a number."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
