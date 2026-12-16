@@ -67,12 +67,12 @@ function renderCash(kind){
       <p class="hint">${ar ? "Record money received and apply it to open invoices. It posts a debit to the bank and credits receivables for each invoice, so the customer’s balance and aging update."
         : "Record a payment and apply it to open bills. It posts debits to payables for each bill and a credit to the bank, so the vendor’s balance and aging update."} Anything not applied stays on the ${w}’s account as a credit.</p>
       <div class="fields hdr">
-        <label>${S.party}<select data-c="pid">${opt(partiesOf(S.kind), c.pid, w, p => p.name)}</select></label>
-        <label>Payment date${dateBox(`data-c="date"`, c.date)}</label>
-        <label>${ar ? "Receipt no." : "Payment no."}<input data-c="no" value="${esc(c.no)}" autocomplete="off"></label>
-        <label>${ar ? "Deposit to" : "Pay from"}<select data-c="bank">${opt(bankAccounts(), c.bank, "bank account", acctLabel)}</select></label>
-        <label>Location<select data-c="loc">${opt([...books.locations].sort(byCodeStr), c.loc, "location", dimLabel)}</select></label>
-        <label>Department<select data-c="dept">${opt([...books.departments].sort(byCodeStr), c.dept, "department", dimLabel)}</select></label>
+        <label><span class="lbl">${S.party}${REQ}</span><select data-c="pid">${opt(partiesOf(S.kind), c.pid, w, p => p.name)}</select></label>
+        <label><span class="lbl">Payment date${REQ}</span>${dateBox(`data-c="date"`, c.date)}</label>
+        <label><span class="lbl">${ar ? "Receipt no." : "Payment no."}${REQ}</span><input data-c="no" value="${esc(c.no)}" autocomplete="off"></label>
+        <label><span class="lbl">${ar ? "Deposit to" : "Pay from"}${REQ}</span><select data-c="bank">${opt(bankAccounts(), c.bank, "bank account", acctLabel)}</select></label>
+        <label><span class="lbl">Location${REQ}</span><select data-c="loc">${opt([...books.locations].sort(byCodeStr), c.loc, "location", dimLabel)}</select></label>
+        <label><span class="lbl">Department${REQ}</span><select data-c="dept">${opt([...books.departments].sort(byCodeStr), c.dept, "department", dimLabel)}</select></label>
         <label>Reference<input data-c="ref" value="${esc(c.ref)}" placeholder="Check or transfer no." autocomplete="off"></label>
         <label>${ar ? "Amount received" : "Amount paid"}<input data-c="amount" inputmode="decimal" value="${esc(c.amount)}" placeholder="Total of amounts applied"></label>
         <label>Description<input data-c="memo" value="${esc(c.memo)}"></label>

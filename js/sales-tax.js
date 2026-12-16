@@ -71,7 +71,7 @@ function renderSalesTax(){
       <h2>Sales tax rates</h2>
       <p class="hint">A rate can be made of parts, separated by semicolons, such as “Texas 6.25; Dallas city 1; DART 1”. Each part is reported separately. Rates in use can’t be deleted.</p>
       ${rows ? `<div class="st-wrap"><table class="accts" style="min-width:760px"><thead><tr><th>Name</th><th>Made up of</th><th class="amt">Rate</th><th>Posts to</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="hint">No rates yet. Add one below.</p>`}
-      <div class="addrow"><label class="grow">Name<input id="tx-name" placeholder="For example, TX Dallas 8.25%"></label><label class="grow">Made up of<input id="tx-parts" placeholder="Texas 6.25; Dallas city 1; DART 1"></label><button class="btn primary" data-act="tax-add">Add rate</button></div>
+      <div class="addrow"><label class="grow"><span class="lbl">Name${REQ}</span><input id="tx-name" placeholder="For example, TX Dallas 8.25%"></label><label class="grow">Made up of<input id="tx-parts" placeholder="Texas 6.25; Dallas city 1; DART 1"></label><button class="btn primary" data-act="tax-add">Add rate</button></div>
     </section>
     ${taxRates().length ? `<section class="panel">
       <h2>Default rate for each location</h2>

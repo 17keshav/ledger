@@ -185,8 +185,8 @@ function invItemsView(){
     <section class="panel">
       <h2>Add an item</h2>
       <div class="fields hdr">
-        <label>Code<input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
-        <label class="wide" style="grid-column:span 2">Name<input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
+        <label><span class="lbl">Code${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
+        <label class="wide" style="grid-column:span 2"><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
         <label>Unit<input id="ni-unit" placeholder="each, kg, case"></label>
         <label>Barcode or SKU<input id="ni-sku" autocomplete="off"></label>
         <label>Category<input id="ni-cat" placeholder="Optional"></label>
@@ -243,10 +243,10 @@ function invMoveView(kind){
     <h2>${opening ? "Opening stock" : "Transfer stock between locations"}</h2>
     <p class="hint">${opening ? "Date it on or before your first purchase or sale of these items. Enter the quantity and unit cost of each item at a location when you start tracking inventory. It posts the value to the item’s inventory account against Opening balance equity, and becomes each item’s first FIFO cost." : "Stock moves at its FIFO cost: the oldest cost at the sending location goes with it. Intercompany lines are added so each location stays in balance."}</p>
     <div class="fields hdr">
-      <label>Date${dateBox(`data-mv="date"`, M.date)}</label>
-      <label>${opening ? "Location" : "From location"}<select data-mv="loc"><option value="">Choose location</option>${locOpts(M.loc)}</select></label>
-      ${opening ? "" : `<label>To location<select data-mv="to"><option value="">Choose location</option>${locOpts(M.to)}</select></label>`}
-      <label>Department<select data-mv="dept">${dimOptions(books.departments, M.dept, "department")}</select></label>
+      <label><span class="lbl">Date${REQ}</span>${dateBox(`data-mv="date"`, M.date)}</label>
+      <label><span class="lbl">${opening ? "Location" : "From location"}${REQ}</span><select data-mv="loc"><option value="">Choose location</option>${locOpts(M.loc)}</select></label>
+      ${opening ? "" : `<label><span class="lbl">To location${REQ}</span><select data-mv="to"><option value="">Choose location</option>${locOpts(M.to)}</select></label>`}
+      <label><span class="lbl">Department${REQ}</span><select data-mv="dept">${dimOptions(books.departments, M.dept, "department")}</select></label>
     </div>
     <div class="st-wrap"><table class="lines" style="min-width:${opening ? 720 : 560}px"><thead><tr><th>Item</th><th class="amt">Quantity</th>${opening ? `<th class="amt">Unit cost</th><th class="amt">Value</th>` : ""}<th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${opening ? "" : `<label class="inline" style="margin-top:10px"><input type="checkbox" data-mv="negOk" ${M.negOk ? "checked" : ""}> Allow negative stock</label>`}
@@ -302,8 +302,8 @@ function invLinkView(){
     <h2>Link an existing inventory balance to items</h2>
     <p class="hint">Use this when your inventory accounts already hold value posted without items, for example from before you tracked stock. List the items and quantities that make up the balance. Rows with a unit cost use it; rows left blank share what’s left on their account, in proportion to quantity. The entry moves the value onto the items, so account totals don’t change.</p>
     <div class="fields hdr">
-      <label>As of${dateBox(`data-mv="date"`, K.date)}</label>
-      <label>Department<select data-mv="dept">${dimOptions(books.departments, K.dept, "department")}</select></label>
+      <label><span class="lbl">As of${REQ}</span>${dateBox(`data-mv="date"`, K.date)}</label>
+      <label><span class="lbl">Department${REQ}</span><select data-mv="dept">${dimOptions(books.departments, K.dept, "department")}</select></label>
       <label class="btn" style="align-self:end">Import CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="link"></label>
     </div>
     <div class="recon">${[...P.un.entries()].map(([a, v]) => `<div class="fig"><span>${esc(acctLabel(acctById(a)))}, not on items</span><span>${money(v, false)}</span></div>`).join("") || `<div class="fig"><span>Not on items</span><span>0.00</span></div>`}
@@ -343,9 +343,9 @@ function invCountView(){
     <h2>Stock count</h2>
     <p class="hint">Enter what you counted. Leave an item blank to keep its quantity. Differences post to Inventory adjustments: shortages at FIFO cost, extra stock at the item’s latest cost.</p>
     <div class="fields hdr">
-      <label>Count date${dateBox(`data-cn="date"`, C.date)}</label>
-      <label>Location<select data-cn="loc"><option value="">Choose location</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === C.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
-      <label>Department<select data-cn="dept">${dimOptions(books.departments, C.dept, "department")}</select></label>
+      <label><span class="lbl">Count date${REQ}</span>${dateBox(`data-cn="date"`, C.date)}</label>
+      <label><span class="lbl">Location${REQ}</span><select data-cn="loc"><option value="">Choose location</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === C.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
+      <label><span class="lbl">Department${REQ}</span><select data-cn="dept">${dimOptions(books.departments, C.dept, "department")}</select></label>
       <label>Search<input type="search" data-cn="q" value="${esc(C.q)}" placeholder="Code, name or barcode"></label>
       <label class="inline" style="align-self:end"><input type="checkbox" data-cn="all" ${C.all ? "checked" : ""}> Show items with no stock</label>
       <label class="btn" style="align-self:end">Import counts (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="count"></label>
@@ -394,8 +394,8 @@ function openItem(id){
   dlg.innerHTML = `<div class="dlg-head"><h2>${esc(x.code)} — ${esc(x.name)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body">
       <div class="fields hdr" style="margin-top:12px">
-        <label>Code<input data-item="code" value="${esc(x.code)}"></label>
-        <label class="wide" style="grid-column:span 2">Name<input data-item="name" value="${esc(x.name)}"></label>
+        <label><span class="lbl">Code${REQ}</span><input data-item="code" value="${esc(x.code)}"></label>
+        <label class="wide" style="grid-column:span 2"><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
         <label>Unit<input data-item="unit" value="${esc(x.unit || "")}"></label>
         <label>Barcode or SKU<input data-item="sku" value="${esc(x.sku || "")}"></label>
         <label>Category<input data-item="cat" value="${esc(x.cat || "")}"></label>

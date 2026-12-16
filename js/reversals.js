@@ -73,7 +73,7 @@ function openReverse(id){
     <div class="dlg-body stack dlg-form">
       <p style="margin:0">This posts a new journal entry with every debit and credit of ${esc(what)} swapped, so the two cancel out. ${esc(e.no)} stays in the books, and both show in the audit log.${e.inv ? ` The ${e.inv.kind === "ar" ? "invoice" : "bill"} is marked as settled by the reversal.` : ""}</p>
       ${e.inv ? `<p class="hint" style="margin:0">To cancel only part of it, use a ${e.inv.kind === "ar" ? "customer credit note" : "vendor return"} instead.</p>` : ""}
-      <label style="max-width:240px">Reversal date${dateBox(`id="rev-date"`, def)}</label>
+      <label style="max-width:240px"><span class="lbl">Reversal date${REQ}</span>${dateBox(`id="rev-date"`, def)}</label>
       <p class="hint" style="margin:0">${esc(e.no)} is dated ${esc(fmtDate(e.date))}. Use the same date to cancel it as if it never happened, or a later date to reverse it from then on.</p>
       <p class="msg bad" id="rev-msg" style="margin:0"></p>
       <div class="form-foot" style="margin:0"><button class="btn" data-act="close-ledger">Cancel</button><button class="btn primary" data-act="rev-post" data-id="${e.id}">Post the reversal</button></div>

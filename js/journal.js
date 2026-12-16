@@ -100,12 +100,12 @@ function renderJournal(){
       <h2>${d.id ? "Edit journal entry" : "New journal entry"}</h2>
       <p class="hint">Every entry needs a unique entry number and must balance. Each line needs a location and a department; a name is optional except on receivables and payables lines. Customer invoices and vendor bills also need a unique invoice or bill number.</p>
       <div class="fields hdr">
-        <label>Entry no.<input data-f="no" value="${esc(d.no)}" autocomplete="off"></label>
-        <label>Date${dateBox(`data-f="date"`, d.date)}</label>
+        <label><span class="lbl">Entry no.${REQ}</span><input data-f="no" value="${esc(d.no)}" autocomplete="off"></label>
+        <label><span class="lbl">Date${REQ}</span>${dateBox(`data-f="date"`, d.date)}</label>
         <label>Type<select data-f="type"><option value="je" ${d.type==="je"?"selected":""}>Journal entry</option><option value="ar" ${d.type==="ar"?"selected":""}>Customer invoice</option><option value="ap" ${d.type==="ap"?"selected":""}>Vendor bill</option><option value="cn" ${d.type==="cn"?"selected":""}>Customer credit note</option><option value="dn" ${d.type==="dn"?"selected":""}>Vendor return</option></select></label>
-        ${isCredit(d.type) ? `<label>${d.type === "cn" ? "Credit note no." : "Return no."}<input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
+        ${isCredit(d.type) ? `<label><span class="lbl">${d.type === "cn" ? "Credit note no." : "Return no."}${REQ}</span><input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
           <p class="hint" style="margin:0;align-self:end;grid-column:span 2">${d.type === "cn" ? "On the receivables line below, choose the invoice this credits, or leave it to settle the oldest invoices. Returned items go back into stock at the cost they left at." : "On the payables line below, choose the bill this reduces. Returned items leave stock at FIFO cost; any difference from the credit you get goes to Inventory adjustments."}</p>`
-        : isInv ? `<label>${d.type === "ar" ? "Invoice no." : "Vendor’s bill no."}<input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
+        : isInv ? `<label><span class="lbl">${d.type === "ar" ? "Invoice no." : "Vendor’s bill no."}${REQ}</span><input data-f="invNo" value="${esc(d.invNo)}" autocomplete="off"></label>
           <label>Due date${dateBox(`data-f="due"`, d.due)}</label>
           <p class="hint" style="margin:0;align-self:end">Leave the due date blank to use the ${d.type === "ar" ? "customer" : "vendor"}’s payment terms. With no terms, it’s due on the ${d.type === "ar" ? "invoice" : "bill"} date.</p>` : ""}
         <label class="wide">Description<input data-f="memo" value="${esc(d.memo)}" placeholder="${isInv ? `For example, ${w} for March deliveries` : "For example, paid March rent"}"></label>
@@ -113,7 +113,7 @@ function renderJournal(){
       ${revBlock(d)}
       ${itemRowsBlock(d)}
       <div class="lines-wrap"><table class="lines">
-        <thead><tr><th>Account</th><th>Name</th><th>Location</th><th>Department</th><th class="amt">Debit</th><th class="amt">Credit</th><th></th></tr></thead>
+        <thead><tr><th>Account${REQ}</th><th>Name</th><th>Location${REQ}</th><th>Department${REQ}</th><th class="amt">Debit</th><th class="amt">Credit</th><th></th></tr></thead>
         <tbody>${lineRows}</tbody>
         <tfoot><tr><td colspan="4"><button class="btn" data-act="addline">Add line</button></td><td class="amt" id="tot-d"></td><td class="amt" id="tot-c"></td><td></td></tr></tfoot>
       </table></div>

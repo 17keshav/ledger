@@ -79,23 +79,23 @@ function faDefaults(){
 }
 function faFormHtml(){
   const f = ui.faForm, a = f.id ? faById(f.id) : null, posted = a ? faPosted(a).total > 0 || !!faDisposal(a) : false;
-  const acctSel = (k, label, hint) => `<label>${label}<select data-fa="${k}" ${posted ? "disabled" : ""}>${accountOptions(f[k])}</select>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
+  const acctSel = (k, label, hint) => `<label><span class="lbl">${label}</span><select data-fa="${k}" ${posted ? "disabled" : ""}>${accountOptions(f[k])}</select>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
   return `<section class="panel stack" id="fa-form">
     <h2>${a ? `Change ${esc(a.name)}` : "Add a fixed asset"}</h2>
     <p class="hint" style="margin:0">Record the purchase itself as a bill or journal entry to the cost account, as usual. This register works out the depreciation and posts it each period, using straight line over the asset’s useful life. The first period is prorated by the days left in it from the in-service date, and the rest of that period’s share is taken in one extra period at the end.</p>
     ${f.src && books.entries.find(e => e.id === f.src) ? `<p class="hint" style="margin:0">From ${esc((e => e.inv ? `${e.inv.kind === "ap" ? "bill" : "invoice"} ${e.inv.no} (${e.no})` : e.no)(books.entries.find(e => e.id === f.src)))}, dated ${esc(fmtDate(books.entries.find(e => e.id === f.src).date))}.</p>` : ""}
     <div class="fields fa-fields">
-      <label class="wide fa-name">Name<input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
+      <label class="wide fa-name"><span class="lbl">Name${REQ}</span><input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
       <label>Category<select data-fa="cat"><option value="">No category</option>${faCats().map(c => `<option value="${c.id}" ${f.cat === c.id ? "selected" : ""}>${esc(c.name)} (${c.life} months)</option>`).join("")}</select>${faCats().length ? "" : `<span class="hint">Add categories on the Categories tab.</span>`}</label>
-      <label>Cost<input class="amt" inputmode="decimal" data-fa="cost" value="${esc(f.cost)}" placeholder="0.00"></label>
-      <label>In service from${dateBox(`data-fa="date"`, f.date)}</label>
-      <label>Useful life (months)<input inputmode="numeric" data-fa="life" value="${esc(f.life)}" placeholder="60"></label>
+      <label><span class="lbl">Cost${REQ}</span><input class="amt" inputmode="decimal" data-fa="cost" value="${esc(f.cost)}" placeholder="0.00"></label>
+      <label><span class="lbl">In service from${REQ}</span>${dateBox(`data-fa="date"`, f.date)}</label>
+      <label><span class="lbl">Useful life (months)${REQ}</span><input inputmode="numeric" data-fa="life" value="${esc(f.life)}" placeholder="60"></label>
       <label>Salvage value<input class="amt" inputmode="decimal" data-fa="salvage" value="${esc(f.salvage)}" placeholder="0.00"></label>
-      ${acctSel("acct", "Cost account", "")}
-      ${acctSel("accum", "Accumulated depreciation account", "")}
-      ${acctSel("exp", "Depreciation expense account", "")}
-      <label>Location<select data-fa="loc">${dimOptions(books.locations, f.loc, "location")}</select></label>
-      <label>Department<select data-fa="dept">${dimOptions(books.departments, f.dept, "department")}</select></label>
+      ${acctSel("acct", "Cost account" + REQ, "")}
+      ${acctSel("accum", "Accumulated depreciation account" + REQ, "")}
+      ${acctSel("exp", "Depreciation expense account" + REQ, "")}
+      <label><span class="lbl">Location${REQ}</span><select data-fa="loc">${dimOptions(books.locations, f.loc, "location")}</select></label>
+      <label><span class="lbl">Department${REQ}</span><select data-fa="dept">${dimOptions(books.departments, f.dept, "department")}</select></label>
       <label>Depreciation already recorded<input class="amt" inputmode="decimal" data-fa="prior" value="${esc(f.prior)}" placeholder="0.00"><span class="hint">Before Ledger, for assets you already owned.</span></label>
       <label>Start posting from${dateBox(`data-fa="from"`, f.from)}<span class="hint">Blank: the in-service date. Earlier periods are covered by the amount already recorded.</span></label>
     </div>
@@ -192,10 +192,10 @@ function faDispDialog(id){
   dlg.innerHTML = `<div class="dlg-head"><h2>Dispose of ${esc(a.name)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body stack dlg-form">
       <p style="margin:0">This posts an entry that removes the asset’s cost and accumulated depreciation, records what you got for it, and books the difference as a gain or loss. Depreciation stops from the disposal date.</p>
-      <label style="max-width:240px">Disposal date${dateBox(`id="fd-date"`, TODAY)}</label>
+      <label style="max-width:240px"><span class="lbl">Disposal date${REQ}</span>${dateBox(`id="fd-date"`, TODAY)}</label>
       <label style="max-width:240px">Sale proceeds<input id="fd-amt" class="amt" inputmode="decimal" placeholder="0.00"><span class="hint">Leave blank if it was scrapped.</span></label>
       <label>Proceeds received into<select id="fd-cash">${accountOptions(cash)}</select></label>
-      <label>Gain or loss account<select id="fd-gl">${accountOptions(gl)}</select></label>
+      <label><span class="lbl">Gain or loss account${REQ}</span><select id="fd-gl">${accountOptions(gl)}</select></label>
       <p class="msg bad" id="fd-msg" style="margin:0"></p>
       <div class="form-foot" style="margin:0"><button class="btn" data-act="close-ledger">Cancel</button><button class="btn primary" data-act="fa-disp-post" data-id="${a.id}">Post the disposal</button></div>
     </div>`;

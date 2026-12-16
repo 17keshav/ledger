@@ -33,7 +33,7 @@ function renderDims(kind){
       <section class="panel stack">
         <h2>Add a ${word}</h2>
         <label>Code, 3 digits<input id="ndc-${kind}" inputmode="numeric" maxlength="3" placeholder="Leave blank to number automatically"></label>
-        <label>Name<input id="nd-${kind}" placeholder="${isLoc ? "For example, Austin Café" : "For example, Research"}"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="nd-${kind}" placeholder="${isLoc ? "For example, Austin Café" : "For example, Research"}"></label>
         <div class="row"><button class="btn primary" data-act="adddim" data-kind="${kind}">Add ${word}</button></div>
       </section>
       <section class="panel stack">

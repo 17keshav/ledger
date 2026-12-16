@@ -1,6 +1,8 @@
 "use strict";
 /* ---------- Basics ---------- */
 const $ = s => document.querySelector(s);
+// Marks a field that must be filled in: a red asterisk, read out as "required".
+const REQ = `<span class="req" title="Required"><span aria-hidden="true">*</span><span class="sr-only"> (required)</span></span>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const TODAY = new Date().toLocaleDateString("en-CA");
 const YEAR = TODAY.slice(0,4);

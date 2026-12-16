@@ -26,9 +26,9 @@ function openEmail(id){
   dlg.innerHTML = `<div class="dlg-head"><h2>Email ${esc((e.inv || e.cn).no)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body stack dlg-form">
       ${sent ? `<p class="hint" style="margin:0">Last emailed ${fmtDate(sent)}.</p>` : ""}
-      <label>To<input id="em-to" type="email" value="${esc(D.to)}" placeholder="name@example.com" autocomplete="off"></label>
+      <label><span class="lbl">To${REQ}</span><input id="em-to" type="email" value="${esc(D.to)}" placeholder="name@example.com" autocomplete="off"></label>
       ${p && !p.email ? `<p class="hint" style="margin:0">${esc(p.name)} has no email address saved. Type one here, or add it under Receivables so it’s filled in next time.</p>` : ""}
-      <label>Subject<input id="em-subject" value="${esc(D.subject)}"></label>
+      <label><span class="lbl">Subject${REQ}</span><input id="em-subject" value="${esc(D.subject)}"></label>
       <label>Message<textarea id="em-body" rows="9">${esc(D.body)}</textarea></label>
       <p class="hint" style="margin:0">${canShare ? "Share sends the PDF and message to an app you choose, such as Mail or Gmail." : ""} ${downloads ? `Open in my email app downloads the PDF (${esc(pdfFileName(e))}) and opens a new email. Attach the downloaded PDF before you send it.` : "Open in my email app opens a new email. PDFs can’t be downloaded in this view, so the invoice isn’t attached."}</p>
       <p class="msg bad" id="em-msg" style="margin:0"></p>

@@ -106,7 +106,7 @@ function renderSub(sub){
     <section class="panel stack">
       <h2>Add a ${w}</h2>
       <div class="addrow party-add">
-        <label class="grow">${S.party} name<input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
+        <label class="grow"><span class="lbl">${S.party} name${REQ}</span><input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
         <label>Terms (days)<input id="np-terms" class="terms" inputmode="numeric" value="${esc(kp.terms || "")}" placeholder="None"></label>
         <label>Email<input id="np-email" type="email" value="${esc(kp.email || "")}" placeholder="name@example.com"></label>
         <label>Phone<input id="np-phone" type="tel" value="${esc(kp.phone || "")}" placeholder="Optional"></label>

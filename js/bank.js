@@ -169,18 +169,18 @@ function renderBank(){
     <div class="ent-head"><h2>Import a bank or card statement</h2></div>
     <p class="hint">Download your transactions as a CSV file from your bank or card website, choose the account here, then upload it. You review every line before anything is posted. Lines already in your books are skipped, including transfers you already posted from the other account.</p>
     <div class="fields hdr">
-      <label>Account${acctSel}</label>
-      <label>Statement file<input type="file" data-bk-file accept=".csv,.tsv,.txt"></label>
+      <label><span class="lbl">Account${REQ}</span>${acctSel}</label>
+      <label><span class="lbl">Statement file${REQ}</span><input type="file" data-bk-file accept=".csv,.tsv,.txt"></label>
       <div class="hint" style="align-self:end">${A ? (bkIsCard(A) ? "Card: charges are posted as money spent, payments reduce the balance owed." : "Bank: deposits are money in, withdrawals money out.") : ""}</div>
     </div>
     <details${B.addOpen ? " open" : ""}><summary class="hint" style="cursor:pointer">Add a bank account or credit card</summary>
-      <div class="addrow"><label class="grow">Name<input id="bk-new-name" placeholder="For example, Chase Business Checking or Amex Gold"></label>
+      <div class="addrow"><label class="grow"><span class="lbl">Name${REQ}</span><input id="bk-new-name" placeholder="For example, Chase Business Checking or Amex Gold"></label>
         <label>Type<select id="bk-new-kind"><option value="bank">Bank account</option><option value="card">Credit card</option></select></label>
         <button class="btn" data-act="bk-add-acct">Add account</button></div></details>
     ${B.msg ? `<p class="msg bad">${esc(B.msg)}</p>` : ""}${B.done ? `<p class="msg ok">${esc(B.done)}</p>` : ""}
   </section>`;
   if (!B.rows) return `<div class="cash-wrap stack">${head}${rulesPanel()}</div>`;
-  const colSel = (k, label, optional) => `<label>${label}<select data-bk="map" data-k="${k}"><option value="">${optional ? "None" : "Choose"}</option>${B.headers.map((h, i) => `<option value="${i}" ${String(B.map[k]) === String(i) ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label>`;
+  const colSel = (k, label, optional) => `<label><span class="lbl">${label}${optional ? "" : REQ}</span><select data-bk="map" data-k="${k}"><option value="">${optional ? "None" : "Choose"}</option>${B.headers.map((h, i) => `<option value="${i}" ${String(B.map[k]) === String(i) ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></label>`;
   const single = B.mode === "single";
   const R = B.rows, live = R.filter(r => !r.bad), ready = R.filter(r => r.include && !bkRowProblem(r));
   const inSum = live.filter(r => r.amt > 0).reduce((x, r) => x + r.amt, 0), outSum = live.filter(r => r.amt < 0).reduce((x, r) => x - r.amt, 0);
@@ -210,8 +210,8 @@ function renderBank(){
         ${single ? colSel("amount", "Amount column") : colSel("debit", card ? "Charges column" : "Withdrawals column", true) + colSel("credit", card ? "Payments column" : "Deposits column", true)}
         <button class="btn" data-act="bk-cols">${single ? "Use separate in and out columns" : "Use one amount column"}</button>
         <button class="btn" data-act="bk-flip">Flip signs</button>
-        <label>Location<select data-bk="loc">${dimOptions(books.locations, B.loc, "location")}</select></label>
-        <label>Department<select data-bk="dept">${dimOptions(books.departments, B.dept, "department")}</select></label>
+        <label><span class="lbl">Location${REQ}</span><select data-bk="loc">${dimOptions(books.locations, B.loc, "location")}</select></label>
+        <label><span class="lbl">Department${REQ}</span><select data-bk="dept">${dimOptions(books.departments, B.dept, "department")}</select></label>
       </div>
     </section>
     <section class="panel">
@@ -226,8 +226,8 @@ function renderBank(){
     <section class="panel">
       <h2>Reconcile</h2>
       <p class="hint" style="margin:0 0 10px">After posting, enter the ending balance from the statement${card ? " (the amount owed)" : ""} to check it against your books.</p>
-      <div class="fields hdr"><label>Statement date${dateBox(`data-bk="endDate"`, esc(B.endDate || B.fileEnd || ""))}</label>
-        <label>Statement ending balance<input data-bk="endBal" inputmode="decimal" value="${esc(B.endBal)}" placeholder="0.00"></label>
+      <div class="fields hdr"><label><span class="lbl">Statement date${REQ}</span>${dateBox(`data-bk="endDate"`, esc(B.endDate || B.fileEnd || ""))}</label>
+        <label><span class="lbl">Statement ending balance${REQ}</span><input data-bk="endBal" inputmode="decimal" value="${esc(B.endBal)}" placeholder="0.00"></label>
         <div style="align-self:end">${!isNaN(endV) ? (endV === bookBal.v ? `<span class="msg ok">Reconciled: your books show ${NF.format(bookBal.v/100)} on ${fmtDate(bookBal.d, true)}.</span>` : `<span class="msg bad">Your books show ${NF.format(bookBal.v/100)} on ${fmtDate(bookBal.d, true)}, a difference of ${NF.format(Math.abs(endV - bookBal.v)/100)}.</span>`) : `<span class="hint">Your books show ${NF.format(bookBal.v/100)} on ${fmtDate(bookBal.d, true)}.</span>`}</div></div>
     </section>
     ${rulesPanel()}
@@ -242,8 +242,8 @@ function rulesPanel(){
       ${rules.map(r => `<tr><td><input class="nm" data-rule="contains" data-id="${r.id}" value="${esc(r.contains)}" aria-label="Rule text"></td>
         <td><select data-rule="acct" data-id="${r.id}" style="width:100%" aria-label="Rule account">${accountOptions(r.acct)}</select></td>
         <td><button class="x" data-act="bk-rule-del" data-id="${r.id}" aria-label="Delete rule ${esc(r.contains)}">×</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">No rules yet. Tick Remember on a line when you post it, or add one here.</p>`}
-    <div class="addrow"><label class="grow">Description contains<input id="bk-rule-text" placeholder="For example, TXU ENERGY"></label>
-      <label>Post to<select id="bk-rule-acct">${accountOptions("")}</select></label><button class="btn" data-act="bk-rule-add">Add rule</button></div>
+    <div class="addrow"><label class="grow"><span class="lbl">Description contains${REQ}</span><input id="bk-rule-text" placeholder="For example, TXU ENERGY"></label>
+      <label><span class="lbl">Post to${REQ}</span><select id="bk-rule-acct">${accountOptions("")}</select></label><button class="btn" data-act="bk-rule-add">Add rule</button></div>
   </section>`;
 }
 function bkAddAccount(){

@@ -58,8 +58,8 @@ function renderAccounts(){
     <div class="stack">
       <section class="panel stack">
         <h2>Add an account</h2>
-        <label>Code, 5 digits<input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300"></label>
-        <label>Name<input id="na-name" placeholder="For example, Subscription revenue"></label>
+        <label><span class="lbl">Code, 5 digits${REQ}</span><input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="na-name" placeholder="For example, Subscription revenue"></label>
         <label>Category<select id="na-cat">${catOpts("income-rev")}</select></label>
         <label class="check"><input type="checkbox" id="na-header"> Header account, to group sub-accounts</label>
         <label>Under header<select id="na-parent"><option value="">None</option>${allHeaders.map(h => `<option value="${h.id}">${esc(h.code)} ${esc(h.name)}</option>`).join("")}</select></label>
@@ -124,7 +124,7 @@ function categoriesPanel(){
         <td>${used.has(c.id) ? "" : `<button class="x" data-act="delcat" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">×</button>`}</td></tr>`).join("")}
       ${BUILTIN.map(k => `<tr><td>${CATS[k].label}</td><td class="hint">${CAT_DESC[k]}</td><td></td></tr>`).join("")}
     </tbody></table>
-    <div class="addrow" style="margin-top:4px"><label class="grow">New category<input id="nc-name" placeholder="For example, Research and development"></label>
+    <div class="addrow" style="margin-top:4px"><label class="grow"><span class="lbl">New category${REQ}</span><input id="nc-name" placeholder="For example, Research and development"></label>
       <label>Works like<select id="nc-base">${baseOpts("exp-op")}</select></label>
       <button class="btn" data-act="addcat">Add category</button></div>
   </section>`;

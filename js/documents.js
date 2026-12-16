@@ -143,21 +143,21 @@ function renderDocs(){
   const form = `<section class="panel" id="doc-form">${itemList()}
     <div class="ent-head"><h2>${D.id ? "Edit" : "New"} ${K.label.toLowerCase()}</h2>${D.id ? `<span class="hint">${esc(D.jeNo)}</span>` : ""}</div>
     <div class="fields hdr">
-      <label>${cap}<select data-doc="party"><option value="">Choose ${pw}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="__new" ${D.party === "__new" ? "selected" : ""}>New ${pw}…</option></select>
+      <label><span class="lbl">${cap}${REQ}</span><select data-doc="party"><option value="">Choose ${pw}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="__new" ${D.party === "__new" ? "selected" : ""}>New ${pw}…</option></select>
         ${D.party === "__new" ? `<input data-doc="np" value="${esc(D.np)}" placeholder="New ${pw}’s name" style="margin-top:5px">` : ""}</label>
-      <label>${K.noLabel}<input data-doc="no" value="${esc(D.no)}" autocomplete="off" placeholder="${D.kind === "ap" ? "As on the vendor’s bill" : ""}"></label>
-      <label>Date${dateBox(`data-doc="date"`, D.date)}</label>
+      <label><span class="lbl">${K.noLabel}${REQ}</span><input data-doc="no" value="${esc(D.no)}" autocomplete="off" placeholder="${D.kind === "ap" ? "As on the vendor’s bill" : ""}"></label>
+      <label><span class="lbl">Date${REQ}</span>${dateBox(`data-doc="date"`, D.date)}</label>
       ${isCredit(D.kind) ? `<label>Applies to<select data-doc="apply"><option value="">Oldest open ${D.kind === "cn" ? "invoices" : "bills"}, or keep as a credit</option>${openDocs.map(o => `<option value="${esc(o.no)}" ${keyOf(o.no) === keyOf(D.apply) ? "selected" : ""}>${esc(o.no)}, ${NF.format(o.open/100)} open</option>`).join("")}${D.apply && !openDocs.some(o => keyOf(o.no) === keyOf(D.apply)) ? `<option value="${esc(D.apply)}" selected>${esc(D.apply)}</option>` : ""}</select></label>`
         : `<label>Due date${dateBox(`data-doc="due"`, D.due)}</label>`}
-      <label>Location<select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
-      <label>Department<select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
+      <label><span class="lbl">Location${REQ}</span><select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
+      <label><span class="lbl">Department${REQ}</span><select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
       <label class="wide">Description<input data-doc="memo" value="${esc(D.memo)}" placeholder="${esc(`${K.short} ${D.no || ""}${p ? `, ${p.name}` : ""}`)}"></label>
     </div>
     <p class="hint" style="margin:0 0 8px">${showTax && p ? `Sales tax: ${p.taxExempt ? `customer is exempt${p.taxCert ? ` (certificate ${esc(p.taxCert)})` : ""}` : rateById(p.taxRate) ? `customer’s rate, ${esc(rateById(p.taxRate).name)}` : "location’s default rate"}. ` : ""}${{ar:`Due date blank uses the customer’s terms${p ? ` (${termsText(p)})` : ""}.`, ap:`Due date blank uses the vendor’s terms${p ? ` (${termsText(p)})` : ""}.`,
       cn:"Returned items go back into stock at the cost they left at. Account lines (for example a price adjustment) reduce that account.", dn:"Returned items leave stock at FIFO cost; any difference from the credit goes to Inventory adjustments."}[D.kind]}
       Each line uses an item, or an account if it has no item. A negative price on an account line, such as a discount, is allowed.</p>
     ${D.kind === "cn" ? `<label class="inline" style="margin:0 0 8px"><input type="checkbox" data-doc="dmg" ${D.dmg ? "checked" : ""}> Damaged: don’t put returned items back into stock</label>` : ""}
-    <div class="lines-wrap"><table class="lines" style="min-width:${showTax ? 1280 : 1080}px"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">Quantity</th><th class="amt">${priceLabel}</th>${showTax ? `<th>Sales tax</th><th class="amt">Tax</th>` : ""}<th class="amt">Amount</th><th></th></tr></thead>
+    <div class="lines-wrap"><table class="lines" style="min-width:${showTax ? 1280 : 1080}px"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">Quantity${REQ}</th><th class="amt">${priceLabel}${REQ}</th>${showTax ? `<th>Sales tax</th><th class="amt">Tax</th>` : ""}<th class="amt">Amount</th><th></th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><td colspan="${showTax ? 9 : 7}"><button class="btn" data-act="doc-addline">Add line</button></td><td class="amt" id="doc-total" style="font-size:1.05rem">${money(chk.total - (chk.taxes || []).reduce((t, x) => t + x.amt, 0), false)}</td><td></td></tr></tfoot></table></div>
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
     ${attBlock(D.att, "doc", "", "Supporting documents")}

@@ -109,7 +109,7 @@ function welcome(){
     <h1>${books ? "Add a company" : "Set up your company"}</h1>
     <p>Name the company, choose its fiscal calendar, and list the locations and departments that every journal line will be tagged with. You can change any of this later under Settings, Company.</p>
     <div class="panel stack setup-form">
-      <label>Company name<input data-s="company" value="${esc(s.company)}" placeholder="For example, Northfield Coffee Roasters"></label>
+      <label><span class="lbl">Company name${REQ}</span><input data-s="company" value="${esc(s.company)}" placeholder="For example, Northfield Coffee Roasters"></label>
       ${calendarFields(s)}
       <div class="two">
         <label>Locations, one per line<textarea data-s="locs" rows="4">${esc(s.locs)}</textarea></label>

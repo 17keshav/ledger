@@ -93,5 +93,5 @@ calculations, and confirm the balance sheet still says "Balanced" and that the S
 
 ## UI conventions
 
-Sentence case, plain words, no exclamation marks. Error messages say what to do next. Keep the existing look (Manrope font, the green
+Sentence case, plain words, no exclamation marks. Error messages say what to do next. Mark every field a form can't save without with `REQ` (a red asterisk, read out as "required"), inside the label's text span: `<label><span class="lbl">Name${REQ}</span><input …></label>`, so it stays on the label's line. Keep the existing look (Manrope font, the green
 palette in `:root`, light and dark themes).

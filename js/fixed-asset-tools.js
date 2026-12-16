@@ -50,8 +50,8 @@ function renderFaCats(){
     <h2>Asset categories</h2>
     <p class="hint" style="margin:0">A category gives new assets their useful life and accounts, and groups them in the asset report. Changing a category doesn’t change assets already in it.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
-    <div class="addrow"><label class="grow">Category name<input id="fc-name" value="${esc(kp.name || "")}" placeholder="For example, Kitchen equipment"></label>
-      <label>Useful life (months)<input id="fc-life" inputmode="numeric" value="${esc(kp.life || "")}" placeholder="60" style="width:120px"></label>
+    <div class="addrow"><label class="grow"><span class="lbl">Category name${REQ}</span><input id="fc-name" value="${esc(kp.name || "")}" placeholder="For example, Kitchen equipment"></label>
+      <label><span class="lbl">Useful life (months)${REQ}</span><input id="fc-life" inputmode="numeric" value="${esc(kp.life || "")}" placeholder="60" style="width:120px"></label>
       <button class="btn primary" data-act="fa-cat-add">Add category</button>
       ${faCats().length < FA_USUAL.length ? `<button class="btn" data-act="fa-cat-usual" title="${esc(FA_USUAL.map(([n, l]) => `${n}, ${l} months`).join("; "))}">Add the usual categories</button>` : ""}</div>
     ${faCats().length ? `<div class="st-wrap"><table class="accts fa-cats"><thead><tr><th>Name</th><th class="amt">Life (months)</th><th>Cost account</th><th>Accumulated depreciation</th><th>Depreciation expense</th><th class="amt">Assets</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="hint">No categories yet.</p>`}
