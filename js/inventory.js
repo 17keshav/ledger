@@ -189,7 +189,7 @@ function invItemsView(){
         <label><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
         <label><span class="lbl">Category${REQ}</span><select id="ni-cat" data-catpick="ni-cat-new">${itemCatOptions("")}</select><input id="ni-cat-new" ${itemCats().length ? "hidden" : ""} placeholder="New category name, for example Coffee" aria-label="New category name"></label>
         <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
-        <label>Unit<input id="ni-unit" placeholder="each, kg, case"></label>
+        <label>Unit<select id="ni-unit" data-catpick="ni-unit-new">${itemUnitOptions("each")}</select><input id="ni-unit-new" hidden placeholder="New unit, for example roll" aria-label="New unit"></label>
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
         <label>Sale price<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
@@ -402,7 +402,7 @@ function openItem(id){
         <label><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
         <label><span class="lbl">Category${REQ}</span><select data-item="cat">${itemCatOptions(x.cat || "")}</select>${ui.itemCatNew ? `<input data-item="catNew" placeholder="New category name" aria-label="New category name">` : ""}</label>
         <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input data-item="desc" value="${esc(x.desc || "")}"></label>
-        <label>Unit<input data-item="unit" value="${esc(x.unit || "")}"></label>
+        <label>Unit<select data-item="unit">${itemUnitOptions(x.unit || "")}</select>${ui.itemUnitNew ? `<input data-item="unitNew" placeholder="New unit" aria-label="New unit">` : ""}</label>
         <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
         <label>Sale price<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
@@ -432,7 +432,9 @@ function addItem(){
   if (itemByCode(code)){ msg.textContent = `SKU ${code} is already used. Enter a different SKU.`; return; }
   if (barcode && itemIndex().code.get("sku:" + keyOf(barcode))){ msg.textContent = "That barcode is already used by another item."; return; }
   if (isNaN(price) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Price and reorder quantity must be numbers."; return; }
-  items().push({id:"i" + uid(), code, name, desc, unit:v("#ni-unit"), barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
+  if (v("#ni-unit") === "__new" && !v("#ni-unit-new")){ msg.textContent = "Enter the new unit, or choose one from the list."; return; }
+  const unit = v("#ni-unit") === "__new" ? itemUnitAdd(v("#ni-unit-new")) : v("#ni-unit");
+  items().push({id:"i" + uid(), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
   invState().done = `Added ${code} ${name}.`; invState().msg = "";
   persist(); render();
 }
@@ -448,6 +450,21 @@ function itemCatAdd(name){
   name = String(name || "").trim(); if (!name) return "";
   const ex = itemCats().find(c => keyOf(c) === keyOf(name)); if (ex) return ex;
   (books.itemCats || (books.itemCats = [])).push(name); return name;
+}
+// Units: the usual ones, any added (books.itemUnits), and any an item already uses.
+const ITEM_UNITS = ["each", "box", "case", "pack", "pair", "dozen", "bag", "bottle", "kg", "g", "lb", "oz", "L", "mL", "gal", "m", "ft", "hour"];
+function itemUnits(){
+  const m = new Map();
+  for (const n of [...ITEM_UNITS, ...(books.itemUnits || []), ...items().map(x => x.unit)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
+  return [...m.values()];
+}
+function itemUnitAdd(name){
+  name = String(name || "").trim(); if (!name) return "";
+  const ex = itemUnits().find(u => keyOf(u) === keyOf(name)); if (ex) return ex;
+  (books.itemUnits || (books.itemUnits = [])).push(name); return name;
+}
+function itemUnitOptions(sel){
+  return `<option value="">No unit</option>${itemUnits().map(u => `<option value="${esc(u)}" ${sel && keyOf(u) === keyOf(sel) ? "selected" : ""}>${esc(u)}</option>`).join("")}<option value="__new">Add a new unit…</option>`;
 }
 function itemCatOptions(sel){
   const cats = itemCats();

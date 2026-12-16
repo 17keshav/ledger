@@ -134,7 +134,7 @@ document.addEventListener("click", ev => {
   else if (act === "cash-save") cashSave();
   else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
   else if (act === "inv-more"){ invState().shown += 500; render(); }
-  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; openItem(b.dataset.id); }
+  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; openItem(b.dataset.id); }
   else if (act === "item-add") addItem();
   else if (act === "icat-add"){ const el = $("#icat-new"), v = el ? el.value.trim() : ""; if (!v) ui.itemCatMsg = {bad:true, text:"Enter a name for the new category."};
     else if (itemCats().some(c => keyOf(c) === keyOf(v))) ui.itemCatMsg = {bad:true, text:`There’s already a category called ${v}.`};
@@ -370,6 +370,9 @@ document.addEventListener("change", ev => {
   if (t.dataset.catpick){ const el = $("#" + t.dataset.catpick); if (el){ el.hidden = t.value !== "__new"; if (!el.hidden) el.focus(); } return; }
   if (t.dataset.icat !== undefined && t.matches("[data-icat]")){ itemCatRename(t.dataset.icat, t.value); return; }
   if (t.dataset.item === "cat" && t.value === "__new"){ ui.itemCatNew = true; ui.itemMsg = ""; openItem(ui.itemOpen); const n = document.querySelector('[data-item="catNew"]'); if (n) n.focus(); return; }
+  if (t.dataset.item === "unit" && t.value === "__new"){ ui.itemUnitNew = true; ui.itemMsg = ""; openItem(ui.itemOpen); const n = document.querySelector('[data-item="unitNew"]'); if (n) n.focus(); return; }
+  if (t.dataset.item === "unitNew"){ const x = itemById(ui.itemOpen); if (!x) return; const v = t.value.trim(); ui.itemUnitNew = false; ui.itemMsg = v ? "" : "Enter the new unit, or choose one from the list.";
+    if (v){ x.unit = itemUnitAdd(v); persist(); render(); } openItem(x.id); return; }
   if (t.dataset.item === "catNew"){ const x = itemById(ui.itemOpen); if (!x) return; const v = t.value.trim(); ui.itemCatNew = false; ui.itemMsg = v ? "" : "Enter a name for the new category, or choose one from the list.";
     if (v){ x.cat = itemCatAdd(v); persist(); render(); } openItem(x.id); return; }
   if (t.dataset.item){
