@@ -73,6 +73,11 @@ document.addEventListener("click", ev => {
   else if (act === "delcat"){ if (!armed(b)) return; books.categories = books.categories.filter(c => c.id !== b.dataset.id); persist(); render(); }
   else if (act === "pdf") invoicePdf(b.dataset.id);
   else if (act === "close-ledger") closeDlg("#ledger");
+  else if (act === "email") openEmail(b.dataset.id);
+  else if (act === "em-open") emailOpen(b.dataset.id);
+  else if (act === "em-share") emailShare(b.dataset.id);
+  else if (act === "rev-open") openReverse(b.dataset.id);
+  else if (act === "rev-post") postReverse(b.dataset.id);
   else if (act === "addline"){ const L = ui.draft.lines; L.push(blankLine(L[L.length-1])); render(); const sels = document.querySelectorAll('select[data-l="a"]'); sels[sels.length-1]?.focus(); }
   else if (act === "rmline"){ ui.draft.lines.splice(+b.dataset.i, 1); render(); }
   else if (act === "save") saveDraft();
@@ -171,7 +176,7 @@ document.addEventListener("click", ev => {
   }
   else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); render(); }
   else if (act === "edit") editEntry(b.dataset.id);
-  else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
+  else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } const goneRev = gone && autoRevOf(gone.id); if (goneRev && isLocked(goneRev.date)){ showNotice("This entry can’t be deleted", `Its automatic reversal ${goneRev.no} is in a closed period. ${lockErr(goneRev.date)}`); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id && e !== goneRev); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }
   else if (act === "sub-inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
   else if (act === "addacc") addAccount();
@@ -275,7 +280,7 @@ document.addEventListener("input", ev => {
     if (k === "date" || k === "bank" || k === "loc" || k === "dept"){ render(); return; }
     updateCashTotals();
   }
-  else if (["date","memo","no","invNo","due"].includes(t.dataset.f)){ ui.draft[t.dataset.f] = t.value; updateTotals(); }
+  else if (["date","memo","no","invNo","due","revOn"].includes(t.dataset.f)){ ui.draft[t.dataset.f] = t.value; updateTotals(); }
   else if (t.dataset.f === "filter"){
     ui.filter = t.value; ui.shown = 60; clearTimeout(filterTimer);
     filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-f="filter"]', pos); }, 250);
@@ -368,6 +373,7 @@ document.addEventListener("change", ev => {
     D[k] = t.value; render(); return;
   }
   if (t.hasAttribute("data-docf")){ ui.docFilter = t.value; ui.docShown = 50; render(); return; }
+  if (t.hasAttribute("data-f-autorev")){ if (ui.draft){ ui.draft.autoRev = t.checked; if (t.checked && !ui.draft.revOn) ui.draft.revOn = nextPeriodStart(ui.draft.date || TODAY); updateTotals(); } return; }
   if (t.hasAttribute("data-f-dmg")){ if (ui.draft) ui.draft.dmg = t.checked; return; }
   if (t.hasAttribute("data-cosw")){
     const v = t.value;

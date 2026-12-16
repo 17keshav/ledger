@@ -84,8 +84,8 @@ function renderJournal(){
     const dr = e.lines.filter(l => l.d), cr = e.lines.filter(l => l.c);
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
-        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
-        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
+        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
+        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${(e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? `<button class="btn" data-act="email" data-id="${e.id}">Email</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn || e.revOf ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}${revButton(e)}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
       <table class="mini"><tbody>
         ${dr.map(l => `<tr><td>${esc(lbl(l))}${dims(l)}</td><td class="amt">${money(l.d)}</td><td class="amt"></td></tr>`).join("")}
         ${cr.map(l => `<tr><td class="cr">${esc(lbl(l))}${dims(l)}</td><td class="amt"></td><td class="amt">${money(l.c)}</td></tr>`).join("")}
@@ -109,6 +109,7 @@ function renderJournal(){
           <p class="hint" style="margin:0;align-self:end">Leave the due date blank to use the ${d.type === "ar" ? "customer" : "vendor"}’s payment terms. With no terms, it’s due on the ${d.type === "ar" ? "invoice" : "bill"} date.</p>` : ""}
         <label class="wide">Description<input data-f="memo" value="${esc(d.memo)}" placeholder="${isInv ? `For example, ${w} for March deliveries` : "For example, paid March rent"}"></label>
       </div>
+      ${revBlock(d)}
       ${itemRowsBlock(d)}
       <div class="lines-wrap"><table class="lines">
         <thead><tr><th>Account</th><th>Name</th><th>Location</th><th>Department</th><th class="amt">Debit</th><th class="amt">Credit</th><th></th></tr></thead>
@@ -150,6 +151,7 @@ function draftState(){
   let hdr = "";
   const lk = lockErr(d.date, d.id ? (books.entries.find(e => e.id === d.id) || {}).date : "");
   if (lk) hdr = lk;
+  else if (autoRevErr(d)) hdr = autoRevErr(d);
   else if (!d.no.trim()) hdr = "Enter an entry number.";
   else if (jeNoTaken(d.no, d.id)) hdr = `Entry number ${d.no.trim()} is already used.`;
   else if (isCredit(d.type)){
@@ -244,7 +246,7 @@ function saveDraft(){
         {a:it.inv || invDefaults().inv, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
     }
   }
-  const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
+  const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
@@ -252,6 +254,7 @@ function saveDraft(){
   }
   if (d.id){ const i = books.entries.findIndex(e => e.id === d.id); if (i >= 0) books.entries[i] = entry; else books.entries.push(entry); }
   else books.entries.push(entry);
+  if (!entry.revOf) syncAutoRev(entry, d.type === "je" && d.autoRev ? d.revOn || nextPeriodStart(d.date) : "");
   if (d.removed && assets){ for (const aid of d.removed) if (!(entry.att || []).some(a => a.id === aid)) assets.delete(aid).catch(() => {}); }
   sortEntries(books.entries);
   ui.flashId = entry.id;
@@ -262,6 +265,9 @@ function saveDraft(){
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
     lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+  const ar = autoRevOf(e.id);
+  if (ar){ d.autoRev = true; d.revOn = ar.date; }
+  if (e.revOf){ d.revOf = e.revOf; d.revAuto = !!e.revAuto; }
   const dk = e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : "";
   if (e.cn){ d.type = dk; d.invNo = e.cn.no; d.dmg = !!e.cn.dmg; d.due = ""; }
   if (dk){

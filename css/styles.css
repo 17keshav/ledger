@@ -431,3 +431,12 @@ table.parties input.pc-email{min-width:190px}
 table.parties input.pc-phone{min-width:120px}
 table.parties textarea.pc-addr{min-width:200px;width:100%;resize:vertical;font:inherit;font-size:.85rem;min-height:0;height:52px;margin-top:0;padding:5px 8px}
 textarea[data-stmt="note"]{min-height:58px}
+
+/* Reversing entries and emailing invoices */
+.rev-row{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:4px 0 12px}
+.rev-row .dbox{width:170px}
+.rev-row .hint{flex:1 1 260px;margin:0}
+.rev-note{margin:4px 0 12px}
+.dlg-form label{display:flex;flex-direction:column;gap:3px;font-size:.8rem;font-weight:600;color:var(--muted)}
+.dlg-form textarea{min-height:0;font:inherit;font-weight:400}
+.dlg-form input,.dlg-form textarea{color:var(--ink)}

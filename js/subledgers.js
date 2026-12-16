@@ -59,7 +59,7 @@ function invoiceList(sub, asOf){
   }).reverse();
 }
 function invStatus(r){
-  if (r.open <= 0) return `<span class="hint">Paid</span>`;
+  if (r.open <= 0) return `<span class="hint">${reversalsOf(r.e.id).some(x => x.date <= TODAY) ? "Reversed" : "Paid"}</span>`;
   if (r.late > 0) return `${r.late} ${r.late === 1 ? "day" : "days"} overdue`;
   return r.late === 0 ? "Due today" : `Due in ${-r.late} ${r.late === -1 ? "day" : "days"}`;
 }
@@ -98,8 +98,8 @@ function renderSub(sub){
       <td><button class="acct" data-act="edit" data-id="${r.e.id}" title="Open ${esc(r.e.no)} in the Journal">${esc(r.e.inv.no)}</button></td>
       <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
       <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
-      <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}</td>
-      <td>${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}</td></tr>`).join("");
+      <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}${sub === "ar" ? emailedTag(r.e.id) : ""}</td>
+      <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}</td></tr>`).join("");
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     <section class="panel stack">

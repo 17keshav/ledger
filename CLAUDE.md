@@ -6,7 +6,7 @@ It is published as a website on GitHub Pages at https://17keshav.github.io/ledge
 
 Features: a Home page (cash, receivables, payables, net income, what needs attention, quick actions, a 12-period income and
 expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, trial balance, general ledger with drill-down;
-closing the books through a date (`books.lockDate`); an audit log of every entry added, changed or deleted (`books.audit`, Settings, Audit log); a backup reminder on Home; recurring journal entries, invoices and bills (Create, Recurring; `books.recurring`); customer statements (Receivables, Statements: on screen and as PDFs, `stmtData`, `stmtPdf`);
+closing the books through a date (`books.lockDate`); an audit log of every entry added, changed or deleted (`books.audit`, Settings, Audit log); a backup reminder on Home; recurring journal entries, invoices and bills (Create, Recurring; `books.recurring`); customer statements (Receivables, Statements: on screen and as PDFs, `stmtData`, `stmtPdf`); emailing invoices and credit notes (opens the email app through mailto with the PDF downloaded to attach, or the Web Share API with the PDF attached; `js/email.js`); reversing any entry, invoice or bill without stock lines, and journal entries that reverse automatically on a date (`js/reversals.js`);
 comparisons by period, location, department or budget (in total, or side by side by department or location); budgets by account and fiscal period (typed in, copied from actuals, or uploaded); receivables and payables aging and subledgers; receive payments and pay bills;
 bank and credit card CSV import with rules and reconciliation; inventory with FIFO costing, counts, transfers, linking an existing
 balance; invoices, bills, customer credit notes and vendor credits; sales tax with multi-part rates; multiple companies;
@@ -34,7 +34,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
   `books.dateFormat`. Exports keep `yyyy-mm-dd`.
 - `accounts`: `{id, code (5 digits), name, cat, parent, header, sub ("ar"|"ap"), ic ("rec"|"pay"), ebitda}`. Categories are in `CATS`;
   custom categories in `books.categories` map onto a built-in base.
-- `entries` (kept sorted by date): `{id, no, date, memo, lines, inv?, cn?, pay?, bank?, att?}`.
+- `entries` (kept sorted by date): `{id, no, date, memo, lines, inv?, cn?, pay?, bank?, att?, rec?, revOf?, revAuto?}`. `revOf` = id of the entry a reversal reverses (lines swapped by `revLines`; on an invoice or bill the control lines name the document so aging settles it); `revAuto` marks a journal entry's automatic reversal, rewritten by `syncAutoRev` when the original is saved and deleted with it.
   `inv` = invoice or bill `{kind "ar"|"ap", no, due}`; `cn` = credit note or vendor credit `{kind, no, dmg?}`; `pay` = receipt or payment.
 - Line fields: `a` account, `d`/`c` debit/credit cents, `loc`, `dept`, `p` party, `inv` (document a payment or credit applies to),
   `icl` (other location on intercompany lines), `m` line memo.
@@ -50,6 +50,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 - `recurring`: `{id, name, kind "je"|"ar"|"ap", every "week"|"month"|"quarter"|"year", start, n, made, last, end?, auto?, src:{memo, lines, dueDays, billNo, from}}`.
   Occurrence k is `recDate(r, k)`; n counts occurrences created or skipped. Entries made from one carry `rec` (its id). Schedules with `auto`
   are created by `recAuto()` when a company opens.
+- `emailed`: `{entryId: "yyyy-mm-dd"}`, when each invoice or credit note was last emailed (shown as "Emailed" in the lists).
 - Also: `parties` (customers and vendors: `{id, name, kind, terms, email?, phone?, address?}` plus tax settings; `partyContact()` gives the lines printed under the name on invoices, bills and statements), `locations`, `departments` (3-digit codes), `items`,
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 
@@ -70,7 +71,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 The `js/` files are classic scripts (not modules) that share one global scope, loaded in the order listed in `index.html`:
 basics, chart-of-accounts, state, storage (persistence and companies), calendar (routing and fiscal calendar), shell, statements,
 general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, sales-tax, documents, import, export, attachments,
-home, budgets, controls (closed periods, audit log, backup reminder), recurring, cust-statements, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
+home, budgets, controls (closed periods, audit log, backup reminder), recurring, cust-statements, email, reversals, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. Opening a report (from the menu, a Home
@@ -79,7 +80,7 @@ the drop-down menus (Create, Reports, Settings) defined in `TAB_MENUS` in `js/st
 one click, input and change listener on `document`, keyed by `data-act` and other `data-*` attributes.
 Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` (saving); `draftState`, `saveDraft`,
 `draftFromEntry` (the Journal form, which other forms build on); `docToDraft`, `docCheck`, `docSave` (invoices and bills form);
-`subTxns`, `ageItems` (aging); `budSums`, `budFromRows` (budgets); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF`, `renderTB` (statements); `auditCheck`, `lockErr`, `renderHistory`, `doBackup` (controls);
+`subTxns`, `ageItems` (aging); `budSums`, `budFromRows` (budgets); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF`, `renderTB` (statements); `auditCheck`, `lockErr`, `renderHistory`, `doBackup` (controls); `invoicePdfBlob` (invoice PDFs), `openEmail`, `emailOpen`; `openReverse`, `postReverse`, `revProblem`, `syncAutoRev`, `autoRevErr` (reversals);
 `bkLoad`, `bkPost` (bank import); `buildJournal`, `buildInvoices`, `doImport` (CSV import).
 
 ## Testing

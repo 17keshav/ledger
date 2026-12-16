@@ -83,12 +83,18 @@ function loadScript(src, test){
 }
 const pdfText = s => String(s ?? "").replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2026]/g, "?");
 async function invoicePdf(id){
-  const e = books.entries.find(x => x.id === id), DD = e && (e.inv || e.cn); if (!DD) return;
   if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
+  const r = await invoicePdfBlob(id); if (!r) return;
+  const res = await saveFile(r.name, r.blob);
+  if (res === "ok") setStatus(`Saved ${r.name}`); else if (res === "declined") setStatus("Download cancelled");
+}
+// Draws an invoice, bill or credit note as a PDF: {name, blob}, or null after saying what went wrong.
+async function invoicePdfBlob(id){
+  const e = books.entries.find(x => x.id === id), DD = e && (e.inv || e.cn); if (!DD) return null;
   setStatus("Preparing PDF…");
   let jsPDF;
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
-  catch(err){ setStatus("Couldn’t load the PDF tools", true); return; }
+  catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
   const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn;
   const ctl = e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
   const amtOf = l => l.fix != null ? l.fix : (ar ? l.c - l.d : l.d - l.c) * (credit ? -1 : 1);
@@ -150,9 +156,7 @@ async function invoicePdf(id){
   }
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted);
   T(`${books.company}. Generated ${fmtDate(TODAY)}.`, M, 750);
-  const pdfName = `${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`;
-  const res = await saveFile(pdfName, doc.output("blob"));
-  if (res === "ok") setStatus(`Saved ${pdfName}`); else if (res === "declined") setStatus("Download cancelled");
+  return {name:`${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`, blob:doc.output("blob")};
 }
 
 
