@@ -160,7 +160,7 @@ function stRead(){
     const kind = ["sec","grp","hdr","line","sub","key","total"].find(k => tr.classList.contains(k)) || "line";
     const tds = [...tr.children], first = tds[0].cloneNode(true), note = first.querySelector(".note");
     if (note) note.remove();
-    rows.push({kind, child:tr.classList.contains("child"), empty:tr.classList.contains("empty"), label:tx(first), note:note ? tx(note) : "", vals:tds.slice(1).map(tx)});
+    rows.push({kind, child:tr.classList.contains("child"), empty:tr.classList.contains("empty"), label:tx(first), note:note ? tx(note) : "", vals:tds.slice(1).map(tx), negs:tds.slice(1).map(td => !!td.querySelector(".neg"))});
   }
   const title = tx(art.querySelector("h1"));
   // Footer notes keep their findings but drop hints about clicking, which mean nothing in a file.
@@ -238,7 +238,7 @@ async function stPdf(){
     if (r.kind === "key" || r.kind === "total"){ doc.setFillColor(232,240,234); doc.rect(M - 4, y - fs - 2, W - 2*M + 8, h + 1, "F"); }
     if (r.kind === "sub" || r.kind === "total"){ doc.setDrawColor(...rule); doc.setLineWidth(0.6); doc.line(M + labW, y - lh + 4.5, W - M, y - lh + 4.5); }
     doc.setTextColor(...(r.empty ? muted : ink)); doc.text(ls, M + ind, y);
-    r.vals.forEach((v, j) => { doc.setTextColor(...(/^\(|^-\d/.test(v) ? red : ink)); T(v, xr(j), y, {align:"right"}); });
+    r.vals.forEach((v, j) => { doc.setTextColor(...(r.negs[j] ? red : ink)); T(v, xr(j), y, {align:"right"}); });
     if (r.kind === "total"){ doc.setDrawColor(...ink); doc.setLineWidth(0.6); doc.line(M + labW, y + h - lh + 4, W - M, y + h - lh + 4); doc.line(M + labW, y + h - lh + 6, W - M, y + h - lh + 6); }
     y += h;
   }

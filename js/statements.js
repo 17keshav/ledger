@@ -65,7 +65,7 @@ function startReport(noElim, asOf){
   ui.drills = [];
   let cols, base;
   if (ui.cmp === "per"){ ({cols, base} = periodCols(asOf)); }
-  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:cols0Bud(bd)}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}, {label:"Full-year budget", bud:cols0Bud(bd), full:true}, {label:"Remaining", vary:true, a:4, b:0}]; base = 0; }
+  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:cols0Bud(bd)}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}, {label:"Full-year budget", bud:cols0Bud(bd), full:true}, {label:"Remaining", vary:true, rem:true, a:4, b:0}]; base = 0; }
   else { cols = reportCols(noElim); base = cols.length - 1; }
   for (const c of cols) if (!c.period && !c.vary && !c.pct){ c.from = ui.from; c.to = ui.to; }
   RC = {cols, n:cols.length, base, summary:false};
@@ -113,7 +113,8 @@ function pctCell(vals, c, f = 1){
   return p < 0 ? `<span class="neg">${t}</span>` : t;
 }
 // Budget variance is shown as favorable or unfavorable: on cost rows (RC.flip) a positive difference means overspending, so it flips.
-const cells = (vals, ks, dash=true) => vals.map((v, i) => { const c = RC.cols[i], f = c.fav && RC.flip ? -1 : 1; return `<td class="amt${c.vary || c.pct ? " var" : ""}">${c.pct ? pctCell(vals, c, f) : num(f * v, ks ? ks[i] : null, dash)}</td>`; }).join("");
+// Remaining below zero on income and profit rows means results already beat the full-year budget, so it isn't shown in red there.
+const cells = (vals, ks, dash=true) => vals.map((v, i) => { const c = RC.cols[i], f = c.fav && RC.flip ? -1 : 1; return `<td class="amt${c.vary || c.pct ? " var" : ""}">${c.pct ? pctCell(vals, c, f) : c.rem && !RC.flip ? num(f * v, null, dash).replace(` class="neg"`, "") : num(f * v, ks ? ks[i] : null, dash)}</td>`; }).join("");
 const span = () => RC.n + 1;
 const R = {
   sec: t => `<tr class="sec"><td colspan="${span()}">${esc(t)}</td></tr>`,
