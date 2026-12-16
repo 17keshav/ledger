@@ -5,7 +5,7 @@ function glState(){ if (!ui.gl) ui.gl = {ids:null, label:"", from:ui.from, to:ui
 function openDrill(k){
   const sp = ui.drills[+k]; if (!sp) return;
   ui.gl = {ids:sp.ids, label:sp.label, from: sp.from === EARLY ? (firstDate() < sp.to ? firstDate() : sp.to) : sp.from, to:sp.to, q:"", back:ui.view, restore:{loc:ui.loc, dept:ui.dept, cmp:ui.cmp}};
-  if (sp.col){ if (ui.cmp === "loc") ui.loc = sp.col.loc; if (ui.cmp === "dept") ui.dept = sp.col.dept; }
+  if (sp.col){ if (colsBy() === "loc") ui.loc = sp.col.loc; if (colsBy() === "dept") ui.dept = sp.col.dept; }
   ui.cmp = "";
   go("general-ledger");
 }

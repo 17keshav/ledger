@@ -19,12 +19,13 @@ function budForReport(){
 }
 // Budget sums by account in ledger direction (debits positive), for the whole fiscal periods inside from..to,
 // keeping only lines that match the location and department filters. Periods cut by the dates are left out and listed.
-function budSums(bud, from, to){
+function budSums(bud, from, to, c = {}){
   const fy = fiscalYearOf(bud.fy), idx = [], split = [];
   fy.months.forEach((m, i) => { if (m.start >= from && m.end <= to) idx.push(i); else if (m.start <= to && m.end >= from) split.push(m); });
   const sums = {};
   for (const l of bud.lines){
-    if ((ui.loc && l.loc !== ui.loc) || (ui.dept && l.dept !== ui.dept)) continue;
+    const by = colsBy(), lf = c.loc || (by === "loc" ? "" : ui.loc), df = c.dept || (by === "dept" ? "" : ui.dept);
+    if ((lf && l.loc !== lf) || (df && l.dept !== df)) continue;
     const a = acctById(l.a); if (!a || !CATS[a.cat].pl) continue;
     const v = idx.reduce((t, i) => t + (l.m[i] || 0), 0);
     if (v) sums[a.id] = (sums[a.id] || 0) + nat(a, v);
@@ -36,8 +37,10 @@ function budNote(bud){
   const {split, count, fy} = budSums(bud, ui.from, ui.to), out = [];
   if (!count) out.push(`These dates don’t cover any whole period of ${bud.name} (${fy.label}), so the budget column is empty. Pick dates inside ${fy.label}.`);
   else if (split.length) out.push(`The budget counts whole periods only. ${split.map(m => m.label).join(" and ")} ${split.length === 1 ? "is" : "are"} only partly inside these dates, so ${split.length === 1 ? "its" : "their"} budget isn’t included.`);
-  if (ui.loc || ui.dept) out.push("With a location or department filter, only budget amounts set for that location or department are counted.");
-  out.push(`Variance is favorable when positive: income above budget, or costs below it. Full-year budget is all of ${fy.label}, and Remaining is the full-year budget minus actual results for these dates: income still to earn, or budget still to spend.`);
+  const by = colsBy();
+  if (by) out.push(`Each ${by === "dept" ? "department" : "location"} is compared with the budget amounts set for it, and the Total columns add them all up.`);
+  if ((ui.loc && by !== "loc") || (ui.dept && by !== "dept")) out.push("With a location or department filter, only budget amounts set for that location or department are counted.");
+  out.push(`Variance is favorable when positive: income above budget, or costs below it.${by ? "" : ` Full-year budget is all of ${fy.label}, and Remaining is the full-year budget minus actual results for these dates: income still to earn, or budget still to spend.`}`);
   return out.map(t => `<div class="st-foot"><span class="dot"></span>${esc(t)}</div>`).join("");
 }
 

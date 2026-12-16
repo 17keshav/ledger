@@ -144,7 +144,7 @@ function presetRange(k){
   return {from:fy.start, to:TODAY};
 }
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
-function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView})); } catch(e){} }
+function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets
 // the report dates. Switching year keeps the month that was chosen (period 3 stays period 3); otherwise it picks the full year.
 function fiscalPickers(attr, from, to, asOf){
@@ -174,6 +174,7 @@ function periodBar(asOf, noDims){
   const cmp = noDims ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
     ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${budgets().map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
       : `<button class="btn" data-act="go" data-view="budgets" style="align-self:end">Create a budget</button>`) : ""}
+    ${ui.cmp === "bud" && budgets().length ? `<label>Columns<select data-p="budBy">${opt("", "Total", ui.budBy || "")}${opt("dept", "By department", ui.budBy || "")}${opt("loc", "By location", ui.budBy || "")}</select></label>` : ""}
     ${ui.cmp === "per" ? `<label>With<select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => opt(k, l, mode)).join("")}</select></label>
       ${mode === "trend" ? `<label>Periods<select data-p="pn">${[2,3,4,5,6,8,12].map(n => opt(n, n, +ui.pn || 3)).join("")}</select></label>`
         : `<label class="inline check"><input type="checkbox" data-p="pvar" ${ui.pvar !== false ? "checked" : ""}> Show change</label>`}` : ""}`;
@@ -181,7 +182,7 @@ function periodBar(asOf, noDims){
     ${asOf ? "" : `<label>From${dateBox(`data-p="from"`, ui.from)}</label>`}
     <label>${asOf ? "As of" : "To"}${dateBox(`data-p="to"`, ui.to)}</label>
     ${fiscalPickers(`data-p="period"`, ui.from, ui.to, asOf)}
-    ${noDims ? "" : dimSelects(ui.cmp === "loc", ui.cmp === "dept")}
+    ${noDims ? "" : dimSelects(colsBy() === "loc", colsBy() === "dept")}
     ${cmp}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
     <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}

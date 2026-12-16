@@ -57,29 +57,44 @@ function reportCols(noElim){
   if (ui.cmp === "dept") return [...[...books.departments].sort(byCodeStr).map(x => ({label:dimLabel(x), dept:x.id})), total];
   return [{label:"USD", single:true}];
 }
-const colFilter = c => l => (c.loc ? l.loc === c.loc : (ui.cmp === "loc" || !ui.loc || l.loc === ui.loc))
-                          && (c.dept ? l.dept === c.dept : (ui.cmp === "dept" || !ui.dept || l.dept === ui.dept));
+// The dimension laid out in columns, if any: comparing by location or department, or a budget comparison split by one.
+const colsBy = () => ui.cmp === "loc" || ui.cmp === "dept" ? ui.cmp : ui.cmp === "bud" && (ui.budBy === "loc" || ui.budBy === "dept") ? ui.budBy : "";
+const colFilter = c => l => (c.loc ? l.loc === c.loc : (colsBy() === "loc" || !ui.loc || l.loc === ui.loc))
+                          && (c.dept ? l.dept === c.dept : (colsBy() === "dept" || !ui.dept || l.dept === ui.dept));
+// Budget comparison columns. Total: Actual, Budget, Variance, Variance %, Full-year budget, Remaining.
+// Split by department or location: an Actual, Budget and Variance group for each one, then the same for the total.
+function budCols(){
+  const bd = cols0Bud(budForReport()), by = colsBy();
+  if (!by) return {cols:[{label:"Actual"}, {label:"Budget", bud:bd}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1},
+    {label:"Full-year budget", bud:bd, full:true}, {label:"Remaining", vary:true, rem:true, a:4, b:0}], base:0};
+  const list = [...(by === "loc" ? books.locations : books.departments)].sort(byCodeStr), cols = [];
+  const group = (g, dim, total) => { const i = cols.length;
+    cols.push({label:"Actual", group:g, total, ...dim}, {label:"Budget", group:g, total, bud:bd, ...dim}, {label:"Variance", group:g, total, vary:true, fav:true, a:i, b:i + 1}); };
+  for (const x of list) group(dimLabel(x), {[by]:x.id}, false);
+  group("Total", {}, true);
+  return {cols, base:cols.length - 3};
+}
 // The budget compared, or an empty one when there are none yet.
 const cols0Bud = bd => bd || {lines:[], fy:fiscalYearOf(ui.to).start};
 function startReport(noElim, asOf){
   ui.drills = [];
   let cols, base;
   if (ui.cmp === "per"){ ({cols, base} = periodCols(asOf)); }
-  else if (ui.cmp === "bud"){ const bd = budForReport(); cols = [{label:"Actual"}, {label:"Budget", bud:cols0Bud(bd)}, {label:"Variance", vary:true, fav:true, a:0, b:1}, {label:"Variance %", pct:true, fav:true, a:0, b:1}, {label:"Full-year budget", bud:cols0Bud(bd), full:true}, {label:"Remaining", vary:true, rem:true, a:4, b:0}]; base = 0; }
+  else if (ui.cmp === "bud"){ ({cols, base} = budCols()); }
   else { cols = reportCols(noElim); base = cols.length - 1; }
   for (const c of cols) if (!c.period && !c.vary && !c.pct){ c.from = ui.from; c.to = ui.to; }
   RC = {cols, n:cols.length, base, summary:false};
   return RC;
 }
 // A column covering every location is consolidated: intercompany balances cancel out, so they're eliminated.
-const consolidated = c => !c.loc && !c.elim && (ui.cmp === "loc" || !ui.loc);
+const consolidated = c => !c.loc && !c.elim && (colsBy() === "loc" || !ui.loc);
 // predFor(c) gives the date test for column c. Change columns are the difference of two columns, which works
 // because every statement line is a sum of account balances; percentage columns are worked out when shown.
 function colSums(predFor){
   const ic = books.accounts.filter(a => a.ic).map(a => a.id);
   const out = RC.cols.map(c => {
     if (c.vary || c.pct) return {};
-    if (c.bud){ const fy = fiscalYearOf(c.bud.fy); return budSums(c.bud, c.full ? fy.start : c.from, c.full ? fy.end : c.to).sums; }
+    if (c.bud){ const fy = fiscalYearOf(c.bud.fy); return budSums(c.bud, c.full ? fy.start : c.from, c.full ? fy.end : c.to, c).sums; }
     const pred = predFor(c);
     if (c.elim){ const g = sums(pred, false, colFilter({})), m = {}; for (const id of ic) if (g[id]) m[id] = -g[id]; return m; }
     const m = sums(pred, false, colFilter(c));
@@ -161,16 +176,19 @@ function catTree(items, from, to, flip=1){
   }).join("");
 }
 function filterNote(){
-  const parts = [ui.cmp !== "loc" && ui.loc && locById(ui.loc) ? dimLabel(locById(ui.loc)) : "", ui.cmp !== "dept" && ui.dept && deptById(ui.dept) ? dimLabel(deptById(ui.dept)) : ""].filter(Boolean);
+  const parts = [colsBy() !== "loc" && ui.loc && locById(ui.loc) ? dimLabel(locById(ui.loc)) : "", colsBy() !== "dept" && ui.dept && deptById(ui.dept) ? dimLabel(deptById(ui.dept)) : ""].filter(Boolean);
   return parts.length ? `${parts.join(", ")} only` : "";
 }
 function sheet(title, per, body, foot=""){
   const none = books.entries.length ? "" :
     `<p class="hint" style="text-align:center;margin:-10px 0 18px">No entries yet. <button class="linkish" data-act="go" data-view="journal">Add your first journal entry</button> to fill this statement.</p>`;
-  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : ui.cmp === "bud" && budForReport() ? `Compared with the budget ${esc(budForReport().name)}` : "";
+  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : ui.cmp === "bud" && budForReport() ? `Compared with the budget ${esc(budForReport().name)}${colsBy() === "dept" ? ", by department" : colsBy() === "loc" ? ", by location" : ""}` : "";
   const head = RC.cols.map(c => `<td class="amt${c.total ? " tcol" : ""}">${esc(c.label)}</td>`).join("");
+  // Grouped columns (a budget comparison split by department or location) get a heading row naming each group.
+  const groups = []; for (const c of RC.cols){ const g = groups[groups.length - 1]; if (g && g.name === c.group) g.n++; else groups.push({name:c.group, n:1, total:c.total}); }
+  const groupRow = RC.cols.some(c => c.group) ? `<tr class="colgroup"><td></td>${groups.map(g => `<td class="amt${g.total ? " tcol" : ""}" colspan="${g.n}">${esc(g.name || "")}</td>`).join("")}</tr>` : "";
   return `<article class="sheet${RC.n > 1 ? " wide" : ""}"><header class="st-head"><div class="co">${esc(books.company)}</div><h1>${title}</h1><div class="per">${per}${cmp ? `<br>${cmp}${RC.n > 1 ? ", in USD" : ""}` : ""}${fn ? `<br>${esc(fn)}` : ""}</div></header>${none}
-    <div class="st-wrap"><table class="st${RC.n > 1 ? " multi" : ""}" style="--cols:${RC.n}"><tbody><tr class="colhead"><td></td>${head}</tr>${body}</tbody></table></div>${foot}</article>`;
+    <div class="st-wrap"><table class="st${RC.n > 1 ? " multi" : ""}" style="--cols:${RC.n}"><tbody>${groupRow}<tr class="colhead"><td></td>${head}</tr>${body}</tbody></table></div>${foot}</article>`;
 }
 const pct = (n, d) => d[RC.base] ? `${(n[RC.base]/d[RC.base]*100).toFixed(1)}% of revenue` : "";
 const periodText = () => `For the period ${fmtDate(ui.from)} to ${fmtDate(ui.to)}`;

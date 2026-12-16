@@ -155,8 +155,10 @@ function stRead(){
   const per = [], tx = n => n.textContent.replace(/\s+/g, " ").trim(); let cur = "";
   for (const n of art.querySelector(".per").childNodes){ if (n.nodeName === "BR"){ per.push(cur.trim()); cur = ""; } else cur += n.textContent; }
   if (cur.trim()) per.push(cur.trim());
-  const cols = [...tb.querySelectorAll("tr.colhead td")].slice(1).map(tx), rows = [];
-  for (const tr of tb.querySelectorAll("tr:not(.colhead)")){
+  // Grouped columns are named with their group, such as "201 Operations Budget".
+  const grp = []; for (const td of [...tb.querySelectorAll("tr.colgroup td")].slice(1)) for (let i = 0; i < td.colSpan; i++) grp.push(tx(td));
+  const cols = [...tb.querySelectorAll("tr.colhead td")].slice(1).map((td, i) => (grp[i] ? grp[i] + " " : "") + tx(td)), rows = [];
+  for (const tr of tb.querySelectorAll("tr:not(.colhead):not(.colgroup)")){
     const kind = ["sec","grp","hdr","line","sub","key","total"].find(k => tr.classList.contains(k)) || "line";
     const tds = [...tr.children], first = tds[0].cloneNode(true), note = first.querySelector(".note");
     if (note) note.remove();
@@ -212,8 +214,9 @@ async function stPdf(){
   let jsPDF;
   try { jsPDF = await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF); }
   catch(e){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return; }
-  const n = S.cols.length, wide = n > 3, doc = new jsPDF({unit:"pt", format:"letter", orientation:wide ? "landscape" : "portrait"});
-  const W = wide ? 792 : 612, H = wide ? 612 : 792, M = 44, ink = [19,46,39], muted = [90,113,106], red = [179,38,30], rule = [188,210,224];
+  // Very wide reports go on legal paper, landscape, so the columns stay readable.
+  const n = S.cols.length, wide = n > 3, legal = n > 10, doc = new jsPDF({unit:"pt", format:legal ? "legal" : "letter", orientation:wide ? "landscape" : "portrait"});
+  const W = legal ? 1008 : wide ? 792 : 612, H = wide ? 612 : 792, M = 44, ink = [19,46,39], muted = [90,113,106], red = [179,38,30], rule = [188,210,224];
   const fs = n > 8 ? 6.5 : n > 5 ? 7.5 : 9, lh = fs * 1.55, colW = Math.min(92, (W - 2*M - 170) / n), labW = W - 2*M - n*colW;
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   const xr = j => M + labW + (j + 1) * colW;

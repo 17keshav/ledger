@@ -377,7 +377,7 @@ document.addEventListener("change", ev => {
     const k = t.dataset.p;
     if (k === "loc" || k === "dept"){ ui[k] = t.value; render(); return; }
     if (k === "pcmp" || k === "pn"){ ui[k] = t.value; savePeriod(); render(); return; }
-    if (k === "cmp" || k === "plView"){ ui[k] = t.value; savePeriod(); render(); return; }
+    if (k === "cmp" || k === "plView" || k === "budBy"){ ui[k] = t.value; savePeriod(); render(); return; }
     if (k === "pvar"){ ui.pvar = t.checked; savePeriod(); render(); return; }
     if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
     if (t.value){ ui[k] = t.value; ui.preset = ""; savePeriod(); render(); }
