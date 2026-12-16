@@ -175,6 +175,18 @@ function stValue(t){
   const v = +m[3].replace(/,/g, "") * (m[1] || m[2] ? -1 : 1);
   return m[4] ? {v:v/100, z:"0.0%"} : {v, z:"#,##0.00;(#,##0.00);\"–\""};
 }
+// CSV: plain numbers (minus sign for negatives, no thousands separators) so spreadsheets read them as numbers.
+function stCsv(){
+  const S = stRead(); if (!S) return;
+  const plain = t => { const v = stValue(t); return v && typeof v === "object" ? (v.z === "0.0%" ? `${(v.v*100).toFixed(1)}%` : v.v.toFixed(2)) : v ?? ""; };
+  const rows = [[S.co], [S.title], ...S.per.map(p => [p]), [], ["", ...S.cols]];
+  for (const r of S.rows){
+    const pad = r.kind === "line" ? (r.child ? "      " : "   ") : r.kind === "hdr" || (r.kind === "sub" && r.child) ? "   " : "";
+    rows.push([pad + r.label + (r.note ? ` (${r.note})` : ""), ...r.vals.map(plain)]);
+  }
+  if (S.foot.length) rows.push([], ...S.foot.map(f => [f]));
+  saveFile(`${S.file}.csv`, csvBlob(rows));
+}
 async function stXlsx(){
   const S = stRead(); if (!S) return;
   if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
