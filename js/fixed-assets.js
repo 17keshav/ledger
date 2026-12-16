@@ -91,7 +91,7 @@ function faFormHtml(){
       <label><span class="lbl">Asset code${REQ}</span><input data-fa="code" value="${esc(f.code || "")}" autocomplete="off" placeholder="For example, FA-0001"></label>
       <label class="wide fa-name"><span class="lbl">Name${REQ}</span><input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
       <label class="wide fa-desc"><span class="lbl">Description${REQ}</span><input data-fa="desc" value="${esc(f.desc || "")}" placeholder="For example, 15 kg drum roaster, serial P-22871, roasting room"></label>
-      <label>Category<select data-fa="cat"><option value="">No category</option>${faCats().map(c => `<option value="${c.id}" ${f.cat === c.id ? "selected" : ""}>${esc(c.name)} (${c.life} months)</option>`).join("")}</select>${faCats().length ? "" : `<span class="hint">Add categories on the Categories tab.</span>`}</label>
+      <label><span class="lbl">Category${REQ}</span><select data-fa="cat"><option value="">${faCats().length ? "Choose category" : "No categories yet"}</option>${faCats().map(c => `<option value="${c.id}" ${f.cat === c.id ? "selected" : ""}>${esc(c.name)} (${c.life} months)</option>`).join("")}</select>${faCats().length ? "" : `<span class="hint"><button class="linkish" data-act="fa-cat-usual">Add the usual categories</button> or <button class="linkish" data-act="fa-tab" data-v="categories">make your own</button>.</span>`}</label>
       <label><span class="lbl">Cost${REQ}</span><input class="amt" inputmode="decimal" data-fa="cost" value="${esc(f.cost)}" placeholder="0.00"></label>
       <label><span class="lbl">In service from${REQ}</span>${dateBox(`data-fa="date"`, f.date)}</label>
       <label><span class="lbl">Useful life (months)${REQ}</span><input inputmode="numeric" data-fa="life" value="${esc(f.life)}" placeholder="60"></label>
@@ -117,6 +117,7 @@ function faSave(){
   if (faList().some(x => x.id !== f.id && keyOf(x.code) === keyOf(code))) return bad(`Asset code ${code} is already used. Enter a different code (the next free one is ${faNextCode()}).`);
   if (!f.name.trim()) return bad("Enter a name for the asset.");
   if (!desc) return bad("Enter a description of the asset, such as its model, serial number or where it is.");
+  if (!faCatById(f.cat)) return bad(faCats().length ? "Choose a category. If none fits, add one on the Categories tab." : "Add a category first: use Add the usual categories under Category, or make your own on the Categories tab.");
   if (faList().some(x => x.id !== f.id && keyOf(x.name) === keyOf(f.name))) return bad(`There’s already an asset called ${f.name.trim()}. Use a different name.`);
   if (isNaN(cost) || cost <= 0) return bad("Enter the cost as a positive amount.");
   if (!f.date) return bad("Pick the date the asset went into service.");
