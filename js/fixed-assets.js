@@ -75,8 +75,10 @@ function faFormHtml(){
   return `<section class="panel stack" id="fa-form">
     <h2>${a ? `Change ${esc(a.name)}` : "Add a fixed asset"}</h2>
     <p class="hint" style="margin:0">Record the purchase itself as a bill or journal entry to the cost account, as usual. This register works out the depreciation and posts it each period, using straight line over the asset’s useful life.</p>
+    ${f.src && books.entries.find(e => e.id === f.src) ? `<p class="hint" style="margin:0">From ${esc((e => e.inv ? `${e.inv.kind === "ap" ? "bill" : "invoice"} ${e.inv.no} (${e.no})` : e.no)(books.entries.find(e => e.id === f.src)))}, dated ${esc(fmtDate(books.entries.find(e => e.id === f.src).date))}.</p>` : ""}
     <div class="fields fa-fields">
-      <label class="wide">Name<input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
+      <label class="wide fa-name">Name<input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
+      <label>Category<select data-fa="cat"><option value="">No category</option>${faCats().map(c => `<option value="${c.id}" ${f.cat === c.id ? "selected" : ""}>${esc(c.name)} (${c.life} months)</option>`).join("")}</select>${faCats().length ? "" : `<span class="hint">Add categories on the Categories tab.</span>`}</label>
       <label>Cost<input class="amt" inputmode="decimal" data-fa="cost" value="${esc(f.cost)}" placeholder="0.00"></label>
       <label>In service from${dateBox(`data-fa="date"`, f.date)}</label>
       <label>Useful life (months)<input inputmode="numeric" data-fa="life" value="${esc(f.life)}" placeholder="60"></label>
@@ -110,6 +112,9 @@ function faSave(){
   if (!locById(f.loc)) return bad("Choose a location."); if (!deptById(f.dept)) return bad("Choose a department.");
   const a = f.id ? faById(f.id) : null;
   const rec = {id:a ? a.id : uid(), name:f.name.trim(), acct:f.acct, accum:f.accum, exp:f.exp, cost, salvage, prior, date:f.date, from:f.from || "", life, loc:f.loc, dept:f.dept};
+  if (faCatById(f.cat)) rec.cat = f.cat;
+  const src = f.src || (a && a.src); if (src) rec.src = src;
+  if (a) delete a.cat;
   if (a && (faPosted(a).total || faDisposal(a))){ rec.acct = a.acct; rec.accum = a.accum; rec.exp = a.exp; }
   if (a){
     // Posted periods keep their amounts. A schedule that now posts less than has already been posted can't be met.
@@ -133,7 +138,7 @@ function renderFixedAssets(){
   const rows = list.map(a => {
     const s = faStatus(a), sch = faSchedule(a), acc = (a.prior || 0) + faPosted(a).total, thisP = sch.find(r => r.end === cur.end);
     const nextAmt = thisP ? thisP.amt : (sch.find(r => !r.posted && !r.before && !r.after && r.end > TODAY) || {}).amt || 0;
-    return `<tr><td class="l"><strong>${esc(a.name)}</strong><br><span class="hint">${esc(dimLabel(locById(a.loc) || {code:"", name:""}))}</span></td>
+    return `<tr><td class="l"><strong>${esc(a.name)}</strong><br><span class="hint">${esc([faCatById(a.cat) ? faCatById(a.cat).name : "", locById(a.loc) ? dimLabel(locById(a.loc)) : ""].filter(Boolean).join(", "))}</span></td>
       <td>${fmtDate(a.date, true)}</td><td class="amt">${NF.format(a.cost/100)}</td><td>${a.life} mo</td>
       <td class="amt">${s.k === "on" || s.k === "future" ? NF.format(nextAmt/100) : "–"}</td><td class="amt">${NF.format(acc/100)}</td><td class="amt"><strong>${NF.format((a.cost - acc)/100)}</strong></td>
       <td>${s.k === "on" ? s.text : `<span class="hint">${esc(s.text)}</span>`}</td>
@@ -141,7 +146,11 @@ function renderFixedAssets(){
   }).join("");
   const T = list.reduce((t, a) => { const acc = (a.prior || 0) + faPosted(a).total; if (!faDisposal(a)){ t.cost += a.cost; t.acc += acc; } return t; }, {cost:0, acc:0});
   const chk = list.length ? faRegisterCheck() : [], off = chk.filter(x => x.reg !== x.gl);
+  const tab = ui.faTab || "register";
+  if (tab === "categories") return `<div class="stack" style="max-width:1180px;margin:0 auto">${faTabs()}${renderFaCats()}</div>`;
+  if (tab === "report") return `<div class="stack" style="max-width:1280px;margin:0 auto">${faTabs()}${renderFaReport()}</div>`;
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
+    ${faTabs()}
     ${ui.faForm ? faFormHtml() : ""}
     <section class="panel stack">
       <div class="ent-head"><h2>Fixed assets <span class="hint">(${list.length})</span></h2>${ui.faForm ? "" : `<button class="btn" data-act="fa-new">Add a fixed asset</button>`}</div>
@@ -151,7 +160,7 @@ function renderFixedAssets(){
       ${list.length ? `<div class="st-wrap"><table class="ledger hist fa-table"><thead><tr><th class="l">Asset</th><th>In service</th><th class="amt">Cost</th><th>Life</th><th class="amt">This period</th><th class="amt">Depreciated</th><th class="amt">Book value</th><th>Status</th><th></th></tr></thead>
         <tbody>${rows}</tbody><tfoot><tr><td class="l">Total, not disposed</td><td></td><td class="amt">${NF.format(T.cost/100)}</td><td></td><td></td><td class="amt">${NF.format(T.acc/100)}</td><td class="amt"><strong>${NF.format((T.cost - T.acc)/100)}</strong></td><td colspan="2"></td></tr></tfoot></table></div>` : `<p class="hint">No fixed assets yet.</p>`}
       ${off.length ? `<div class="hint fa-check"><strong>The register and the general ledger differ.</strong> ${off.map(x => `${esc(x.a.code)} ${esc(x.a.name)}: register ${NF.format(Math.abs(x.reg)/100)}, general ledger ${NF.format(Math.abs(x.gl)/100)}`).join("; ")}. Usually an asset isn’t in the register yet, or depreciation was posted by hand. Add the missing assets, or set Depreciation already recorded.</div>` : list.length ? `<p class="hint" style="margin:0">The register agrees with the general ledger.</p>` : ""}
-    </section></div>`;
+    </section>${faPurchasesHtml()}</div>`;
 }
 function faSchedDialog(id){
   const a = faById(id); if (!a) return;
@@ -195,6 +204,8 @@ function faDispPost(id){
   if (isNaN(amt)) return bad("Enter the sale proceeds as a positive amount, or leave it blank.");
   if (amt && (!acctById(cashA) || acctById(cashA).header)) return bad("Choose the account the proceeds went into.");
   if (!acctById(glA) || acctById(glA).header) return bad("Choose the gain or loss account.");
+  const later = faSchedule(a).filter(r => r.posted && r.end >= date);
+  if (later.length) return bad(`Depreciation is already posted for ${later[0].name}${later.length > 1 ? ` to ${later[later.length - 1].name}` : ""}, after the disposal date. Delete those depreciation entries in the Journal first, or use a later disposal date.`);
   const unposted = faSchedule(a).filter(r => !r.posted && !r.before && r.amt && r.end < date);
   if (unposted.length) return bad(`Post the depreciation due through ${unposted[unposted.length - 1].name} first, so the book value is up to date.`);
   const acc = (a.prior || 0) + faPosted(a).total, diff = amt + acc - a.cost, L = {loc:a.loc, dept:a.dept, fad:a.id, m:a.name};

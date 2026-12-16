@@ -89,6 +89,7 @@ function renderHome(){
   const lastBank = books.entries.reduce((d, e) => e.bank && e.date > d ? e.date : d, "");
   if (lastBank && daysBetween(lastBank, TODAY) > 14) att.push(["bank", `Bank and card transactions are imported up to ${fmtDate(lastBank)}, ${daysBetween(lastBank, TODAY)} days ago`, null]);
   const fd = faDueCount(); if (fd) att.push(["fa", `Depreciation is due for ${plural(fd, "period", "periods")}`, null]);
+  const fp = faPurchases().length; if (fp) att.push(["fa-add", `${plural(fp, "asset purchase isn’t", "asset purchases aren’t")} in the fixed asset register yet`, null]);
   const rd = recDueCount(); if (rd) att.push(["recurring", `${recWord(rd)} ${rd === 1 ? "is" : "are"} due to be created`, null]);
   const bk = backupDue(); if (bk) att.push(["backup", bk.days == null ? "No backup downloaded yet. Your books are kept only in this browser" : `Last backup downloaded ${plural(bk.days, "day", "days")} ago. Download a new one`, null]);
   const attList = att.length
@@ -123,7 +124,7 @@ function homeGo(v){
   else if (v === "bank") go("bank-import");
   else if (v === "backup"){ doBackup(); return; }
   else if (v === "recurring") go("recurring");
-  else if (v === "fa") go("fixed-assets");
+  else if (v === "fa" || v === "fa-add"){ ui.faTab = "register"; go("fixed-assets"); }
   else if (v === "new-inv" || v === "new-bill"){ ui.doc = newDoc(v === "new-inv" ? "ar" : "ap"); ui.docDone = ""; go("documents"); }
   else if (v === "receive"){ sv("ar", "pay"); go("receivables"); }
   else if (v === "pay"){ sv("ap", "pay"); go("payables"); }

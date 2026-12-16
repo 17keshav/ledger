@@ -474,3 +474,13 @@ td.t99-cell select,td.t99-cell input:not([type="checkbox"]){display:block;width:
 td.t99-cell label.inline{justify-content:flex-start;color:var(--ink);font-weight:500}
 table.parties input.nm{min-width:150px}
 table.fc-table td.l,table.fc-table th.l{white-space:nowrap;min-width:150px;text-align:left}
+.fa-fields .wide.fa-name{grid-column:span 3}
+table.fa-cats select{max-width:210px}
+table.fa-cats input.nm{min-width:210px}
+table.fa-rep{min-width:1400px}
+table.fa-rep th.amt{white-space:normal;min-width:96px;vertical-align:bottom}
+table.fa-rep tr.fa-grp td{padding-top:14px;border-bottom:0}
+table.fa-rep td.fa-ind{padding-left:18px}
+table.fa-rep tr.fa-sub td{border-top:1px solid var(--rule);font-weight:600}
+table.fa-rep tr.fa-tot td{border-top:2px solid var(--ink)}
+@media (max-width:820px){ .fa-fields .wide.fa-name{grid-column:1 / -1} }

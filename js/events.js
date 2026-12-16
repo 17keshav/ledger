@@ -79,7 +79,16 @@ document.addEventListener("click", ev => {
   else if (act === "rev-open") openReverse(b.dataset.id);
   else if (act === "rev-post") postReverse(b.dataset.id);
   else if (act === "fa-new"){ ui.faForm = faDefaults(); ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
-  else if (act === "fa-edit"){ const a = faById(b.dataset.id); if (!a) return; ui.faForm = {id:a.id, name:a.name, acct:a.acct, accum:a.accum, exp:a.exp, cost:centsToInput(a.cost), salvage:centsToInput(a.salvage), prior:centsToInput(a.prior), date:a.date, from:a.from || "", life:String(a.life), loc:a.loc, dept:a.dept}; ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
+  else if (act === "fa-tab"){ ui.faTab = b.dataset.v; render(); }
+  else if (act === "fa-cat-add") faCatAdd();
+  else if (act === "fa-cat-usual") faCatsAddUsual();
+  else if (act === "fa-cat-del"){ if (faList().some(a => a.cat === b.dataset.id)) return; books.faCats = faCats().filter(c => c.id !== b.dataset.id); ui.faCatMsg = null; persist(); render(); }
+  else if (act === "fa-from"){ if (!faFromPurchase(b.dataset.id, b.dataset.a)){ showNotice("Nothing to add", "That entry has no purchases on a long-term asset account left to add. It may already be in the register."); return; } closeDlg("#ledger"); if (ui.view === "fixed-assets") render(); else go("fixed-assets"); scrollTo(0, 0); }
+  else if (act === "fa-ignore"){ (books.faIgnore ||= []).push(b.dataset.k); persist(); render(); }
+  else if (act === "fa-unignore"){ books.faIgnore = []; persist(); render(); }
+  else if (act === "fa-rep-csv") faRepDownload("csv");
+  else if (act === "fa-rep-xlsx") faRepDownload("xlsx");
+  else if (act === "fa-edit"){ const a = faById(b.dataset.id); if (!a) return; ui.faTab = "register"; ui.faForm = {cat:a.cat || "", src:a.src || "", id:a.id, name:a.name, acct:a.acct, accum:a.accum, exp:a.exp, cost:centsToInput(a.cost), salvage:centsToInput(a.salvage), prior:centsToInput(a.prior), date:a.date, from:a.from || "", life:String(a.life), loc:a.loc, dept:a.dept}; ui.faFormMsg = ""; ui.faMsg = null; render(); scrollTo(0, 0); }
   else if (act === "fa-cancel"){ ui.faForm = null; ui.faFormMsg = ""; render(); }
   else if (act === "fa-save") faSave();
   else if (act === "fa-del"){ const a = faById(b.dataset.id); if (!a || faPosted(a).total || faDisposal(a)) return; if (!armed(b)) return; books.fixedAssets = faList().filter(x => x !== a); if (ui.faForm && ui.faForm.id === a.id) ui.faForm = null; ui.faMsg = {text:`Deleted ${a.name}.`}; persist(); render(); }
@@ -313,7 +322,10 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.dataset.fa === "cat" && ui.faForm){ ui.faForm.cat = t.value; faApplyCat(); render(); return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
+  if (t.dataset.facat){ faCatSet(t); return; }
+  if (t.dataset.farep){ const S = faRepState(), k = t.dataset.farep; if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.fc){ fcState()[t.dataset.fc] = t.value; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }

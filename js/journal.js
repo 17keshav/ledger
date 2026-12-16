@@ -80,12 +80,13 @@ function renderJournal(){
   list = list.slice(0, ui.shown);
   const lbl = l => lineLabel(l) + (l.inv ? `, pays ${l.inv}` : "");
   const dims = l => { const x = [locById(l.loc), deptById(l.dept)].filter(Boolean).map(dimLabel); return x.length ? ` <span class="hint">${esc(x.join(", "))}</span>` : ""; };
+  const faIds = faPurchaseIds();
   const entries = list.map(e => {
     const dr = e.lines.filter(l => l.d), cr = e.lines.filter(l => l.c);
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
         <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
-        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${(e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? `<button class="btn" data-act="email" data-id="${e.id}">Email</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn || e.revOf ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}${revButton(e)}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
+        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${(e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? `<button class="btn" data-act="email" data-id="${e.id}">Email</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn || e.revOf ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}${revButton(e)}${faIds.has(e.id) ? `<button class="btn" data-act="fa-from" data-id="${e.id}" title="Add this purchase to the fixed asset register">Add to fixed assets</button>` : ""}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
       <table class="mini"><tbody>
         ${dr.map(l => `<tr><td>${esc(lbl(l))}${dims(l)}</td><td class="amt">${money(l.d)}</td><td class="amt"></td></tr>`).join("")}
         ${cr.map(l => `<tr><td class="cr">${esc(lbl(l))}${dims(l)}</td><td class="amt"></td><td class="amt">${money(l.c)}</td></tr>`).join("")}
