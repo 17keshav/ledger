@@ -443,6 +443,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.doc && ui.doc){
     const D = ui.doc, k = t.dataset.doc;
     if (k === "dmg" || k === "negOk"){ D[k] = t.checked; docRefresh(); return; }
+    if (k === "matchOk"){ const r = poMatch(D); D.matchOk = t.checked && r ? r.sig : ""; docRefresh(); return; }
     if (k === "loc" || k === "dept"){ const old = D[k]; D[k] = t.value; for (const r of D.lines) if (!r[k] || r[k] === old) r[k] = t.value; render(); return; }
     if (k === "party"){ D.party = t.value; D.apply = ""; render(); return; }
     // Text fields are already up to date from typing; redrawing on blur would interrupt the next click.

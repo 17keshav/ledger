@@ -45,6 +45,10 @@ button,input,select{font:inherit;color:inherit}
 .gs-t{font-weight:600;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gs-a{font-size:.85rem;font-variant-numeric:tabular-nums}
 .gs-s{grid-column:1 / -1;font-size:.76rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po-match.bad{border:1px solid var(--red);border-radius:8px;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+.po-match ul{margin:0;padding-left:20px}
+.po-match.bad{align-items:flex-start}
+.po-match label.inline{display:flex;flex-direction:row;align-items:center;gap:8px;font-weight:600;color:var(--ink)}
 .gs-none{margin:8px;color:var(--muted);font-size:.85rem}
 .status.warn{color:var(--red)}
 .tabs-wrap{flex-basis:100%;display:flex;align-items:stretch;margin-top:6px;min-width:0}

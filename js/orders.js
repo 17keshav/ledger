@@ -151,7 +151,7 @@ function renderOrders(){
     .filter(o => !q || keyOf(o.no).includes(q) || keyOf((partyById(o.party) || {}).name).includes(q) || keyOf(o.memo).includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
   const stat = o => { const s = ordStatus(o), e = s === "done" ? books.entries.find(x => x.id === o.conv) : null;
-    return s === "done" ? `${K.done} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>`
+    return s === "done" ? `${K.done} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
       : s === "closed" ? `<span class="hint">Closed</span>` : o.kind === "qt" && o.due && o.due < TODAY ? `<span class="late">Expired ${esc(fmtDate(o.due, true))}</span>` : "Open"; };
   const rows = list.map(o => { const s = ordStatus(o), p = partyById(o.party);
     return `<tr><td class="l"><strong>${esc(o.no)}</strong></td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>

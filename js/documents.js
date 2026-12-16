@@ -87,6 +87,7 @@ function docCheck(D){
   else if (!total) msg = "Add a line with an amount.";
   else if (s.td !== s.tc) msg = `Out of balance by ${NF.format(Math.abs(s.td - s.tc)/100)}.`;
   else if (s.hdr) msg = s.hdr;
+  if (!msg) msg = poMatchMsg(D);
   return {draft, s, msg, total, taxes};
 }
 function docTaxSummary(chk){
@@ -160,6 +161,7 @@ function renderDocs(){
     <div class="lines-wrap"><table class="lines" style="min-width:${showTax ? 1280 : 1080}px"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">Quantity${REQ}</th><th class="amt">${priceLabel}${REQ}</th>${showTax ? `<th>Sales tax</th><th class="amt">Tax</th>` : ""}<th class="amt">Amount</th><th></th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><td colspan="${showTax ? 9 : 7}"><button class="btn" data-act="doc-addline">Add line</button></td><td class="amt" id="doc-total" style="font-size:1.05rem">${money(chk.total - (chk.taxes || []).reduce((t, x) => t + x.amt, 0), false)}</td><td></td></tr></tfoot></table></div>
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
+    <div id="doc-match">${poMatchHtml(D)}</div>
     ${attBlock(D.att, "doc", "", "Supporting documents")}
     <div class="form-foot"><span class="msg ${chk.msg ? "bad" : "ok"}" id="doc-msg">${esc(chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`)}</span>
       <label class="inline" id="doc-neg" ${chk.s.negfix && chk.msg === chk.s.hdr ? "" : "hidden"}><input type="checkbox" data-doc="negOk" ${D.negOk ? "checked" : ""}> Post anyway</label>
@@ -203,6 +205,7 @@ function docRefresh(){
   const m = $("#doc-msg"); if (m){ m.textContent = chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`; m.className = "msg " + (chk.msg ? "bad" : "ok"); }
   for (const id of ["#doc-save", "#doc-save2"]){ const b = $(id); if (b) b.disabled = !!chk.msg; }
   const n = $("#doc-neg"); if (n) n.hidden = !(chk.s.negfix && chk.msg === chk.s.hdr);
+  const mm = $("#doc-match"); if (mm) mm.innerHTML = poMatchHtml(D);
 }
 function docSave(andNew){
   const D = ui.doc; if (!D) return;
@@ -212,12 +215,13 @@ function docSave(andNew){
     if (ex) D.party = ex.id; else { const np = {id:"p" + uid(), name, kind, terms:null}; books.parties.push(np); D.party = np.id; }
   }
   const chk = docCheck(D); if (chk.msg){ render(); return; }
-  const keep = ui.draft, kind = D.kind;
+  const keep = ui.draft, kind = D.kind, pm = poMatch(D);
   ui.flashId = null; ui.draft = chk.draft; saveDraft();
   const e = books.entries.find(x => x.id === ui.flashId);
   ui.draft = keep && keep !== chk.draft ? keep : null;
   const pp = partyById(D.party);
   const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
+  if (e && pm){ poMatchRecord(D, e, pm); persist(); }
   ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(e.inv || e.cn || {}).no} for ${pp ? pp.name : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? ` ${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.` : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
