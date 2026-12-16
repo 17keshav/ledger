@@ -72,7 +72,7 @@ function render(){
   else if (v === "recurring") main.innerHTML = renderRecurring();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
-    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : periodBar(true, true) + renderSub(sub));
+    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : periodBar(true, true) + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
   else {

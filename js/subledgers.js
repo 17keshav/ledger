@@ -149,7 +149,7 @@ function openParty(sub, pid){
   dlg.innerHTML = `<div class="dlg-head"><h2>${p ? esc(p.name) : `Not assigned to a ${w}`}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body">
       <p class="hint">${p ? (termsOk(p) ? `${S.party} on ${p.terms}-day terms. ` : `${S.party} with no payment terms; ${S.doc}s are due on their ${S.doc} date. `) : `These entries post to the ${S.word} account without a ${w}. Edit them in the Journal to assign one. `}Balance ${money(r.balance,false)} as of ${fmtDate(asOf)}.</p>
-      ${p ? `<div class="dlg-actions"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="${p.id}">${S.docT}</button><button class="btn" data-act="prefill" data-kind="pay" data-sub="${sub}" data-id="${p.id}">Record payment</button></div>` : ""}
+      ${p ? `<div class="dlg-actions"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="${p.id}">${S.docT}</button><button class="btn" data-act="prefill" data-kind="pay" data-sub="${sub}" data-id="${p.id}">Record payment</button>${sub === "ar" && downloads ? `<button class="btn" data-act="stmt-one" data-id="${p.id}" title="A statement for this month to date, as a PDF">Statement</button>` : ""}</div>` : ""}
       ${p ? `<h3>Documents</h3>${attBlock(p.att, "party", p.id, "") || `<p class="hint">No documents.</p>`}` : ""}
       <h3>Open ${S.doc}s</h3>
       ${openRows ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>No.</th><th>Date</th><th>Due</th><th>Description</th><th class="amt">Original</th><th class="amt">Open</th><th class="amt">Status</th></tr></thead><tbody>${openRows}</tbody></table></div>` : `<p class="hint">Nothing open.</p>`}
@@ -196,6 +196,7 @@ function subTabs(sub){
     <button class="btn ${v === "overview" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="overview" aria-pressed="${v === "overview"}">Aging and ${SUBS[sub].doc}s</button>
     <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
+    ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
   </div>`;
 }
 function slState(sub){

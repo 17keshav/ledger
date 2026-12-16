@@ -414,3 +414,13 @@ table.fy-table th:last-child,table.fy-table td:last-child{width:16%}
 table.fy-table tr.sel td{font-weight:600}
 table.fy-table tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent,#3fae7a)}
 table.fy-table th:first-child,table.fy-table td:first-child{padding-left:10px}
+/* Customer statements */
+.sheet.stmt h3{font-size:1rem;margin:22px 0 8px}
+.stmt-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;background:var(--hl);border-radius:6px;padding:12px 14px;margin-top:6px}
+.stmt-sum div{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.stmt-sum span{font-size:.8rem;color:var(--muted)}
+.stmt-sum b{font-size:1.05rem}
+.stmt-sum .due b{color:var(--accent);font-size:1.2rem}
+table.stmt-age{margin-top:12px;min-width:0}
+.stmt-note{margin:18px 0 0}
+.sheet.stmt{margin-top:16px}

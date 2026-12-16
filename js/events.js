@@ -81,6 +81,10 @@ document.addEventListener("click", ev => {
   else if (act === "lock-set") lockSet();
   else if (act === "lock-open"){ if (!armed(b)) return; lockOpen(); }
   else if (act === "aud-csv") auditCsv();
+  else if (act === "stmt-view"){ const S = stmtState(); S.view = S.view === b.dataset.id ? "" : b.dataset.id; render(); }
+  else if (act === "stmt-pdf") stmtPdf([b.dataset.id]);
+  else if (act === "stmt-pdf-all"){ const S = stmtState(); stmtPdf(stmtCustomers(S).map(d => d.p.id)); }
+  else if (act === "stmt-one"){ stmtState(); stmtPdf([b.dataset.id]); }
   else if (act === "rec-new") recStart(b.dataset.id);
   else if (act === "rec-save") recSave();
   else if (act === "rec-cancel"){ ui.recForm = null; ui.recMsg = null; render(); }
@@ -290,6 +294,7 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
   if (t.dataset.rec && ui.recForm){ const k = t.dataset.rec; ui.recForm[k] = t.type === "checkbox" ? t.checked : t.value; ui.recMsg = null; if (k === "every") render(); return; }
   if (t.hasAttribute("data-lockdate")){ ui.lockPick = t.value; ui.lockMsg = null; return; }
   if (t.dataset.bn && ui.budNew){ if (t.dataset.bn === "name" || t.dataset.bn === "pct") return; ui.budNew[t.dataset.bn] = t.type === "checkbox" ? t.checked : t.value; if (t.dataset.bn === "fy" || t.dataset.bn === "start") ui.budUp = null; render(); return; }
