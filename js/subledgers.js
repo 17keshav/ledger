@@ -89,6 +89,9 @@ function renderSub(sub){
       <td class="amt"><input class="terms" inputmode="numeric" data-party="terms" data-id="${p.id}" value="${termsOk(p) ? p.terms : ""}" placeholder="None" aria-label="Payment terms for ${esc(p.name)}, in days"></td>
       ${sub === "ar" && taxRates().length ? `<td><select data-party="tax" data-id="${p.id}" aria-label="Sales tax for ${esc(p.name)}"><option value="">Location default</option>${taxRates().map(r => `<option value="${r.id}" ${p.taxRate === r.id && !p.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${p.taxExempt ? "selected" : ""}>Exempt</option></select>
         ${p.taxExempt ? `<input data-party="cert" data-id="${p.id}" value="${esc(p.taxCert || "")}" placeholder="Certificate no." style="margin-top:4px;width:100%" aria-label="Exemption certificate for ${esc(p.name)}">` : ""}</td>` : ""}
+      <td><input class="pc-email" type="email" data-party="email" data-id="${p.id}" value="${esc(p.email || "")}" placeholder="None" aria-label="Email for ${esc(p.name)}"></td>
+      <td><input class="pc-phone" type="tel" data-party="phone" data-id="${p.id}" value="${esc(p.phone || "")}" placeholder="None" aria-label="Phone for ${esc(p.name)}"></td>
+      <td><textarea class="pc-addr" rows="2" data-party="address" data-id="${p.id}" placeholder="None" aria-label="Address for ${esc(p.name)}">${esc(p.address || "")}</textarea></td>
       <td>${used.has(p.id) ? "" : `<button class="x" data-act="delparty" data-id="${p.id}" aria-label="Delete ${esc(p.name)}">×</button>`}</td></tr>`).join("");
   const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
   const invRows = inv.slice(0, N).map(r => `<tr>
@@ -97,7 +100,22 @@ function renderSub(sub){
       <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
       <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}</td>
       <td>${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}</td></tr>`).join("");
+  const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
+    <section class="panel stack">
+      <h2>Add a ${w}</h2>
+      <div class="addrow party-add">
+        <label class="grow">${S.party} name<input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
+        <label>Terms (days)<input id="np-terms" class="terms" inputmode="numeric" value="${esc(kp.terms || "")}" placeholder="None"></label>
+        <label>Email<input id="np-email" type="email" value="${esc(kp.email || "")}" placeholder="name@example.com"></label>
+        <label>Phone<input id="np-phone" type="tel" value="${esc(kp.phone || "")}" placeholder="Optional"></label>
+      </div>
+      <div class="addrow party-add">
+        <label class="grow">Address<textarea id="np-address" rows="2" placeholder="Street, city, state and ZIP code, on one or more lines">${esc(kp.address || "")}</textarea></label>
+        <button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button>
+      </div>
+      ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
+    </section>
     <article class="panel">
       <h2>${S.title}</h2>
       <p class="hint">As of ${fmtDate(asOf)}. Balances are aged by days past due. Payments that name an ${S.doc} settle that ${S.doc}; other payments settle the oldest open ${S.doc}s first. Select a ${w} to see their statement.</p>
@@ -107,7 +125,7 @@ function renderSub(sub){
         <div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? "The subledger agrees with the general ledger." : `${NF.format(Math.abs(ctrlBal - assigned)/100)} isn’t assigned to a ${w}. Open the unassigned row to see which entries need one.`}</div>
       </div>
       <div class="st-wrap"><table class="aging"><thead><tr><th>${S.party}</th><th>Terms</th>${BUCKETS.map(b => `<th>${b}</th>`).join("")}<th>Balance</th></tr></thead><tbody>
-        ${rows || `<tr><td colspan="8" class="hint">No ${S.parties.toLowerCase()} yet. Add one below, or create one while entering a journal line.</td></tr>`}
+        ${rows || `<tr><td colspan="8" class="hint">No ${S.parties.toLowerCase()} yet. Add one above, or create one while entering an invoice, bill or journal line.</td></tr>`}
         ${unRow}
         <tr class="tot"><td>Total</td><td></td>${tot.map(v => `<td>${money(v,false)}</td>`).join("")}<td>${money(total,false)}</td></tr>
       </tbody></table></div>
@@ -119,22 +137,26 @@ function renderSub(sub){
         ${inv.length > N ? `<div class="more"><button class="btn" data-act="sub-inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
         : `<p class="hint">No ${S.doc}s yet. Create one, or import them from a CSV or Excel file.</p>`}
     </section>
-    <section class="panel">
+    <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
-      <p class="hint">Rename ${S.parties.toLowerCase()} or change their payment terms. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. ${S.parties} with transactions can’t be deleted.</p>
-      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : ""}
-      <div class="addrow">
-        <label class="grow">${S.party} name<input id="np-name" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
-        <label>Terms (days)<input id="np-terms" class="terms" inputmode="numeric" placeholder="None"></label>
-        <button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button>
-      </div>
+      <p class="hint">Change names, payment terms and contact details. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
+      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}<th>Email</th><th>Phone</th><th>Address</th><th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;
 }
+// Contact details: an address (one or more lines), an email and a phone number, printed under the name on invoices,
+// bills and statements.
+const partyContact = p => p ? [...String(p.address || "").split(/\r?\n/), p.email || "", p.phone || ""].map(s => s.trim()).filter(Boolean) : [];
+const emailOk = v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function addParty(sub){
-  const name = $("#np-name").value.trim(), terms = parseInt($("#np-terms").value, 10);
-  if (!name){ $("#np-name").focus(); return; }
-  books.parties.push({id:"p"+uid(), name, kind:SUBS[sub].kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null});
+  const S = SUBS[sub], w = S.party.toLowerCase(), f = id => ($("#" + id) || {value:""}).value.trim();
+  const name = f("np-name"), terms = parseInt(f("np-terms"), 10), email = f("np-email"), phone = f("np-phone"), address = f("np-address");
+  const bad = text => { ui.partyMsg = {sub, bad:true, text, keep:{name, terms:f("np-terms"), email, phone, address}}; render(); };
+  if (!name) return bad(`Enter the ${w}’s name.`);
+  if (books.parties.some(p => p.kind === S.kind && keyOf(p.name) === keyOf(name))) return bad(`There’s already a ${w} called ${name}. Use a different name.`);
+  if (!emailOk(email)) return bad(`“${email}” doesn’t look like an email address. Check it, or leave it blank.`);
+  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null, ...(email ? {email} : {}), ...(phone ? {phone} : {}), ...(address ? {address} : {})});
+  ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`};
   persist(); render();
 }
 function openParty(sub, pid){
@@ -147,7 +169,7 @@ function openParty(sub, pid){
   const openRows = r.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date,true)}</td><td>${fmtDate(o.due,true)}</td><td>${esc(o.memo)}</td><td class="amt">${money(o.amt)}</td><td class="amt">${money(o.open)}</td><td class="amt">${o.late > 0 ? `${o.late} days late` : "Not yet due"}</td></tr>`).join("");
   const dlg = $("#ledger");
   dlg.innerHTML = `<div class="dlg-head"><h2>${p ? esc(p.name) : `Not assigned to a ${w}`}</h2><button class="btn" data-act="close-ledger">Close</button></div>
-    <div class="dlg-body">
+    <div class="dlg-body">${partyContact(p).length ? `<p class="party-contact">${partyContact(p).map(esc).join(" · ")}</p>` : ""}
       <p class="hint">${p ? (termsOk(p) ? `${S.party} on ${p.terms}-day terms. ` : `${S.party} with no payment terms; ${S.doc}s are due on their ${S.doc} date. `) : `These entries post to the ${S.word} account without a ${w}. Edit them in the Journal to assign one. `}Balance ${money(r.balance,false)} as of ${fmtDate(asOf)}.</p>
       ${p ? `<div class="dlg-actions"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="${p.id}">${S.docT}</button><button class="btn" data-act="prefill" data-kind="pay" data-sub="${sub}" data-id="${p.id}">Record payment</button>${sub === "ar" && downloads ? `<button class="btn" data-act="stmt-one" data-id="${p.id}" title="A statement for this month to date, as a PDF">Statement</button>` : ""}</div>` : ""}
       ${p ? `<h3>Documents</h3>${attBlock(p.att, "party", p.id, "") || `<p class="hint">No documents.</p>`}` : ""}

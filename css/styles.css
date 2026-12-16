@@ -424,3 +424,10 @@ table.fy-table th:first-child,table.fy-table td:first-child{padding-left:10px}
 table.stmt-age{margin-top:12px;min-width:0}
 .stmt-note{margin:18px 0 0}
 .sheet.stmt{margin-top:16px}
+/* Customers and vendors: the add form at the top, and contact details in the list */
+.party-add{align-items:end;flex-wrap:wrap}
+.party-add textarea{width:100%;resize:vertical;min-height:58px;margin-top:0}
+table.parties input.pc-email{min-width:190px}
+table.parties input.pc-phone{min-width:120px}
+table.parties textarea.pc-addr{min-width:200px;width:100%;resize:vertical;font:inherit;font-size:.85rem;min-height:0;height:52px;margin-top:0;padding:5px 8px}
+textarea[data-stmt="note"]{min-height:58px}

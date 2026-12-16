@@ -40,7 +40,7 @@ function stmtHtml(d){
   const rows = d.lines.map(l => `<tr><td>${fmtDate(l.date, true)}</td><td>${esc(l.what)}${l.memo ? `<span class="hint"> · ${esc(l.memo)}</span>` : ""}</td><td class="amt">${l.charge ? NF.format(l.charge/100) : ""}</td><td class="amt">${l.paid ? NF.format(l.paid/100) : ""}</td><td class="amt">${money(l.bal, false)}</td></tr>`).join("");
   const open = d.ag.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date, true)}</td><td>${fmtDate(o.due, true)}</td><td class="amt">${NF.format(o.amt/100)}</td><td class="amt">${NF.format(o.open/100)}</td><td class="amt">${o.late > 0 ? o.late : ""}</td></tr>`).join("");
   return `<article class="sheet stmt"><header class="st-head"><div class="co">${esc(books.company)}</div><h1>Statement</h1>
-      <div class="per">${esc(d.p.name)}<br>${fmtDate(d.from)} to ${fmtDate(d.to)} · ${esc(stmtTerms(d.p))}</div></header>
+      <div class="per"><strong>${esc(d.p.name)}</strong>${partyContact(d.p).map(l => `<br>${esc(l)}`).join("")}<br>${fmtDate(d.from)} to ${fmtDate(d.to)} · ${esc(stmtTerms(d.p))}</div></header>
     <div class="stmt-sum"><div><span>Balance forward</span><b>${money(d.fwd, false)}</b></div><div><span>Invoiced</span><b>${NF.format(d.charged/100)}</b></div><div><span>Payments and credits</span><b>${NF.format(d.paid/100)}</b></div><div class="due"><span>Balance due</span><b>${money(d.close, false)}</b></div></div>
     <h3>Activity</h3>
     <div class="st-wrap"><table class="ledger"><thead><tr><th>Date</th><th>Description</th><th class="amt">Invoiced</th><th class="amt">Paid</th><th class="amt">Balance</th></tr></thead><tbody>
@@ -96,8 +96,9 @@ async function stmtPdf(pids){
     for (const [k, v] of [["Statement date", fmtDate(d.to)], ["Period", `${fmtDate(d.from)} to ${fmtDate(d.to)}`], ["Terms", stmtTerms(d.p)]]){ doc.setTextColor(...muted); T(k, W - M - 190, y); doc.setTextColor(...ink); T(v, W - M, y, {align:"right"}); y += 15; }
     doc.setTextColor(...muted); T("Statement for", M, 104);
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(d.p.name, M, 121);
+    doc.setFont("helvetica","normal"); doc.setFontSize(9.5); let cy = 137; for (const ln of partyContact(d.p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
     // Summary band
-    y = 166; doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 16, W - 2*M + 12, 40, "F");
+    y = Math.max(166, cy + 22); doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 16, W - 2*M + 12, 40, "F");
     const sw = (W - 2*M) / 4;
     [["Balance forward", $m(d.fwd)], ["Invoiced", $m(d.charged)], ["Payments and credits", $m(d.paid)], ["Balance due", $m(d.close)]].forEach(([k, v], i) => {
       const x = M + sw * (i + 1) - 6; doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted); T(k, x, y - 2, {align:"right"});

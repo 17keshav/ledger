@@ -498,6 +498,8 @@ document.addEventListener("change", ev => {
     if (t.dataset.party === "name"){ p.name = t.value.trim() || p.name; t.value = p.name; }
     else if (t.dataset.party === "tax"){ if (t.value === "exempt"){ p.taxExempt = true; delete p.taxRate; } else { delete p.taxExempt; if (t.value) p.taxRate = t.value; else delete p.taxRate; } }
     else if (t.dataset.party === "cert"){ p.taxCert = t.value.trim(); }
+    else if (t.dataset.party === "email"){ const v = t.value.trim(); if (!emailOk(v)){ ui.partyMsg = {sub:p.kind === "customer" ? "ar" : "ap", bad:true, text:`“${v}” doesn’t look like an email address, so ${p.name}’s email wasn’t changed. Check it, or clear the box.`}; render(); return; } if (v) p.email = v; else delete p.email; ui.partyMsg = null; }
+    else if (t.dataset.party === "phone" || t.dataset.party === "address"){ const v = t.value.trim(); if (v) p[t.dataset.party] = v; else delete p[t.dataset.party]; }
     else { const v = t.value.trim(), n = parseInt(v,10); if (!v) p.terms = null; else if (isFinite(n) && n >= 0 && n <= 365) p.terms = n; t.value = termsOk(p) ? p.terms : ""; }
     persist(); render();
   }

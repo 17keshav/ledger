@@ -50,7 +50,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 - `recurring`: `{id, name, kind "je"|"ar"|"ap", every "week"|"month"|"quarter"|"year", start, n, made, last, end?, auto?, src:{memo, lines, dueDays, billNo, from}}`.
   Occurrence k is `recDate(r, k)`; n counts occurrences created or skipped. Entries made from one carry `rec` (its id). Schedules with `auto`
   are created by `recAuto()` when a company opens.
-- Also: `parties` (customers and vendors, with terms and tax settings), `locations`, `departments` (3-digit codes), `items`,
+- Also: `parties` (customers and vendors: `{id, name, kind, terms, email?, phone?, address?}` plus tax settings; `partyContact()` gives the lines printed under the name on invoices, bills and statements), `locations`, `departments` (3-digit codes), `items`,
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 
 ## Invariants (keep these true)

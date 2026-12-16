@@ -106,8 +106,11 @@ async function invoicePdf(id){
   doc.setTextColor(...muted); T(ar ? (credit ? "Credit to" : "Bill to") : "Vendor", M, 104);
   doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(p ? p.name : "Not assigned", M, 121);
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
-  if (e.memo){ doc.setTextColor(...muted); doc.text(doc.splitTextToSize(pdfText(e.memo), 260), M, 139); }
-  y = Math.max(y, 160) + 14;
+  // The customer's or vendor's address, email and phone, under the name; then the description.
+  let cy = 137;
+  doc.setTextColor(...ink); for (const ln of partyContact(p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
+  if (e.memo){ const ls = doc.splitTextToSize(pdfText(e.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + (cy > 137 ? 6 : 2)); cy += 13 * ls.length + 6; }
+  y = Math.max(y, cy, 160) + 14;
   const cols = [M, M + 180, M + 300, M + 392, W - M];
   const head = () => {
     doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
