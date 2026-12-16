@@ -16,20 +16,28 @@ function faPosted(a){
     for (const l of e.lines) if (l.fa === a.id && l.a === a.accum){ const v = l.c - l.d; by.set(e.dep, (by.get(e.dep) || 0) + v); total += v; } }
   return {by, total};
 }
-// Every period of the asset's life: {start, end, name, amt, posted, before (covered by prior depreciation), after (after disposal)}.
+// The share of its first fiscal period an asset is in service for: the days from the in-service date to the period's end,
+// over the days in the period (1 when it starts on the period's first day).
+function faFirstShare(a){
+  const p = faPeriodAt(a.date), days = daysBetween(p.start, p.end) + 1, left = daysBetween(a.date, p.end) + 1;
+  return {left, days, f:Math.min(1, Math.max(0, left / days))};
+}
+// Every period of the asset's life: {start, end, name, amt, w (weight), posted, before (covered by prior depreciation), after (after disposal)}.
+// Straight line by period, with the first period prorated by the days left in it; the part of a period that leaves over falls in one
+// extra period at the end, so the life still adds up to its months. What is left to depreciate is spread over the open periods by weight.
 function faSchedule(a){
-  const P = []; let p = faPeriodAt(a.date);
-  for (let i = 0; i < a.life; i++){ P.push(p); p = faNextPeriod(p); }
+  const {f} = faFirstShare(a), n = a.life + (f < 1 ? 1 : 0), P = []; let p = faPeriodAt(a.date);
+  for (let i = 0; i < n; i++){ P.push({...p, w:i === 0 ? f : (f < 1 && i === n - 1 ? 1 - f : 1)}); p = faNextPeriod(p); }
   const posted = faPosted(a), disp = faDisposal(a), from = faPeriodAt(a.from || a.date).start;
   let remaining = a.cost - a.salvage - (a.prior || 0) - posted.total;
   const open = P.filter(x => x.start >= from && !posted.by.has(x.end) && !(disp && x.end >= disp.date));
-  let left = open.length;
+  let wLeft = open.reduce((t, x) => t + x.w, 0), nLeft = open.length;
   return P.map(x => {
     const before = x.start < from, after = !!(disp && x.end >= disp.date) && !posted.by.has(x.end);
     let amt = 0, isPosted = posted.by.has(x.end);
     if (isPosted) amt = posted.by.get(x.end);
-    else if (!before && !after && left > 0){ amt = Math.round(remaining / left); remaining -= amt; left--; }
-    return {start:x.start, end:x.end, name:x.name, amt, posted:isPosted, before, after};
+    else if (!before && !after && nLeft > 0){ amt = nLeft === 1 ? remaining : Math.round(remaining * x.w / wLeft); remaining -= amt; wLeft -= x.w; nLeft--; }
+    return {start:x.start, end:x.end, name:x.name, w:x.w, amt, posted:isPosted, before, after};
   });
 }
 // Depreciation not yet posted for periods that have ended (through asOf), by period end: [{end, name, items:[{a, amt}]}].
@@ -74,7 +82,7 @@ function faFormHtml(){
   const acctSel = (k, label, hint) => `<label>${label}<select data-fa="${k}" ${posted ? "disabled" : ""}>${accountOptions(f[k])}</select>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
   return `<section class="panel stack" id="fa-form">
     <h2>${a ? `Change ${esc(a.name)}` : "Add a fixed asset"}</h2>
-    <p class="hint" style="margin:0">Record the purchase itself as a bill or journal entry to the cost account, as usual. This register works out the depreciation and posts it each period, using straight line over the asset’s useful life.</p>
+    <p class="hint" style="margin:0">Record the purchase itself as a bill or journal entry to the cost account, as usual. This register works out the depreciation and posts it each period, using straight line over the asset’s useful life. The first period is prorated by the days left in it from the in-service date, and the rest of that period’s share is taken in one extra period at the end.</p>
     ${f.src && books.entries.find(e => e.id === f.src) ? `<p class="hint" style="margin:0">From ${esc((e => e.inv ? `${e.inv.kind === "ap" ? "bill" : "invoice"} ${e.inv.no} (${e.no})` : e.no)(books.entries.find(e => e.id === f.src)))}, dated ${esc(fmtDate(books.entries.find(e => e.id === f.src).date))}.</p>` : ""}
     <div class="fields fa-fields">
       <label class="wide fa-name">Name<input data-fa="name" value="${esc(f.name)}" placeholder="For example, Probat roaster"></label>
@@ -172,7 +180,7 @@ function faSchedDialog(id){
     return `<tr class="${r.before || r.after ? "zero" : ""}"><td class="l">${esc(r.name)}</td><td>${fmtDate(r.end, true)}</td><td class="amt">${r.before || r.after ? "–" : NF.format(r.amt/100)}</td><td class="amt">${r.before ? "–" : NF.format(acc/100)}</td><td class="amt">${r.before ? "–" : NF.format((a.cost - acc)/100)}</td><td>${st}</td></tr>`; }).join("");
   const dlg = $("#ledger");
   dlg.innerHTML = `<div class="dlg-head"><h2>${esc(a.name)}: depreciation schedule</h2><button class="btn" data-act="close-ledger">Close</button></div>
-    <div class="dlg-body"><p class="hint">Cost ${NF.format(a.cost/100)}, salvage ${NF.format(a.salvage/100)}, ${a.life} months from ${fmtDate(a.date)}, straight line.${a.prior ? ` ${NF.format(a.prior/100)} was recorded before Ledger.` : ""}</p>
+    <div class="dlg-body"><p class="hint">Cost ${NF.format(a.cost/100)}, salvage ${NF.format(a.salvage/100)}, ${a.life} months from ${fmtDate(a.date)}, straight line.${(s => s.f < 1 ? ` The first period counts ${s.left} of its ${s.days} days; the rest falls in ${esc(sch[sch.length - 1].name)}.` : "")(faFirstShare(a))}${a.prior ? ` ${NF.format(a.prior/100)} was recorded before Ledger.` : ""}</p>
     <table class="ledger hist"><thead><tr><th class="l">Period</th><th>Ends</th><th class="amt">Depreciation</th><th class="amt">Accumulated</th><th class="amt">Book value</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
 }
