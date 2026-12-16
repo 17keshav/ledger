@@ -33,7 +33,7 @@ document.addEventListener("click", ev => {
   else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; reportDefaults(); persist(); go("profit-and-loss"); }
   else if (act === "create") createCompany(!!b.dataset.import);
   else if (act === "cal-sunday"){ const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (s && s.start) s.start = addDays(s.start, -DOW(s.start)); render(); }
-  else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }
+  else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; const lk = calLockErr(calFromDraft(s)); if (lk){ showNotice("The calendar wasn’t changed", lk); return; } books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }
   else if (act === "cal-reset"){ ui.calDraft = null; render(); }
   else if (act === "erase"){ if (lockDate() && books.entries.some(e => isLocked(e.date))){ showNotice("Entries weren’t erased", lockErr(lockDate())); return; } if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
   else if (act === "preset"){ setPreset(b.dataset.preset); render(); }

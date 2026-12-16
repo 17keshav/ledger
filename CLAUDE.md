@@ -52,8 +52,9 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 
 ## Invariants (keep these true)
 
-- `persist()` calls `auditCheck()` first: it compares the entries with the snapshot from the last save, refuses (and puts the entries back)
-  any change that touches a closed period, and records the rest. Forms also check `lockErr()` up front so people see why.
+- `persist()` calls `auditCheck()` first: it compares the entries, accounts, categories and calendar with the snapshot from the last save, refuses (and puts them back)
+  any change that touches a closed period (an entry dated in it; the category, header or EBITDA tracking of an account with entries in it;
+  a calendar that moves its fiscal months), and records the rest. Forms also check `lockErr()` up front so people see why.
 - Every entry balances, and each location balances on its own (`icPairs`/`icLines` add intercompany lines).
 - Inventory valued by FIFO equals the inventory accounts in the general ledger. `revalueInventory()` replays all stock movements in
   date order on every `persist()` and rewrites the automatic lines.
