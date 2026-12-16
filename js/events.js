@@ -106,6 +106,10 @@ document.addEventListener("click", ev => {
   else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
   else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done") return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
   else if (act === "ro-create") roCreate();
+  else if (act === "ord-pdf") ordPdf(b.dataset.id);
+  else if (act === "ord-email") openOrdEmail(b.dataset.id);
+  else if (act === "ord-em-open") ordEmailSend(b.dataset.id, false);
+  else if (act === "ord-em-share") ordEmailSend(b.dataset.id, true);
   else if (act === "fa-template") saveFile("fixed-assets-import-template.csv", csvBlob(FA_TEMPLATE));
   else if (act === "fa-post") faPostDue();
   else if (act === "fa-disp") faDispDialog(b.dataset.id);

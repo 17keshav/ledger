@@ -155,9 +155,10 @@ function renderOrders(){
       : s === "closed" ? `<span class="hint">Closed</span>` : o.kind === "qt" && o.due && o.due < TODAY ? `<span class="late">Expired ${esc(fmtDate(o.due, true))}</span>` : "Open"; };
   const rows = list.map(o => { const s = ordStatus(o), p = partyById(o.party);
     return `<tr><td class="l"><strong>${esc(o.no)}</strong></td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>
-      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}</td>
+      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}${o.emailed ? ` <span class="hint" title="Last emailed ${esc(fmtDate(o.emailed))}">· Emailed ${esc(fmtDate(o.emailed, true))}</span>` : ""}</td>
       <td class="amt" style="white-space:nowrap">${s === "open" ? `<button class="btn mini-btn primary" data-act="ord-convert" data-id="${o.id}">${K.make}</button> <button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">Change</button> <button class="btn mini-btn" data-act="ord-close" data-id="${o.id}">Close</button>`
         : s === "closed" ? `<button class="btn mini-btn" data-act="ord-reopen" data-id="${o.id}">Reopen</button>` : `<button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">View</button>`}
+        ${downloads ? ` <button class="btn mini-btn" data-act="ord-pdf" data-id="${o.id}">PDF</button>` : ""} <button class="btn mini-btn" data-act="ord-email" data-id="${o.id}">Email</button>
         ${s !== "done" ? ` <button class="btn mini-btn danger" data-act="ord-del" data-id="${o.id}">Delete</button>` : ""}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${tabs}
     ${S.done ? `<p class="msg ok" style="margin:0">${esc(S.done)}</p>` : ""}
