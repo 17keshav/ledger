@@ -210,7 +210,8 @@ async function boot(){
   // Books made before companies existed become the first company.
   if (books && !coReg){ coReg = {list:[{id:coId, name:books.company}]}; saveReg(); }
   readHash();
-  if (books && ui.preset) setPreset(ui.preset);
+  if (books && isReport(ui.view)) reportDefaults();
+  else if (books && ui.preset) setPreset(ui.preset);
   render();
 }
 

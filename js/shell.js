@@ -143,6 +143,9 @@ function presetRange(k){
   if (k === "all"){ const ds = books.entries.map(e => e.date); return {from: ds.length ? ds[0] : fy.start, to: ds.length && ds[ds.length-1] > TODAY ? ds[ds.length-1] : TODAY}; }
   return {from:fy.start, to:TODAY};
 }
+// Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.
+const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
+function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.gl = null; setPreset("month"); }
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets
@@ -151,15 +154,17 @@ function fiscalPickers(attr, from, to, asOf){
   const fy = fiscalYearOf(asOf ? to : from), match = m => asOf ? to === m.end : (from === m.start && to === m.end);
   const full = asOf ? to === fy.end : (from === fy.start && to === fy.end), mo = asOf && full ? null : fy.months.find(match);
   const hasYtd = TODAY >= fy.start && TODAY < fy.end, ytd = hasYtd && !mo && (asOf ? to === TODAY : (from === fy.start && to === TODAY));
+  const curM = hasYtd && !asOf ? fy.months.find(m => TODAY >= m.start && TODAY < m.end) : null, ptd = !!curM && !mo && from === curM.start && to === TODAY;
   const first = fiscalYearOf(firstDate() < TODAY ? firstDate() : TODAY), last = fiscalYearOf(fiscalYearOf(TODAY).nextStart), years = [];
   for (let y = first; y.start <= last.start; y = fiscalYearOf(y.nextStart)) years.push(y);
   if (!years.some(y => y.start === fy.start)) years.push(fy);
   years.sort((a, b) => b.start.localeCompare(a.start));
   const range = r => `${r.start}|${r.end}`;
   const yOpts = years.map(y => `<option value="${range(mo ? y.months[mo.n - 1] : y)}" ${y.start === fy.start ? "selected" : ""}>${esc(y.label)}</option>`).join("");
-  const mOpts = (!mo && !full && !ytd ? `<option value="" selected disabled>Custom dates</option>` : "")
+  const mOpts = (!mo && !full && !ytd && !ptd ? `<option value="" selected disabled>Custom dates</option>` : "")
     + `<option value="${range(fy)}" ${full ? "selected" : ""}>Full year</option>`
     + (hasYtd ? `<option value="${fy.start}|${TODAY}" ${ytd ? "selected" : ""}>Year to date</option>` : "")
+    + (curM ? `<option value="${curM.start}|${TODAY}" ${ptd ? "selected" : ""}>${esc(curM.label)} to date</option>` : "")
     + fy.months.map(m => `<option value="${range(m)}" ${mo === m ? "selected" : ""}>${esc(m.label)}: ${fmtDate(m.start,true)} to ${fmtDate(m.end,true)}</option>`).join("");
   return `<label>Fiscal year<select ${attr} aria-label="Fiscal year">${yOpts}</select></label><label>Fiscal month<select ${attr} aria-label="Fiscal month">${mOpts}</select></label>`;
 }

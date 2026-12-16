@@ -64,7 +64,8 @@ general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, 
 home, budgets, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
-`render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. The tab bar shows `VIEWS`, with
+`render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. Opening a report (from the menu, a Home
+shortcut, page load or the sample) calls `reportDefaults()`: this period, all locations and departments, no comparison, detail view. The tab bar shows `VIEWS`, with
 the drop-down menus (Create, Reports, Settings) defined in `TAB_MENUS` in `js/state.js`. Event handling is delegated:
 one click, input and change listener on `document`, keyed by `data-act` and other `data-*` attributes.
 Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` (saving); `draftState`, `saveDraft`,

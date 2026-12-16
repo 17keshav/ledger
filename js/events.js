@@ -14,7 +14,7 @@ function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
-  if (act === "go"){ closeTabMenus(); ui.addingCompany = false; go(b.dataset.view); }
+  if (act === "go"){ closeTabMenus(); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
@@ -22,9 +22,9 @@ document.addEventListener("click", ev => {
   else if (act === "co-open") switchCompany(b.dataset.id);
   else if (act === "co-remove"){ if (!armed(b)) return; removeCompany(b.dataset.id); }
   else if (act === "tabs-scroll"){ const n = $("#tabs"); n.scrollBy({left:+b.dataset.v * Math.max(120, n.clientWidth * 0.7)}); }
-  else if (act === "sample" && books && ui.addingCompany){ startNewCompany(sampleBooks()).then(() => { ui.loc = ""; ui.dept = ""; setPreset("ytd"); persist(); go("profit-and-loss"); render(); }); }
-  else if (act === "sample" && !books){ startNewCompany(sampleBooks()).then(() => { setPreset("ytd"); persist(); go("profit-and-loss"); render(); }); }
-  else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; ui.loc = ""; ui.dept = ""; setPreset("ytd"); persist(); go("profit-and-loss"); }
+  else if (act === "sample" && books && ui.addingCompany){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
+  else if (act === "sample" && !books){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
+  else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; reportDefaults(); persist(); go("profit-and-loss"); }
   else if (act === "create") createCompany(!!b.dataset.import);
   else if (act === "cal-sunday"){ const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (s && s.start) s.start = addDays(s.start, -DOW(s.start)); render(); }
   else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }

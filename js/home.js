@@ -112,10 +112,10 @@ function renderHome(){
 // Where each Home link goes.
 function homeGo(v){
   const sv = (sub, k) => { ui.subView = {...(ui.subView || {}), [sub]:k}; };
-  if (v === "cash") go("balance-sheet");
+  if (v === "cash"){ reportDefaults(); go("balance-sheet"); }
   else if (v === "ar"){ sv("ar", "overview"); go("receivables"); }
   else if (v === "ap"){ sv("ap", "overview"); go("payables"); }
-  else if (v === "pl"){ const fi = fiscalInfo(TODAY), mo = fi.fy.months.find(m => m.n === fi.period); if (mo){ ui.from = mo.start; ui.to = TODAY; ui.preset = "month"; savePeriod(); } go("profit-and-loss"); }
+  else if (v === "pl"){ reportDefaults(); go("profit-and-loss"); }
   else if (v === "low"){ const S = invState(); S.tab = "stock"; S.low = true; go("inventory"); }
   else if (v === "bank") go("bank-import");
   else if (v === "new-inv" || v === "new-bill"){ ui.doc = newDoc(v === "new-inv" ? "ar" : "ap"); ui.docDone = ""; go("documents"); }
