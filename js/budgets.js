@@ -10,6 +10,8 @@ const budAccounts = () => postable().filter(a => CATS[a.cat].pl);
 const BUD_SECS = [["rev","Revenue"],["cogs","Cost of sales"],["opex","Operating expenses"],["oinc","Other income"],["oexp","Other expenses"]];
 const budSign = k => k === "rev" || k === "oinc" ? 1 : -1;   // how a section counts toward net income
 const budTotal = l => l.m.reduce((t, v) => t + (v || 0), 0);
+// A location or department with budget amounts counts as used, so it can't be deleted while those amounts exist.
+const budUsesDim = id => (books.budgets || []).some(b => b.lines.some(l => (l.loc === id || l.dept === id) && l.m.some(v => v)));
 const budCodeOf = id => { const x = books.locations.find(l => l.id === id) || books.departments.find(d => d.id === id); return x ? x.code : ""; };
 
 // The budget compared on the P&L: the one chosen, else the one for the fiscal year of the To date, else the newest.
@@ -70,6 +72,8 @@ function renderBudgets(){
         ${downloads ? `<button class="btn mini-btn" data-act="bud-xlsx" data-id="${b.id}">Excel</button><button class="btn mini-btn" data-act="bud-csv" data-id="${b.id}">CSV</button>` : ""}
         <button class="btn mini-btn danger" data-act="bud-del" data-id="${b.id}">Delete</button></td></tr>`; }).join("");
   const n = ui.budNew || (ui.budNew = {name:"", fy:fiscalYearOf(TODAY).start, start:"blank", src:fiscalYearOf(addDays(fiscalYearOf(TODAY).start, -1)).start, pct:"0", split:false});
+  // The year to copy from must be one the list offers: the latest before the new budget's year, else the earliest.
+  if (!years.some(y => y.start === n.src)) n.src = (years.find(y => y.start < n.fy) || years[years.length - 1]).start;
   const yOpt = (sel, all) => (all || years).map(y => `<option value="${y.start}" ${sel === y.start ? "selected" : ""}>${esc(y.label)}</option>`).join("");
   const up = ui.budUp && ui.budUp.target === "new" ? ui.budUp : null;
   return `<div class="acc-grid">
@@ -210,7 +214,9 @@ function budCreate(){
   if (list.some(b => b.name.trim().toLowerCase() === name.toLowerCase() && b.fy === fy.start)){ ui.budMsg = {bad:true, text:`There’s already a budget called ${name} for ${fy.label}. Give this one a different name.`}; render(); return; }
   let lines = [];
   if (n.start === "actuals"){
-    const src = fiscalYearOf(n.src), f = 1 + (Number(String(n.pct).replace(/[%\s]/g, "")) || 0) / 100, by = new Map();
+    const pctText = String(n.pct).replace(/[%\s]/g, ""), pct = pctText === "" ? 0 : Number(pctText);
+    if (!isFinite(pct)){ ui.budMsg = {bad:true, text:`“${n.pct}” isn’t a percentage. Type a number such as 5 or -10, or 0 to copy the amounts as they are.`}; render(); return; }
+    const src = fiscalYearOf(n.src), f = 1 + pct / 100, by = new Map();
     for (const e of books.entries){
       if (e.date < src.start || e.date > src.end) continue;
       const i = src.months.findIndex(m => e.date >= m.start && e.date <= m.end); if (i < 0) continue;
@@ -223,6 +229,7 @@ function budCreate(){
       }
     }
     lines = [...by.values()].map(l => ({...l, m:l.m.map(v => Math.round(v * f))})).filter(l => l.m.some(v => v));
+    if (!lines.length){ ui.budMsg = {bad:true, text:`There are no income or expense results in ${src.label} to copy. Choose a year with entries, or start from nothing.`}; render(); return; }
   } else if (n.start === "upload"){
     if (!budUpOk(ui.budUp)) return;
     lines = ui.budUp.lines;

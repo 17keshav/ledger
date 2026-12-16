@@ -58,7 +58,7 @@ function reportCols(noElim){
   return [{label:"USD", single:true}];
 }
 // The dimension laid out in columns, if any: comparing by location or department, or a budget comparison split by one.
-const colsBy = () => ui.cmp === "loc" || ui.cmp === "dept" ? ui.cmp : ui.cmp === "bud" && (ui.budBy === "loc" || ui.budBy === "dept") ? ui.budBy : "";
+const colsBy = () => ui.cmp === "loc" || ui.cmp === "dept" ? ui.cmp : ui.cmp === "bud" && (ui.budBy === "loc" || ui.budBy === "dept") && books && budgets().length ? ui.budBy : "";
 const colFilter = c => l => (c.loc ? l.loc === c.loc : (colsBy() === "loc" || !ui.loc || l.loc === ui.loc))
                           && (c.dept ? l.dept === c.dept : (colsBy() === "dept" || !ui.dept || l.dept === ui.dept));
 // Budget comparison columns. Total: Actual, Budget, Variance, Variance %, Full-year budget, Remaining.

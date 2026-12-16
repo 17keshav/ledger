@@ -21,11 +21,11 @@ function renderDims(kind){
       <td><input class="nm" data-dim="${kind}" data-id="${x.id}" value="${esc(x.name)}" aria-label="Name of ${esc(x.name)}"></td>
       <td class="amt">${s.lines.toLocaleString()}</td><td>${s.last ? fmtDate(s.last, true) : "–"}</td>
       <td class="amt">${money(s.rev)}</td><td class="amt">${money(s.ni)}</td>
-      <td>${s.lines || list.length === 1 ? "" : `<button class="x" data-act="deldim" data-kind="${kind}" data-id="${x.id}" aria-label="Delete ${esc(x.name)}">×</button>`}</td></tr>`; }).join("");
+      <td>${s.lines || list.length === 1 || budUsesDim(x.id) ? "" : `<button class="x" data-act="deldim" data-kind="${kind}" data-id="${x.id}" aria-label="Delete ${esc(x.name)}">×</button>`}</td></tr>`; }).join("");
   return `<div class="acc-grid">
     <section class="panel">
       <div class="ent-head"><h2>${title}</h2>${downloads ? `<div class="row"><button class="btn" data-act="dims-xlsx" data-kind="${kind}">Download (Excel)</button><button class="btn" data-act="dims-csv" data-kind="${kind}">Download CSV</button></div>` : ""}</div>
-      <p class="hint">Every journal line is tagged with a ${word}. Codes are 3 digits and editable, and no two locations or departments can share one. ${title} that have been used can’t be deleted. Revenue and net income are for ${fy.label} to date.</p>
+      <p class="hint">Every journal line is tagged with a ${word}. Codes are 3 digits and editable, and no two locations or departments can share one. ${title} that have been used, in entries or in a budget, can’t be deleted. Revenue and net income are for ${fy.label} to date.</p>
       ${ui.dimMsg && ui.dimMsg.kind === kind ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.dimMsg.text)}</p>` : ""}
       <div class="st-wrap"><table class="accts"><thead><tr><th>Code</th><th>Name</th><th class="amt">Lines</th><th>Last used</th><th class="amt">Revenue, ${fy.label}</th><th class="amt">Net income, ${fy.label}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>
