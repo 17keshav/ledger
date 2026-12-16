@@ -152,6 +152,7 @@ function bkActionOptions(r){
 }
 function bkRowProblem(r){
   if (r.bad) return r.bad;
+  if (isLocked(r.date)) return `In a closed period: the books are closed through ${fmtDate(lockDate())}`;
   if (!r.action) return "Choose an account";
   if (r.action.startsWith("a:")){
     const a = acctById(r.action.slice(2)); if (!a) return "Choose an account";

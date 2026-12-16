@@ -35,7 +35,7 @@ document.addEventListener("click", ev => {
   else if (act === "cal-sunday"){ const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (s && s.start) s.start = addDays(s.start, -DOW(s.start)); render(); }
   else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }
   else if (act === "cal-reset"){ ui.calDraft = null; render(); }
-  else if (act === "erase"){ if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
+  else if (act === "erase"){ if (lockDate() && books.entries.some(e => isLocked(e.date))){ showNotice("Entries weren’t erased", lockErr(lockDate())); return; } if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
   else if (act === "preset"){ setPreset(b.dataset.preset); render(); }
   else if (act === "cmp-go"){ ui.cmp = b.dataset.v; savePeriod(); go(b.dataset.view); }
   else if (act === "gl-back"){ const g = glState(); if (g.restore){ ui.loc = g.restore.loc; ui.dept = g.restore.dept; ui.cmp = g.restore.cmp; } go(g.back || "profit-and-loss"); }
@@ -77,7 +77,11 @@ document.addEventListener("click", ev => {
   else if (act === "rmline"){ ui.draft.lines.splice(+b.dataset.i, 1); render(); }
   else if (act === "save") saveDraft();
   else if (act === "att-del"){ if (!armed(b)) return; attRemove(b.dataset.owner, b.dataset.id, b.dataset.aid); }
-  else if (act === "backup") saveFile(`ledger-backup-${TODAY}.json`, backupBlob());
+  else if (act === "backup") doBackup();
+  else if (act === "lock-set") lockSet();
+  else if (act === "lock-open"){ if (!armed(b)) return; lockOpen(); }
+  else if (act === "aud-csv") auditCsv();
+  else if (act === "aud-more"){ ui.audShown = (ui.audShown || 100) + 100; render(); }
   else if (act === "restore-go"){ if (!armed(b)) return; restoreBackup(); }
   else if (act === "restore-cancel"){ ui.restore = null; render(); }
   else if (act === "subview"){ ui.subView = {...(ui.subView || {}), [b.dataset.sub]:b.dataset.v}; render(); }
@@ -155,7 +159,7 @@ document.addEventListener("click", ev => {
   }
   else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); render(); }
   else if (act === "edit") editEntry(b.dataset.id);
-  else if (act === "del"){ if (!armed(b)) return; const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
+  else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }
   else if (act === "sub-inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
   else if (act === "addacc") addAccount();
@@ -200,6 +204,7 @@ let filterTimer = null, glTimer = null;
 function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f.setSelectionRange(pos, pos); } catch(e){} }
 document.addEventListener("input", ev => {
   const t = ev.target;
+  if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
@@ -275,6 +280,8 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", ev => {
   const t = ev.target;
+  if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.hasAttribute("data-lockdate")){ ui.lockPick = t.value; ui.lockMsg = null; return; }
   if (t.dataset.bn && ui.budNew){ if (t.dataset.bn === "name" || t.dataset.bn === "pct") return; ui.budNew[t.dataset.bn] = t.type === "checkbox" ? t.checked : t.value; if (t.dataset.bn === "fy" || t.dataset.bn === "start") ui.budUp = null; render(); return; }
   if (t.dataset.be && ui.budEdit){ const bd = budById(ui.budEdit.id); if (!bd) return;
     if (t.dataset.be === "name"){ const v = t.value.trim(); if (v){ bd.name = v; persist(); render(); } else t.value = bd.name; return; }
@@ -385,7 +392,7 @@ document.addEventListener("change", ev => {
     if (k === "pcmp" || k === "pn"){ ui[k] = t.value; savePeriod(); render(); return; }
     if (k === "cmp" || k === "plView" || k === "budBy"){ ui[k] = t.value; savePeriod(); render(); return; }
     if (k === "pvar"){ ui.pvar = t.checked; savePeriod(); render(); return; }
-    if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
+    if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "trial-balance" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
     if (t.value){ ui[k] = t.value; ui.preset = ""; savePeriod(); render(); }
     return;
   }

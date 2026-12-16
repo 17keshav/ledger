@@ -401,3 +401,9 @@ table.bud-grid tr td:last-child input{font-weight:700}
 table.bud-grid .bud-flag{display:inline-block;margin-left:6px;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:var(--red);color:#fff;font-size:.7rem;font-weight:800}
 table.st tr.colgroup td{font-size:.75rem;font-weight:700;color:var(--ink);text-align:center;padding:2px 6px 3px;border-bottom:1px solid var(--rule)}
 table.st tr.colgroup td:first-child{border-bottom:0}
+/* Change history */
+.aud-det{margin-top:4px}
+.aud-det summary{cursor:pointer;color:var(--muted);font-size:.85rem}
+.aud-det h3{font-size:.9rem;margin:10px 0 4px}
+.audit-lines{min-width:0;font-size:.85rem}
+table.hist>tbody>tr>td{vertical-align:top}

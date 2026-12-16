@@ -5,7 +5,8 @@ A bookkeeping app in HTML, CSS and plain JavaScript, with no build step and no d
 It is published as a website on GitHub Pages at https://17keshav.github.io/ledger/ (public repo 17keshav/ledger, served from main). It started as a Claude artifact; that artifact was deleted and the website is the only version now.
 
 Features: a Home page (cash, receivables, payables, net income, what needs attention, quick actions, a 12-period income and
-expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, general ledger with drill-down;
+expenses chart, recent entries); double-entry journal; P&L (detail and summary views), balance sheet, cash flow, trial balance, general ledger with drill-down;
+closing the books through a date (`books.lockDate`); a change history of every entry added, changed or deleted (`books.audit`, Settings, Change history); a backup reminder on Home;
 comparisons by period, location, department or budget (in total, or side by side by department or location); budgets by account and fiscal period (typed in, copied from actuals, or uploaded); receivables and payables aging and subledgers; receive payments and pay bills;
 bank and credit card CSV import with rules and reconciliation; inventory with FIFO costing, counts, transfers, linking an existing
 balance; invoices, bills, customer credit notes and vendor credits; sales tax with multi-part rates; multiple companies;
@@ -44,11 +45,15 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 - `budgets`: `{id, name, fy (first day of its fiscal year), lines:[{a, loc, dept, m:[12 cents]}]}`. Amounts follow the account's natural side
   (income and expenses both positive). Every line needs a `loc` and a `dept`: there are no whole-company amounts (older lines without them
   still count, and the editor offers to clear them). The P&L counts only whole fiscal periods inside the dates.
+- `lockDate`: entries dated on or before it can't be added, changed or deleted. `audit`: the change history, newest last, capped at 2,000 records
+  (`{t, k "add"|"edit"|"del"|"bulk-…"|"lock"|"unlock"|"restore", w page, id, no, date, memo, amt, b before, a after}`).
 - Also: `parties` (customers and vendors, with terms and tax settings), `locations`, `departments` (3-digit codes), `items`,
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 
 ## Invariants (keep these true)
 
+- `persist()` calls `auditCheck()` first: it compares the entries with the snapshot from the last save, refuses (and puts the entries back)
+  any change that touches a closed period, and records the rest. Forms also check `lockErr()` up front so people see why.
 - Every entry balances, and each location balances on its own (`icPairs`/`icLines` add intercompany lines).
 - Inventory valued by FIFO equals the inventory accounts in the general ledger. `revalueInventory()` replays all stock movements in
   date order on every `persist()` and rewrites the automatic lines.
@@ -61,7 +66,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
 The `js/` files are classic scripts (not modules) that share one global scope, loaded in the order listed in `index.html`:
 basics, chart-of-accounts, state, storage (persistence and companies), calendar (routing and fiscal calendar), shell, statements,
 general-ledger, journal, accounts, settings, subledgers, cash, bank, inventory, sales-tax, documents, import, export, attachments,
-home, budgets, events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
+home, budgets, controls (closed periods, change history, backup reminder), events, and `main.js`, which calls `boot()` last. A function can call one in any file, but top-level code that runs as a
 file loads can only use what earlier files define. Keep that order, and add a new file before `events.js`.
 
 `render()` dispatches on `ui.view` (the URL hash), and each view has a `renderX()` function. Opening a report (from the menu, a Home
@@ -70,7 +75,7 @@ the drop-down menus (Create, Reports, Settings) defined in `TAB_MENUS` in `js/st
 one click, input and change listener on `document`, keyed by `data-act` and other `data-*` attributes.
 Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` (saving); `draftState`, `saveDraft`,
 `draftFromEntry` (the Journal form, which other forms build on); `docToDraft`, `docCheck`, `docSave` (invoices and bills form);
-`subTxns`, `ageItems` (aging); `budSums`, `budFromRows` (budgets); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF` (statements);
+`subTxns`, `ageItems` (aging); `budSums`, `budFromRows` (budgets); `revalueInventory`, `stockSums`; `renderPL`, `renderBS`, `renderCF`, `renderTB` (statements); `auditCheck`, `lockErr`, `renderHistory`, `doBackup` (controls);
 `bkLoad`, `bkPost` (bank import); `buildJournal`, `buildInvoices`, `doImport` (CSV import).
 
 ## Testing

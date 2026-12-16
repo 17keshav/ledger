@@ -264,6 +264,34 @@ function renderBS(){
     : `<div class="st-foot"><span class="dot"></span>The total balances. Some ${ui.cmp === "loc" ? "locations" : "departments"} don’t balance on their own because some entries move amounts between them without intercompany lines.</div>`;
   return sheet("Balance sheet", `As of ${fmtDate(ui.to)}, in ${fy.label}`, b, foot + icNote(ui.to));
 }
+// Trial balance: every account's balance as of a date, in a debit and a credit column. Balance sheet accounts show their
+// balance to date and income and expense accounts the fiscal year to date; earlier years' results show as one retained
+// earnings line, as on the balance sheet. Total debits equal total credits.
+function renderTB(){
+  const to = ui.to, fy = fiscalYearOf(to), pl = plIds();
+  RC = {cols:[{label:"Debit", single:true}, {label:"Credit", single:true}], n:2, base:0, summary:false};
+  ui.drills = [];
+  const all = sums(d => d <= to), yr = sums(d => d >= fy.start && d <= to), prior = sums(d => d < fy.start);
+  let body = "", D = 0, C = 0, reDone = false;
+  const row = (label, raw, k) => { const d = raw > 0 ? raw : 0, c = raw < 0 ? -raw : 0; D += d; C += c; return R.line(label, [d, c], [k, k]); };
+  const pr = pl.reduce((t, id) => t + (prior[id] || 0), 0);
+  const reRow = () => { reDone = true; return pr ? row("Retained earnings, prior years", pr, drill(pl, EARLY, addDays(fy.start, -1), "Retained earnings, prior years", null)) : ""; };
+  for (const a of postable()){
+    // With every location shown, intercompany balances cancel out, as on the consolidated balance sheet.
+    if (a.ic && !ui.loc) continue;
+    const isPl = !!CATS[a.cat].pl;
+    if (isPl && !reDone) body += reRow();
+    const raw = isPl ? (yr[a.id] || 0) : (all[a.id] || 0);
+    if (raw) body += row(acctLabel(a), raw, drill([a.id], isPl ? fy.start : EARLY, to, acctLabel(a), null));
+  }
+  if (!reDone) body += reRow();
+  if (!body) body = R.empty("No balances as of this date");
+  body += R.total("Total", [D, C], null);
+  const foot = D === C
+    ? `<div class="st-foot"><span class="dot"></span>Balanced: total debits equal total credits. Income and expense accounts show ${fy.label} to date. Select any account or amount to see the activity behind it.</div>`
+    : `<div class="st-foot bad"><span class="dot"></span>Out of balance by ${NF.format(Math.abs(D - C)/100)}.${filterNote() ? " Entries that move amounts between locations or departments without intercompany lines can unbalance a filtered view." : " Check for an entry that doesn’t balance."}</div>`;
+  return sheet("Trial balance", `As of ${fmtDate(to)}, in ${fy.label}`, body, foot + (ui.loc ? "" : icNote(to)));
+}
 function cfLabel(a, eff){
   const c = CATS[a.cat], n = lcFirst(a.name);
   if (baseCat(a.cat) === "asset-dep") return `Depreciation, non-cash (${n})`;

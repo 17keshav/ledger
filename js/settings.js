@@ -116,6 +116,7 @@ function renderSetup(){
       <section class="panel stack">
         <h2>Backup and restore</h2>
         <p class="hint" style="margin:0">Download a backup file of all your books: accounts, categories, customers and vendors, locations, departments, calendar and every entry. Restoring a backup replaces what’s here now. Supporting documents stay in file storage and are linked from the backup.</p>
+        ${backupLine()}
         <div class="row">
           ${downloads ? `<button class="btn" data-act="backup">Download backup</button>` : ""}
           <label class="btn">Restore from backup<input type="file" hidden accept=".json,application/json" data-restore></label>
@@ -125,6 +126,7 @@ function renderSetup(){
           <div class="row"><button class="btn danger" data-act="restore-go">Replace my books with this backup</button><button class="btn" data-act="restore-cancel">Cancel</button></div></div>` : ""}
         ${!downloads ? `<p class="hint" style="margin:0">Downloading a backup isn’t available in this view.</p>` : ""}
       </section>
+      ${lockPanel()}
     </div>
     <div class="stack">${companiesPanel()}
     <section class="panel stack">

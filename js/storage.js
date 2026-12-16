@@ -5,13 +5,22 @@
 const LS = "ledger-books-v1", CHUNK = 150000;
 let ref = null, saveTimer = null, writing = false, dirty = false, written = [], writtenItems = [], downloads = null, lsKey = LS;
 function lsGet(key = lsKey){ try { const s = localStorage.getItem(key); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
-function lsSet(b){ try { localStorage.setItem(lsKey, JSON.stringify(b)); } catch(e){} }
+// Returns false when the browser refused, which on the website means the change wasn’t saved anywhere.
+function lsSet(b){ try { localStorage.setItem(lsKey, JSON.stringify(b)); return true; } catch(e){ return false; } }
+let lsFullWarned = false;
 function setStatus(t, warn=false){ const el = $("#status"); el.textContent = t; el.classList.toggle("warn", warn); }
 function persist(){
+  if (!auditCheck()) return;
   try { revalueInventory(); } catch(e){ console.error(e); }
+  auditSnapshot();
   books.savedAt = Date.now();
-  lsSet(books);
-  if (!ref){ setStatus("Saved in this browser"); return; }
+  const kept = lsSet(books);
+  if (!ref){
+    if (kept){ lsFullWarned = false; setStatus("Saved in this browser"); return; }
+    setStatus("Not saved: this browser’s storage is full", true);
+    if (!lsFullWarned){ lsFullWarned = true; showNotice("Your changes couldn’t be saved", "This browser’s storage for this site is full, so your latest changes are only on this screen and will be lost when the page closes. Download a backup now from Settings, Company. Then free up space by removing companies you no longer need, or clearing other sites’ data in your browser settings."); }
+    return;
+  }
   dirty = true; setStatus("Saving…");
   clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
 }
@@ -124,6 +133,7 @@ async function openCompany(id){
   if (books && ((ref && (localNewer || !validBooks(remote))) || upgrade || legacy || dupes)) persist();
   else if (books){ lsSet(books); setStatus(ref ? "Saved" : "Saved in this browser"); }
   else setStatus("");
+  auditSync();
 }
 // Waits for pending saves to the account before another company is opened.
 async function settleSaves(){
@@ -131,7 +141,7 @@ async function settleSaves(){
   for (let i = 0; ref && (dirty || writing) && i < 150; i++){ if (dirty && !writing) await flush(); else await new Promise(r => setTimeout(r, 100)); }
 }
 function resetCompanyUi(){
-  Object.assign(ui, {budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
+  Object.assign(ui, {audQ:"", audK:"", audShown:100, lockMsg:null, lockPick:"", budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
   imp = null; closeDlg("#ledger"); closeDlg("#import");
 }
 async function switchCompany(id){
@@ -194,6 +204,8 @@ async function boot(){
   renderTabs();
   if (window.claude && typeof window.claude.use === "function") window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
   else downloads = browserDownloads;
+  // On the website the books live only in this browser: ask it not to clear them when space runs low.
+  if (!(window.claude && typeof window.claude.use === "function") && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if (window.claude && typeof window.claude.use === "function") window.claude.use("assets").then(a => { assets = a; if (books) render(); }).catch(() => {});
   const res = await withTimeout((async () => {
     const c = await connectDb(); if (!c) return null;

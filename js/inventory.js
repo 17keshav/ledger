@@ -318,6 +318,7 @@ function invLinkView(){
 function postLink(){
   const S = invState(), K = S.link, P = linkPlan(K);
   if (!K.date || !deptById(K.dept)){ S.msg = "Choose the date and department."; render(); return; }
+  if (isLocked(K.date)){ S.msg = lockErr(K.date); render(); return; }
   if (P.probs.length || !P.rows.length){ S.msg = P.probs[0] || "Add at least one item."; render(); return; }
   if (P.rows.some(r => r.v < 0)){ S.msg = "A row would get a negative value; enter unit costs."; render(); return; }
   const lines = [];
@@ -520,6 +521,7 @@ function postMove(kind, M){
   });
   if (probs.length) return {err:probs.slice(0, 3).join("; ")};
   if (!lines.length) return {err:"Add at least one item."};
+  if (isLocked(M.date)) return {err:lockErr(M.date)};
   if (opening){ const tot = lines.reduce((t, l) => t + l.d, 0); if (tot) lines.push({a:obAcct(), d:0, c:tot, loc:M.loc, dept:M.dept}); }
   if (!opening && !M.negOk){
     const have = stockSums(M.date, M.loc), need = new Map(), short = [];
@@ -534,6 +536,7 @@ function postMove(kind, M){
 function postCount(){
   const S = invState(), C = S.count;
   if (!C.date || !locById(C.loc) || !deptById(C.dept)){ S.msg = "Choose the count date, location and department."; render(); return; }
+  if (isLocked(C.date)){ S.msg = lockErr(C.date); render(); return; }
   const by = stockByItem(C.date, C.loc), adj = adjAcct(), lines = [];
   for (const [id, v] of Object.entries(C.counts)){
     const n = parseQty(v), it = itemById(id); if (!it || String(v).trim() === "" || isNaN(n) || n < 0) continue;

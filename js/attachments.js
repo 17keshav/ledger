@@ -82,6 +82,7 @@ async function readBackup(file){
 function restoreBackup(){
   const r = ui.restore; if (!r || !r.books) return;
   books = migrate(JSON.parse(JSON.stringify(r.books)));
+  auditSnapshot(); auditPush({k:"restore", name:r.name});
   ui.restore = null; ui.draft = null; ui.calDraft = null; ui.cash = null; ui.loc = ""; ui.dept = ""; ui.cmp = "";
   setPreset(ui.preset || "ytd"); persist(); render();
   setStatus(`Restored ${r.name}`);

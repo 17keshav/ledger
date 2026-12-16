@@ -173,7 +173,7 @@ function stRead(){
   // Footer notes keep their findings but drop hints about clicking, which mean nothing in a file.
   const foot = [...art.querySelectorAll(".st-foot")].map(f => tx(f).split(/(?<=\.)\s+/).filter(s => !/^(Select|Filter to)\b/.test(s)).join(" ")).filter(Boolean);
   return {co:tx(art.querySelector(".co")), title, per, cols, rows, foot,
-    file:`${ui.view}-${ui.view === "balance-sheet" ? ui.to : `${ui.from}-to-${ui.to}`}`};
+    file:`${ui.view}-${ui.view === "balance-sheet" || ui.view === "trial-balance" ? ui.to : `${ui.from}-to-${ui.to}`}`};
 }
 // "(1,234.00)" → -1234, "12.3%" → 0.123, "–" → blank; anything else stays text.
 function stValue(t){

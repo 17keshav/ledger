@@ -248,6 +248,7 @@ function buildJournal(){
       const ex = byNo.get(keyOf(g.no));
       if (ex){ if (sig && entrySig(ex) === sig) g.status = "dup"; else g.probs.push(`Entry number ${g.no} is already used in your books`); }
     } else if (sig && bySig.has(sig)) g.status = "dup";
+    if (isLocked(g.date)) g.probs.push(`It’s dated in a closed period: the books are closed through ${fmtDate(lockDate())}`);
     if (g.probs.length) g.status = "bad"; else if (!g.status) g.status = "ok";
   }
   const newParties = {}, usedUnknown = new Set(), missingNames = new Set(); let unassigned = 0;
@@ -314,6 +315,7 @@ function buildInvoices(){
       if (ex.date === g.date && exAmt === g.total && exParty && keyOf(exParty.name) === keyOf(g.party)) g.status = "dup";
       else g.probs.push(kind === "ap" ? `Bill number ${g.no} is already used for ${g.party} in your books` : `${D} number ${g.no} is already used in your books`);
     }
+    if (isLocked(g.date)) g.probs.push(`It’s dated in a closed period: the books are closed through ${fmtDate(lockDate())}`);
     if (g.probs.length) g.status = "bad"; else if (!g.status) g.status = "ok";
     if (g.status === "ok"){
       for (const l of g.lines) if (l.key) usedUnknown.add(l.key);

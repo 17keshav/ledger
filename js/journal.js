@@ -148,7 +148,9 @@ function draftState(){
     td += dv; tc += cv;
   }
   let hdr = "";
-  if (!d.no.trim()) hdr = "Enter an entry number.";
+  const lk = lockErr(d.date, d.id ? (books.entries.find(e => e.id === d.id) || {}).date : "");
+  if (lk) hdr = lk;
+  else if (!d.no.trim()) hdr = "Enter an entry number.";
   else if (jeNoTaken(d.no, d.id)) hdr = `Entry number ${d.no.trim()} is already used.`;
   else if (isCredit(d.type)){
     const sub = docSub(d.type), S = SUBS[sub], w = d.type === "cn" ? "credit note" : "return";

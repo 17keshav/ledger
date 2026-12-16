@@ -99,6 +99,7 @@ function renderCash(kind){
 function cashProblem(c, t){
   if (!partyById(c.pid)) return `Choose a ${SUBS[c.kind].party.toLowerCase()}.`;
   if (!c.date) return "Pick a payment date.";
+  if (isLocked(c.date)) return lockErr(c.date);
   if (!c.no.trim()) return "Enter a payment number.";
   if (payNoTaken(c.kind, c.no)) return `${c.kind === "ar" ? "Receipt" : "Payment"} number ${c.no.trim()} is already used.`;
   if (!acctById(c.bank)) return "Choose a bank account.";

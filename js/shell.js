@@ -51,6 +51,7 @@ function render(){
   renderTabs();
   const main = $("#main");
   if (!books || ui.addingCompany){ main.innerHTML = welcome(); return; }
+  auditSync();
   const v = ui.view;
   // Opening the activity behind an amount changes the report filters; put them back when leaving the general ledger, however it's left.
   if (v !== "general-ledger" && ui.gl && ui.gl.restore){ Object.assign(ui, ui.gl.restore); delete ui.gl.restore; ui.gl.back = ""; }
@@ -67,6 +68,7 @@ function render(){
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();
   else if (v === "budgets") main.innerHTML = renderBudgets();
+  else if (v === "history") main.innerHTML = renderHistory();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : periodBar(true, true) + renderSub(sub));
@@ -74,8 +76,8 @@ function render(){
   }
   else {
     // Budgets exist only for the P&L; the balance sheet and cash flow show no comparison while Budget is chosen.
-    const keep = ui.cmp; if (keep === "bud" && v !== "profit-and-loss") ui.cmp = "";
-    try { main.innerHTML = periodBar(v === "balance-sheet") + (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : renderCF()); }
+    const keep = ui.cmp; if ((keep === "bud" && v !== "profit-and-loss") || v === "trial-balance") ui.cmp = "";
+    try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : v === "trial-balance" ? renderTB() : renderCF()); }
     finally { ui.cmp = keep; }
   }
   if (v === "journal") updateTotals();
@@ -176,7 +178,7 @@ const PRESETS = [["month","This period"],["quarter","This quarter"],["ytd","Year
 function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
   const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;
-  const cmp = noDims ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
+  const cmp = noDims || ui.view === "trial-balance" ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
     ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${budgets().map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
       : `<button class="btn" data-act="go" data-view="budgets" style="align-self:end">Create a budget</button>`) : ""}
     ${ui.cmp === "bud" && budgets().length ? `<label>Columns<select data-p="budBy">${opt("", "Total", ui.budBy || "")}${opt("dept", "By department", ui.budBy || "")}${opt("loc", "By location", ui.budBy || "")}</select></label>` : ""}
