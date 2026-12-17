@@ -21,14 +21,16 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
-  if (act === "go"){ closeTabMenus(); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
+  if (act === "nav-group"){ const id = b.dataset.id, m = TAB_MENUS.find(x => x.id === id); if (!m) return; const open = ui.navOpen || (ui.navOpen = {}); open[id] = !(open[id] ?? m.views.includes(ui.view)); renderTabs(); const h = document.querySelector(`#tabs [data-act="nav-group"][data-id="${id}"]`); if (h) h.focus(); return; }
+  if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
+  if (act === "go"){ closeTabMenus(); navOpen(false); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
   else if (act === "co-cancel"){ ui.addingCompany = false; ui.setup = null; render(); }
   else if (act === "co-open") switchCompany(b.dataset.id);
   else if (act === "co-remove"){ if (!armed(b)) return; removeCompany(b.dataset.id); }
-  else if (act === "tabs-scroll"){ const n = $("#tabs"); n.scrollBy({left:+b.dataset.v * Math.max(120, n.clientWidth * 0.7)}); }
+
   else if (act === "sample" && books && ui.addingCompany){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
   else if (act === "sample" && !books){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
   else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; reportDefaults(); persist(); go("profit-and-loss"); }
@@ -628,11 +630,14 @@ document.addEventListener("change", ev => {
   }
 });
 document.addEventListener("keydown", ev => {
+  // Up and down move through the sidebar; Escape closes it on narrow screens.
   const tab = ev.target.closest && ev.target.closest("#tabs button");
-  if (tab && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")){
-    const next = ev.key === "ArrowRight" ? tab.nextElementSibling : tab.previousElementSibling;
-    if (next){ ev.preventDefault(); next.focus(); next.scrollIntoView({block:"nearest", inline:"nearest"}); }
+  if (tab && (ev.key === "ArrowDown" || ev.key === "ArrowUp")){
+    const all = [...document.querySelectorAll("#tabs button")].filter(x => x.offsetParent !== null), i = all.indexOf(tab);
+    const next = all[i + (ev.key === "ArrowDown" ? 1 : -1)];
+    if (next){ ev.preventDefault(); next.focus(); next.scrollIntoView({block:"nearest"}); }
     return;
   }
+  if (ev.key === "Escape" && document.body.classList.contains("nav-open")){ navOpen(false); $("#nav-toggle").focus(); return; }
   if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && ui.view === "journal" && !$("#savebtn")?.disabled){ ev.preventDefault(); saveDraft(); }
 });

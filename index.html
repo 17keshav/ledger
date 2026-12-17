@@ -13,18 +13,16 @@
 <body>
 <header class="top">
   <div class="top-inner">
+    <button class="nav-toggle" id="nav-toggle" data-act="nav-toggle" aria-label="Menu" aria-expanded="false" aria-controls="side-wrap" hidden>&#9776;</button>
     <div class="brand" id="brand">Ledger</div>
     <div class="gsearch" id="gsearch" role="search" hidden><input type="search" id="gs-q" placeholder="Search everything  /" autocomplete="off" aria-label="Search entries, invoices, customers, vendors, items, assets and accounts"><div class="gs-res" id="gs-res" hidden></div></div>
     <div class="status" id="status" role="status"></div>
-    <div class="tabs-wrap" id="tabs-wrap" hidden>
-      <button class="tab-arrow" id="tabs-left" data-act="tabs-scroll" data-v="-1" aria-label="Scroll tabs left" title="Scroll left" hidden>&#8249;</button>
-      <nav class="tabs" id="tabs" aria-label="Views"></nav>
-      <button class="tab-arrow" id="tabs-right" data-act="tabs-scroll" data-v="1" aria-label="Scroll tabs right" title="Scroll right" hidden>&#8250;</button>
-    </div>
   </div>
-  <div id="tab-menus"></div>
 </header>
-<main id="main"><p class="loading">Opening your books…</p></main>
+<div class="shell">
+  <aside class="side" id="side-wrap" hidden><nav class="side-nav" id="tabs" aria-label="Views"></nav></aside>
+  <main id="main"><p class="loading">Opening your books…</p></main>
+</div>
 <dialog id="ledger"></dialog>
 <dialog id="import" aria-label="Import journal entries"></dialog>
 

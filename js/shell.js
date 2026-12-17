@@ -1,10 +1,7 @@
 "use strict";
 /* ---------- Render shell ---------- */
-function updateTabArrows(){
-  const n = $("#tabs"); if (!n) return;
-  $("#tabs-left").hidden = n.scrollLeft <= 1;
-  $("#tabs-right").hidden = n.scrollLeft + n.clientWidth >= n.scrollWidth - 1;
-}
+// The header's height, so the sidebar sits under it.
+function setTopH(){ const h = document.querySelector("header.top"); if (h) document.documentElement.style.setProperty("--top-h", h.offsetHeight + "px"); }
 // Each menu in TAB_MENUS is one tab that opens a list of its views. The lists are popovers, so the scrolling tab bar
 // doesn't clip them. They're made once and only their contents are redrawn, so a redraw doesn't close an open one.
 function placeTabMenu(pop){
@@ -15,15 +12,9 @@ function placeTabMenu(pop){
 }
 const openTabMenu = () => document.querySelector(".tab-pop:popover-open");
 function closeTabMenus(){ const m = openTabMenu(); if (m) m.hidePopover(); }
-for (const m of TAB_MENUS){
-  const pop = document.createElement("div");
-  pop.id = `menu-${m.id}`; pop.className = "tab-pop"; pop.popover = "auto"; pop.setAttribute("aria-label", m.label);
-  pop.addEventListener("beforetoggle", e => { if (e.newState === "open") placeTabMenu(pop); });
-  pop.addEventListener("toggle", e => { if (e.newState === "open"){ placeTabMenu(pop); const f = pop.querySelector('[aria-current="page"]') || pop.querySelector("button"); if (f) f.focus(); } });
-  $("#tab-menus").append(pop);
-}
-$("#tabs").addEventListener("scroll", () => { updateTabArrows(); closeTabMenus(); }, {passive:true});
-window.addEventListener("resize", () => { updateTabArrows(); const m = openTabMenu(); if (m) placeTabMenu(m); });
+window.addEventListener("resize", () => { setTopH(); const m = openTabMenu(); if (m) placeTabMenu(m); });
+// On narrow screens the sidebar slides over the page from the menu button.
+function navOpen(on){ document.body.classList.toggle("nav-open", on); const b = $("#nav-toggle"); if (b) b.setAttribute("aria-expanded", String(on)); }
 // Menus inside a page, such as Download on the statements, open under their button too.
 for (const ev of ["beforetoggle", "toggle"]) document.addEventListener(ev, e => { if (e.newState === "open" && e.target.id === "dl-menu") placeTabMenu(e.target); }, true);
 window.addEventListener("scroll", () => { const m = $("#dl-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }, {passive:true});
@@ -45,23 +36,25 @@ function favToggle(v){
   persist(); renderTabs();
   if (ui.view === "home") render();
   setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
-  const b = document.querySelector(`.tab-pop [data-act="fav-rep"][data-view="${v}"]`); if (b) b.focus();
+  const b = document.querySelector(`#tabs [data-act="fav-rep"][data-view="${v}"]`); if (b) b.focus();
 }
+/* The sidebar: each view, and each menu in TAB_MENUS as a group that opens and closes in place. The group holding the page
+   that's open starts open; ui.navOpen remembers groups opened or closed by hand. */
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
-  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) => {
+  const open = ui.navOpen || (ui.navOpen = {});
+  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k, v]) => {
     const m = menuOf(k);
-    if (!m) return `<button data-act="go" data-view="${k}" ${here(k)}>${v}</button>`;
+    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>`;
     if (k !== m.views[0]) return "";
-    return `<button class="tab-menu" popovertarget="menu-${m.id}" ${m.views.includes(ui.view) && books ? 'aria-current="page"' : ""}>${m.label}<span class="caret" aria-hidden="true">▾</span></button>`;
+    const cur = m.views.includes(ui.view) && !!books, isOpen = open[m.id] ?? cur;
+    return `<div class="side-group"><button class="side-head" data-act="nav-group" data-id="${m.id}" aria-expanded="${isOpen}" aria-controls="side-${m.id}" ${cur && !isOpen ? 'aria-current="true"' : ""}>${m.label}<span class="caret" aria-hidden="true">▸</span></button>
+      <div class="side-sub" id="side-${m.id}" ${isOpen ? "" : "hidden"}>${tabMenuHtml(m, here)}</div></div>`;
   }).join("");
-  for (const m of TAB_MENUS) $(`#menu-${m.id}`).innerHTML = tabMenuHtml(m, here);
-  $("#tabs-wrap").hidden = !books; $("#gsearch").hidden = !books;
-  // Keep the current tab in view, then show an arrow on each side that has more tabs.
-  const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');
-  if (cur && books){ const l = cur.offsetLeft - n.offsetLeft, r = l + cur.offsetWidth;
-    if (l < n.scrollLeft) n.scrollLeft = l - 8; else if (r > n.scrollLeft + n.clientWidth) n.scrollLeft = r - n.clientWidth + 8; }
-  requestAnimationFrame(updateTabArrows);
+  $("#side-wrap").hidden = !books; $("#gsearch").hidden = !books; $("#nav-toggle").hidden = !books;
+  if (!books) navOpen(false);
+  const cur = $("#tabs").querySelector('[aria-current="page"]'); if (cur) cur.scrollIntoView({block:"nearest"});
+  requestAnimationFrame(setTopH);
   let sub = "Ledger";
   if (books){ const fi = fiscalInfo(TODAY); sub = `${fi.fy.label}, period ${fi.period}, week ${fi.week}`; }
   $("#brand").innerHTML = !books ? "Ledger" : `<select class="co-switch" data-cosw aria-label="Company: switch to another company or add one" title="Switch company">${sortByName(coReg ? coReg.list.map(c => c.id === coId ? {...c, name:books.company} : c) : [{id:coId, name:books.company}]).map(c => `<option value="${c.id}" ${c.id === coId ? "selected" : ""}>${esc(c.id === coId ? books.company : c.name)}</option>`).join("")}<option disabled>────</option><option value="__add">Add a company…</option><option value="__manage">Manage companies…</option></select><small>${esc(sub)}</small>`;
