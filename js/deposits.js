@@ -19,10 +19,12 @@ function ufEnsure(){
 // Receipts waiting in Undeposited funds, oldest first: [{e, amt, l (its Undeposited funds line), p (party id)}].
 function ufItems(){
   const A = ufAcct(); if (!A) return [];
-  const done = new Set(); for (const e of books.entries) if (e.dpst) for (const l of e.lines) if (l.ud) done.add(l.ud);
+  // A reversed receipt isn't waiting any more; a reversed deposit puts its receipts back.
+  const reversed = new Set(books.entries.filter(e => e.revOf).map(e => e.revOf));
+  const done = new Set(); for (const e of books.entries) if (e.dpst && !reversed.has(e.id)) for (const l of e.lines) if (l.ud) done.add(l.ud);
   const out = [];
   for (const e of books.entries){
-    if (e.dpst || done.has(e.id)) continue;
+    if (e.dpst || e.revOf || reversed.has(e.id) || done.has(e.id)) continue;
     let amt = 0; for (const l of e.lines) if (l.a === A.id) amt += l.d - l.c;
     if (amt > 0){ const l = e.lines.find(x => x.a === A.id && x.d > 0); out.push({e, amt, l, p:(e.lines.find(x => x.p) || {}).p || ""}); }
   }

@@ -134,10 +134,10 @@ function bkMatch(){
 }
 // Several open invoices of one customer (or bills of one vendor) that add up to the line: those of a customer or vendor named
 // in the description, or else every open one of the only customer or vendor whose open total is exactly the amount.
-function bkMultiDoc(r, n, card, used){
+function bkMultiDoc(r, n, card, used, openBy){
   const k = r.amt > 0 ? (card ? "" : "ar") : "ap"; if (!k) return null;
   const v = Math.abs(r.amt), parties = partiesOf(SUBS[k].kind);
-  const docsOf = p => openInvoices(k, p.id).filter(o => !used.has(`${k}:${p.id}|${o.no}`));
+  const docsOf = p => (openBy[k].get(p.id) || []).filter(o => !used.has(`${k}:${p.id}|${o.no}`));
   const mk = (p, docs) => { docs = [...docs].sort((a, b) => a.date.localeCompare(b.date) || nameCmp(a.no, b.no));
     return {action:`${k}:${p.id}|${docs.map(o => o.no).join("|")}`, keys:docs.map(o => `${k}:${p.id}|${o.no}`), label:`${p.name}: ${docs.map(o => o.no).join(", ")}`,
       why:`Pays ${docs.length} open ${k === "ar" ? "invoices" : "bills"} of ${p.name}`}; };
@@ -153,12 +153,14 @@ function bkMultiDoc(r, n, card, used){
 // Suggestions: an open invoice or bill of exactly this amount, then a rule, then the account used for similar lines before.
 function bkSuggest(only){
   const B = bkState(), rules = bkRules(), hist = new Map(), card = bkIsCard(acctById(B.acct));
-  for (const e of books.entries) if (e.bank && !e.pay){
+  for (const e of books.entries) if (e.bank && !e.pay && !e.dpst){
     const off = e.lines.find(l => l.a !== e.bank.acct); if (off) hist.set(bkKey(e.memo), off.a);
   }
   const openAR = [], openAP = [];
   for (const p of partiesOf("customer")) for (const o of openInvoices("ar", p.id)) openAR.push({p, o});
   for (const p of partiesOf("vendor")) for (const o of openInvoices("ap", p.id)) openAP.push({p, o});
+  const openBy = {ar:new Map(), ap:new Map()};
+  for (const [k, list] of [["ar", openAR], ["ap", openAP]]) for (const x of list){ if (!openBy[k].has(x.p.id)) openBy[k].set(x.p.id, []); openBy[k].get(x.p.id).push(x.o); }
   // Invoices, bills and undeposited receipts already chosen on other lines aren't offered again.
   const used = new Set(), takenDep = new Set();
   for (const r of B.rows) if (r.manual || (only && !only(r))){ bkDocKeys(r.action).forEach(k => used.add(k)); if (/^dep:/.test(r.action)) r.action.slice(4).split(",").forEach(id => takenDep.add(id)); }
@@ -175,7 +177,7 @@ function bkSuggest(only){
     }
     // Customer payments arrive in a bank account; any account can pay a vendor's bill.
     const pool = r.amt > 0 ? (card ? [] : openAR.map(x => ({...x, k:"ar"}))) : openAP.map(x => ({...x, k:"ap"}));
-    const multi = pool.some(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`)) ? null : bkMultiDoc(r, n, card, used);
+    const multi = pool.some(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`)) ? null : bkMultiDoc(r, n, card, used, openBy);
     if (multi){ r.action = multi.action; multi.keys.forEach(k => used.add(k)); r.why = multi.why; r.alts.push({v:multi.action, label:multi.label}); continue; }
     const hit = pool.find(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`));
     // Prefer an invoice or bill whose customer or vendor name appears in the description.

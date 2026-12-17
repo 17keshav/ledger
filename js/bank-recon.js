@@ -74,7 +74,7 @@ function renderRecon(){
       </div>
       ${R.msg ? `<p class="msg ${R.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(R.msg.text)}</p>` : ""}
       <div class="ent-head"><h2>Not yet cleared <span class="hint">(${cand.length.toLocaleString()}${R.date ? `, to ${esc(fmtDate(R.date, true))}` : ""})</span></h2>
-        <div class="row"><button class="btn" data-act="rec-imported" ${cand.some(c => recImported(A)(c.e)) ? "" : "disabled"} title="Tick the transactions that came from, or were matched to, a statement you imported">Tick imported</button><button class="btn" data-act="rec-all" ${cand.length ? "" : "disabled"}>Tick all</button><button class="btn" data-act="rec-none" ${ticked.size ? "" : "disabled"}>Untick all</button></div></div>
+        <div class="row"><button class="btn" data-act="rec-imported" ${(f => cand.some(c => f(c.e)))(recImported(A)) ? "" : "disabled"} title="Tick the transactions that came from, or were matched to, a statement you imported">Tick imported</button><button class="btn" data-act="rec-all" ${cand.length ? "" : "disabled"}>Tick all</button><button class="btn" data-act="rec-none" ${ticked.size ? "" : "disabled"}>Untick all</button></div></div>
       ${cand.length ? `<div class="st-wrap"><table class="aging rec-table"><thead><tr><th></th><th>Date</th><th class="l">No.</th><th class="l">Description</th><th class="amt">${card ? "Charge" : "In"}</th><th class="amt">${card ? "Payment" : "Out"}</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<p class="hint" style="margin:0">Every transaction ${R.date ? "to this date " : ""}is cleared.</p>`}
       <div class="form-foot"><span class="msg ${why ? "bad" : "ok"}">${esc(why || "Balanced. Finish to save the reconciliation.")}</span>

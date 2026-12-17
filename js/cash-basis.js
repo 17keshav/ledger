@@ -10,7 +10,9 @@
    the cash received for it, and the credit note or write-off itself counts only for any cash refunded on it. Payments not
    applied to a document stay as they are. Each rewritten entry still balances, so the balance sheet still does. */
 let CASH_BASIS = false, cbCache = null;
-const cbIsDoc = e => !!(e.inv || e.cn || e.wo);
+// Documents, and reversals of documents (which are left out the same way, so a reversed write-off counts for nothing).
+let cbDocIds = new Set();
+const cbIsDoc = e => !!(e.inv || e.cn || e.wo || (e.revOf && cbDocIds.has(e.revOf)));
 const cbKey = (kind, no, p) => kind === "ar" ? `ar|${keyOf(no)}` : `ap|${keyOf(no)}|${p || ""}`;
 const cbLine = (l, v) => ({...l, d:v > 0 ? v : 0, c:v < 0 ? -v : 0});
 // The control lines scaled to a new total, the remainder on the last one.
@@ -23,6 +25,7 @@ function cbEntries(){
   const key = `${books.savedAt || ""}|${books.entries.length}|${books.accounts.length}`;
   if (cbCache && cbCache.key === key && cbCache.books === books) return cbCache.list;
   const pl = new Set(books.accounts.filter(a => CATS[a.cat] && CATS[a.cat].pl).map(a => a.id));
+  cbDocIds = new Set(books.entries.filter(e => e.inv || e.cn || e.wo).map(e => e.id));
   const docs = new Map();
   for (const e of books.entries){
     if (!cbIsDoc(e)) continue;

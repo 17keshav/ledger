@@ -29,6 +29,8 @@ function woProblem(W){
   const open = woOpenAmt(W), amt = parseAmt(W.amt);
   if (!W.date) return "Pick the date to write it off.";
   if (isLocked(W.date)) return lockErr(W.date);
+  const inv = books.entries.find(e => e.id === W.id);
+  if (inv && W.date < inv.date) return `The write-off can’t be dated before ${W.no} (${fmtDate(inv.date)}).`;
   if (isNaN(amt) || amt <= 0) return "Enter the amount to write off.";
   if (amt > open) return `${W.no} has only ${NF.format(open / 100)} open.`;
   if (W.acct !== "__new" && !(acctById(W.acct) && !acctById(W.acct).header)) return "Choose the expense account.";
