@@ -92,6 +92,7 @@ function renderHome(){
   const fd = faDueCount(); if (fd) att.push(["fa", `Depreciation is due for ${plural(fd, "period", "periods")}`, null]);
   const fp = faPurchases().length; if (fp) att.push(["fa-add", `${plural(fp, "asset purchase isn’t", "asset purchases aren’t")} in the fixed asset register yet`, null]);
   const rd = recDueCount(); if (rd) att.push(["recurring", `${recWord(rd)} ${rd === 1 ? "is" : "are"} due to be created`, null]);
+  const cl = clAttention(); if (cl) att.push(["close", `${clPeriodName(cl.m)} isn’t closed: ${cl.left} of ${plural(cl.n, "step", "steps")} left on the month-end checklist`, null]);
   const bk = backupDue(); if (bk) att.push(["backup", bk.days == null ? "No backup downloaded yet. Your books are kept only in this browser" : `Last backup downloaded ${plural(bk.days, "day", "days")} ago. Download a new one`, null]);
   const attList = att.length
     ? `<ul class="home-att">${att.map(([v, text, amt]) => `<li><button data-act="home" data-v="${v}"><span>${esc(text)}</span>${amt != null ? `<b>${NF.format(amt/100)}</b>` : ""}<span class="go" aria-hidden="true">›</span></button></li>`).join("")}</ul>`
@@ -127,6 +128,7 @@ function homeGo(v){
   else if (v === "bank") go("bank-import");
   else if (v === "backup"){ doBackup(); return; }
   else if (v === "recurring") go("recurring");
+  else if (v === "close"){ ui.close = null; go("month-end-close"); }
   else if (v === "fa" || v === "fa-add"){ ui.faTab = "register"; go("fixed-assets"); }
   else if (v === "new-inv" || v === "new-bill"){ ui.doc = newDoc(v === "new-inv" ? "ar" : "ap"); ui.docDone = ""; go("documents"); }
   else if (v === "receive"){ sv("ar", "pay"); go("receivables"); }

@@ -504,6 +504,20 @@ th .req{margin-left:1px}
 .tab-pop .menu-row{display:flex;align-items:center;gap:2px}
 .tab-pop .menu-row > button[data-act="go"],.tab-pop .menu-row > button[data-act="sv-open"]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:300px}
 .tab-pop button.sv-del:hover{color:var(--red)}
+.cl-progress{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cl-bar{flex:0 1 320px;height:8px;border-radius:999px;background:var(--hl);overflow:hidden}
+.cl-bar span{display:block;height:100%;background:var(--accent);border-radius:999px}
+.cl-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.cl-step{display:flex;align-items:flex-start;gap:12px;padding:12px 4px;border-bottom:1px solid var(--rule)}
+.cl-tick input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);cursor:pointer}
+.cl-tick input:disabled{cursor:default}
+.cl-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cl-name{font-weight:700}
+.cl-step.done .cl-name{color:var(--muted)}
+.cl-chk{font-size:.9rem}
+.cl-chk.ok{color:var(--accent)}
+.cl-chk.bad{color:var(--red)}
+.cl-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .sv-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin:0 0 12px}
 .sv-bar .sv-name{min-width:280px;flex:0 1 420px}
 .sv-bar .hint,.sv-bar .msg{margin:0;align-self:center}

@@ -22,6 +22,14 @@ document.addEventListener("click", ev => {
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ svOpen(b.dataset.id); return; }
+  if (act === "cl-go"){ clGo(b.dataset.step); return; }
+  if (act === "cl-backup"){ doBackup(); return; }
+  if (act === "cl-lock"){ clLockNow(); return; }
+  if (act === "cl-hide" || act === "cl-del"){ clRemove(b.dataset.step); return; }
+  if (act === "cl-restore"){ clEditSet(cs => { delete cs.hide; }); ui.close.msg = {text:"Put back the standard steps."}; persist(); render(); return; }
+  if (act === "cl-add-open"){ Object.assign(ui.close, {adding:true, name:"", msg:null}); render(); const i = $('[data-cl="name"]'); if (i) i.focus(); return; }
+  if (act === "cl-add-cancel"){ Object.assign(ui.close, {adding:false, name:"", msg:null}); render(); return; }
+  if (act === "cl-add"){ clAdd(); return; }
   if (act === "sv-del"){ svDelete(b.dataset.id); return; }
   if (act === "sv-new"){ ui.svNew = {view:ui.view, name:svSuggest(ui.view)}; ui.svMsg = null; render(); svFocus(); return; }
   if (act === "sv-cancel"){ ui.svNew = null; render(); return; }
@@ -289,6 +297,7 @@ document.addEventListener("input", ev => {
   const t = ev.target;
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.sv === "name" && ui.svNew){ ui.svNew.name = t.value; return; }
+  if (t.dataset.cl === "name" && ui.close){ ui.close.name = t.value; return; }
   if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
@@ -373,6 +382,8 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
+  if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
+  if (t.dataset.cl === "end" && ui.close){ ui.close.end = t.value; ui.close.msg = null; render(); return; }
   if (t.dataset.fa === "cat" && ui.faForm){ ui.faForm.cat = t.value; faApplyCat(); render(); return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.facat){ faCatSet(t); return; }
@@ -640,6 +651,7 @@ document.addEventListener("keydown", ev => {
   // Up and down move through the sidebar and its fly-out menus; right opens a heading's menu; Escape closes the sidebar on narrow screens.
   if (ev.target.matches && ev.target.matches("#tabs .side-head") && ev.key === "ArrowRight"){ ev.preventDefault(); const p = $(`#${ev.target.getAttribute("popovertarget")}`); if (p) p.showPopover(); return; }
   if (ev.target.closest && ev.target.closest(".side-pop") && ev.key === "ArrowLeft"){ ev.preventDefault(); ev.target.closest(".side-pop").hidePopover(); return; }
+  if (ev.target.matches && ev.target.matches('[data-cl="name"]') && ev.key === "Enter"){ ev.preventDefault(); clAdd(); return; }
   if (ev.target.matches && ev.target.matches('[data-sv="name"]')){ if (ev.key === "Enter"){ ev.preventDefault(); svSave(); } else if (ev.key === "Escape"){ ui.svNew = null; render(); } return; }
   const tab = ev.target.closest && (ev.target.closest("#tabs button") || ev.target.closest(".side-pop button"));
   if (tab && (ev.key === "ArrowDown" || ev.key === "ArrowUp")){
