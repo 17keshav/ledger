@@ -502,7 +502,14 @@ th .req{margin-left:1px}
 #lic-terms label.inline{display:inline-flex;flex-direction:row;align-items:center;gap:5px;margin:2px 12px 2px 0;font-size:.9rem;white-space:nowrap}
 #lic-terms details label.inline{display:flex}
 .tab-pop .menu-row{display:flex;align-items:center;gap:2px}
-.tab-pop .menu-row > button[data-act="go"]{flex:1}
+.tab-pop .menu-row > button[data-act="go"],.tab-pop .menu-row > button[data-act="sv-open"]{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.tab-pop button.sv-del:hover{color:var(--red)}
+.sv-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin:0 0 12px}
+.sv-bar .sv-name{min-width:280px;flex:0 1 420px}
+.sv-bar .hint,.sv-bar .msg{margin:0;align-self:center}
+.sv-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sv-bar .chip{border:1px solid var(--rule);background:var(--field);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.sv-bar .chip:hover,.sv-bar .chip:focus-visible{background:var(--hl)}
 .tab-pop button.fav{width:auto;flex:none;padding:6px 9px;font-size:1.05rem;line-height:1;color:var(--muted)}
 .tab-pop button.fav.on{color:var(--accent)}
 .tab-pop .menu-head{padding:8px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}

@@ -54,12 +54,12 @@ function placeSideMenu(pop){
 $("#side-wrap").addEventListener("scroll", () => { const m = document.querySelector(".side-pop:popover-open"); if (m) placeSideMenu(m); }, {passive:true});
 function sideMenuHtml(g, here){
   if (g.id !== "favs") return tabMenuHtml(g, here);
-  const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
-  return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a page under Create, Reports or Settings to add it here.</p>`;
+  const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), svs = svMenuHtml();
+  return (favs.length ? favs.map(k => favRow(k, here, true)).join("") : svs ? "" : `<p class="side-empty">Star a page under Create, Reports or Settings, or save a report view, to add it here.</p>`) + svs;
 }
 function sideHeadHtml(g){
   const cur = g.views.includes(ui.view) && !!books, pop = $(`#side-${g.id}`), open = !!(pop && pop.matches(":popover-open"));
-  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
+  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length + svList().length ? ` <span class="side-n">${g.views.length + svList().length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
   if (!books || !menuOf(v)) return;
@@ -156,6 +156,7 @@ function render(){
     try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : v === "trial-balance" ? renderTB() : renderCF()); }
     finally { ui.cmp = keep; }
   }
+  if (svCan(v)) main.insertAdjacentHTML("afterbegin", svBar(v));
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
   addTopScrollbars();

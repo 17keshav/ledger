@@ -21,6 +21,11 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
+  if (act === "sv-open"){ svOpen(b.dataset.id); return; }
+  if (act === "sv-del"){ svDelete(b.dataset.id); return; }
+  if (act === "sv-new"){ ui.svNew = {view:ui.view, name:svSuggest(ui.view)}; ui.svMsg = null; render(); svFocus(); return; }
+  if (act === "sv-cancel"){ ui.svNew = null; render(); return; }
+  if (act === "sv-save"){ svSave(); return; }
 
   if (act === "side-collapse"){ setSideMini(!sideMini()); return; }
   if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
@@ -283,6 +288,7 @@ function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f
 document.addEventListener("input", ev => {
   const t = ev.target;
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
+  if (t.dataset.sv === "name" && ui.svNew){ ui.svNew.name = t.value; return; }
   if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
@@ -634,9 +640,10 @@ document.addEventListener("keydown", ev => {
   // Up and down move through the sidebar and its fly-out menus; right opens a heading's menu; Escape closes the sidebar on narrow screens.
   if (ev.target.matches && ev.target.matches("#tabs .side-head") && ev.key === "ArrowRight"){ ev.preventDefault(); const p = $(`#${ev.target.getAttribute("popovertarget")}`); if (p) p.showPopover(); return; }
   if (ev.target.closest && ev.target.closest(".side-pop") && ev.key === "ArrowLeft"){ ev.preventDefault(); ev.target.closest(".side-pop").hidePopover(); return; }
+  if (ev.target.matches && ev.target.matches('[data-sv="name"]')){ if (ev.key === "Enter"){ ev.preventDefault(); svSave(); } else if (ev.key === "Escape"){ ui.svNew = null; render(); } return; }
   const tab = ev.target.closest && (ev.target.closest("#tabs button") || ev.target.closest(".side-pop button"));
   if (tab && (ev.key === "ArrowDown" || ev.key === "ArrowUp")){
-    const all = [...(tab.closest(".side-pop") || $("#tabs")).querySelectorAll('button[data-act="go"], .side-head, .side-item')].filter(x => x.offsetParent !== null), i = all.indexOf(tab.matches('[data-act="fav-rep"]') ? tab.previousElementSibling : tab);
+    const all = [...(tab.closest(".side-pop") || $("#tabs")).querySelectorAll('button[data-act="go"], button[data-act="sv-open"], .side-head, .side-item')].filter(x => x.offsetParent !== null), i = all.indexOf(tab.matches('[data-act="fav-rep"], [data-act="sv-del"]') ? tab.previousElementSibling : tab);
     const next = all[i + (ev.key === "ArrowDown" ? 1 : -1)];
     if (next){ ev.preventDefault(); next.focus(); next.scrollIntoView({block:"nearest"}); }
     return;
