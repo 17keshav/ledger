@@ -167,8 +167,11 @@ function renderFixedAssets(){
     return `<tr><td class="l"><strong>${esc(a.code || "")}</strong> ${esc(a.name)}<br><span class="hint">${esc([a.desc || "", faCatById(a.cat) ? faCatById(a.cat).name : "", locById(a.loc) ? dimLabel(locById(a.loc)) : ""].filter(Boolean).join(", "))}</span></td>
       <td>${fmtDate(a.date, true)}</td><td class="amt">${NF.format(a.cost/100)}</td><td>${a.life} mo</td>
       <td class="amt">${s.k === "on" || s.k === "future" ? NF.format(nextAmt/100) : "–"}</td><td class="amt">${NF.format(acc/100)}</td><td class="amt"><strong>${NF.format((a.cost - acc)/100)}</strong></td>
-      <td>${s.k === "on" ? s.text : `<span class="hint">${esc(s.text)}</span>`}</td>
-      <td class="amt" style="white-space:nowrap"><button class="btn mini-btn" data-act="fa-sched" data-id="${a.id}">Schedule</button> <button class="btn mini-btn" data-act="fa-edit" data-id="${a.id}">Change</button>${s.k !== "disposed" ? ` <button class="btn mini-btn" data-act="fa-disp" data-id="${a.id}">Dispose</button>` : ""}${!faPosted(a).total && !faDisposal(a) ? ` <button class="btn mini-btn danger" data-act="fa-del" data-id="${a.id}">Delete</button>` : ""}</td></tr>`;
+      <td>${stPill(s.text, s.k === "on" ? "ok" : s.k === "future" ? "" : "muted")}</td>
+      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="fa-sched" data-id="${a.id}">Schedule</button>`, [
+        rmItem("fa-edit", a.id, "Change"),
+        s.k !== "disposed" ? rmItem("fa-disp", a.id, "Dispose") : "",
+        !faPosted(a).total && !faDisposal(a) ? rmItem("fa-del", a.id, "Delete", "", "danger") : ""], `More actions for ${a.code || a.name}`)}</td></tr>`;
   }).join("");
   const T = list.reduce((t, a) => { const acc = (a.prior || 0) + faPosted(a).total; if (!faDisposal(a)){ t.cost += a.cost; t.acc += acc; } return t; }, {cost:0, acc:0});
   const chk = list.length ? faRegisterCheck() : [], off = chk.filter(x => x.reg !== x.gl);

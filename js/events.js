@@ -20,6 +20,8 @@ function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
+  // An item in a row menu closes the menu once it has run, unless it is waiting for a second click to confirm.
+  const rp = b.closest(".row-pop"); if (rp) setTimeout(() => { if (!b.dataset.armed && rp.isConnected && rp.matches(":popover-open")) rp.hidePopover(); }, 0);
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ svOpen(b.dataset.id); return; }
   if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
@@ -659,6 +661,8 @@ document.addEventListener("keydown", ev => {
   if (ev.target.closest && ev.target.closest(".side-pop") && ev.key === "ArrowLeft"){ ev.preventDefault(); ev.target.closest(".side-pop").hidePopover(); return; }
   if (ev.target.matches && ev.target.matches('[data-cl="name"]') && ev.key === "Enter"){ ev.preventDefault(); clAdd(); return; }
   if (ev.target.matches && ev.target.matches('[data-sv="name"]')){ if (ev.key === "Enter"){ ev.preventDefault(); svSave(); } else if (ev.key === "Escape"){ ui.svNew = null; render(); } return; }
+  const rpop = ev.target.closest && ev.target.closest(".row-pop");
+  if (rpop && (ev.key === "ArrowDown" || ev.key === "ArrowUp")){ ev.preventDefault(); const bs = [...rpop.querySelectorAll("button")], i = bs.indexOf(ev.target), n = bs[(i + (ev.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); return; }
   const tab = ev.target.closest && (ev.target.closest("#tabs button") || ev.target.closest(".side-pop button"));
   if (tab && (ev.key === "ArrowDown" || ev.key === "ArrowUp")){
     const all = [...(tab.closest(".side-pop") || $("#tabs")).querySelectorAll('button[data-act="go"], button[data-act="sv-open"], .side-head, .side-item')].filter(x => x.offsetParent !== null), i = all.indexOf(tab.matches('[data-act="fav-rep"], [data-act="sv-del"]') ? tab.previousElementSibling : tab);

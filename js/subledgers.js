@@ -59,9 +59,11 @@ function invoiceList(sub, asOf){
   }).reverse();
 }
 function invStatus(r){
-  if (r.open <= 0) return `<span class="hint">${reversalsOf(r.e.id).some(x => x.date <= TODAY) ? "Reversed" : "Paid"}</span>`;
-  if (r.late > 0) return `${r.late} ${r.late === 1 ? "day" : "days"} overdue`;
-  return r.late === 0 ? "Due today" : `Due in ${-r.late} ${r.late === -1 ? "day" : "days"}`;
+  // Paid green, overdue red, due within a week amber, later plain.
+  if (r.open <= 0) return reversalsOf(r.e.id).some(x => x.date <= TODAY) ? stPill("Reversed", "muted") : stPill("Paid", "ok");
+  const part = r.open < r.amt ? ", part paid" : "";
+  if (r.late > 0) return stPill(`${r.late} ${r.late === 1 ? "day" : "days"} overdue${part}`, "bad");
+  return stPill((r.late === 0 ? "Due today" : `Due in ${-r.late} ${r.late === -1 ? "day" : "days"}`) + part, r.late >= -7 ? "warn" : "");
 }
 function renderSub(sub){
   const S = SUBS[sub], asOf = ui.to, w = S.party.toLowerCase();

@@ -76,4 +76,4 @@ async function emailShare(id){
   catch(err){ if (err && err.name === "AbortError"){ setStatus("Sharing cancelled"); return; } setStatus("Couldn’t share the PDF. Use Open in my email app instead.", true); return; }
   markEmailed(id); closeDlg("#ledger"); render(); setStatus("Shared. The recipient’s address isn’t passed along, so check it in your email app before sending.");
 }
-const emailedTag = id => emailedOn(id) ? ` <span class="hint" title="Last emailed ${esc(fmtDate(emailedOn(id)))}">· Emailed ${esc(fmtDate(emailedOn(id), true))}</span>` : "";
+const emailedTag = id => emailedOn(id) ? " " + stPill(`Emailed ${fmtDate(emailedOn(id), true)}`, "muted", `Last emailed ${fmtDate(emailedOn(id))}`) : "";

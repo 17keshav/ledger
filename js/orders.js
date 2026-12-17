@@ -154,15 +154,18 @@ function renderOrders(){
     .filter(o => !q || keyOf(o.no).includes(q) || keyOf((partyById(o.party) || {}).name).includes(q) || keyOf(o.memo).includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
   const stat = o => { const s = ordStatus(o), e = s === "done" ? books.entries.find(x => x.id === o.conv) : null;
-    return s === "done" ? `${K.done} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
-      : s === "closed" ? `<span class="hint">Closed</span>` : o.kind === "qt" && o.due && o.due < TODAY ? `<span class="late">Expired ${esc(fmtDate(o.due, true))}</span>` : "Open"; };
+    return s === "done" ? `${stPill(K.done, "ok")} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
+      : s === "closed" ? stPill("Closed", "muted") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open"); };
   const rows = list.map(o => { const s = ordStatus(o), p = partyById(o.party);
     return `<tr><td class="l"><strong>${esc(o.no)}</strong></td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>
-      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}${o.emailed ? ` <span class="hint" title="Last emailed ${esc(fmtDate(o.emailed))}">· Emailed ${esc(fmtDate(o.emailed, true))}</span>` : ""}</td>
-      <td class="amt" style="white-space:nowrap">${s === "open" ? `<button class="btn mini-btn primary" data-act="ord-convert" data-id="${o.id}">${K.make}</button> <button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">Change</button> <button class="btn mini-btn" data-act="ord-close" data-id="${o.id}">Close</button>`
-        : s === "closed" ? `<button class="btn mini-btn" data-act="ord-reopen" data-id="${o.id}">Reopen</button>` : `<button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">View</button>`}
-        ${downloads ? ` <button class="btn mini-btn" data-act="ord-pdf" data-id="${o.id}">PDF</button>` : ""} <button class="btn mini-btn" data-act="ord-email" data-id="${o.id}">Email</button>
-        ${s !== "done" ? ` <button class="btn mini-btn danger" data-act="ord-del" data-id="${o.id}">Delete</button>` : ""}</td></tr>`; }).join("");
+      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}${o.emailed ? " " + stPill(`Emailed ${fmtDate(o.emailed, true)}`, "muted", `Last emailed ${fmtDate(o.emailed)}`) : ""}</td>
+      <td class="amt" style="white-space:nowrap">${rowMenu(s === "open" ? `<button class="btn mini-btn primary" data-act="ord-convert" data-id="${o.id}">${K.make}</button>`
+          : s === "closed" ? `<button class="btn mini-btn" data-act="ord-reopen" data-id="${o.id}">Reopen</button>` : `<button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">View</button>`, [
+        s === "open" ? rmItem("ord-edit", o.id, "Change") : "",
+        s === "open" ? rmItem("ord-close", o.id, "Close") : "",
+        downloads ? rmItem("ord-pdf", o.id, "Download PDF") : "",
+        rmItem("ord-email", o.id, "Email"),
+        s !== "done" ? rmItem("ord-del", o.id, "Delete", "", "danger") : ""], `More actions for ${o.no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${tabs}
     ${S.done ? `<p class="msg ok" style="margin:0">${esc(S.done)}</p>` : ""}
     ${S.form ? ordFormHtml() : ""}

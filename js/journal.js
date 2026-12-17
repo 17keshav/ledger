@@ -86,7 +86,13 @@ function renderJournal(){
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
         <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
-        <span class="acts">${(e.inv || e.cn) && downloads ? `<button class="btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${(e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? `<button class="btn" data-act="email" data-id="${e.id}">Email</button>` : ""}<button class="btn" data-act="edit" data-id="${e.id}">Edit</button>${e.pay || e.cn || e.revOf ? "" : `<button class="btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>`}${revButton(e)}${faIds.has(e.id) ? `<button class="btn" data-act="fa-from" data-id="${e.id}" title="Add this purchase to the fixed asset register">Add to fixed assets</button>` : ""}<button class="btn danger" data-act="del" data-id="${e.id}">Delete</button></span></div>
+        <span class="acts">${rowMenu(`<button class="btn mini-btn" data-act="edit" data-id="${e.id}">Edit</button>`, [
+          (e.inv || e.cn) && downloads ? rmItem("pdf", e.id, "Download PDF") : "",
+          (e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? rmItem("email", e.id, "Email") : "",
+          e.pay || e.cn || e.revOf ? "" : rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`),
+          revButton(e, ""),
+          faIds.has(e.id) ? rmItem("fa-from", e.id, "Add to fixed assets", `title="Add this purchase to the fixed asset register"`) : "",
+          rmItem("del", e.id, "Delete", "", "danger")], `More actions for ${e.no || "this entry"}`)}</span></div>
       <table class="mini"><tbody>
         ${dr.map(l => `<tr><td>${esc(lbl(l))}${dims(l)}</td><td class="amt">${money(l.d)}</td><td class="amt"></td></tr>`).join("")}
         ${cr.map(l => `<tr><td class="cr">${esc(lbl(l))}${dims(l)}</td><td class="amt"></td><td class="amt">${money(l.c)}</td></tr>`).join("")}

@@ -12,7 +12,7 @@ function placeTabMenu(pop){
 }
 const openTabMenu = () => document.querySelector(".tab-pop:popover-open");
 function closeTabMenus(){ const m = openTabMenu(); if (m) m.hidePopover(); }
-window.addEventListener("resize", () => { setTopH(); const m = openTabMenu(); if (m) (m.classList.contains("side-pop") ? placeSideMenu : placeTabMenu)(m); });
+window.addEventListener("resize", () => { setTopH(); const m = openTabMenu(); if (m) (m.classList.contains("side-pop") ? placeSideMenu : m.classList.contains("row-pop") ? placeRowMenu : placeTabMenu)(m); });
 // On narrow screens the sidebar slides over the page from the menu button.
 function navOpen(on){ document.body.classList.toggle("nav-open", on); const b = $("#nav-toggle"); if (b) b.setAttribute("aria-expanded", String(on)); }
 // Menus inside a page, such as Download on the statements, open under their button too.
@@ -231,6 +231,33 @@ function presetRange(k){
    Every page but Home starts with its title and its main actions, then its tabs. Forms open on demand: the Journal and the
    invoices form are hidden while their draft is the untouched blank one (d.blank); the item, customer and vendor forms open with
    ui.fo[key] (foOpen, foSet). The first heading on the page is dropped when it only repeats the title. */
+/* Row actions: the main action stays a button and the rest go in a "⋯" menu, a popover placed under its button (placeRowMenu).
+   rmItem builds one menu item; items keep their data-act, so the usual click handling runs them. A status is a coloured pill
+   (st-pill: ok, warn, bad, muted). */
+let rmSeq = 0;
+const rmItem = (act, id, label, extra = "", cls = "") => `<button ${cls ? `class="${cls}" ` : ""}data-act="${act}" data-id="${id}" ${extra}>${label}</button>`;
+function rowMenu(main, more, label = "More actions"){
+  const items = more.filter(Boolean); if (!items.length) return main || "";
+  const id = "rm" + (++rmSeq);
+  return `<span class="row-acts">${main || ""}<button class="btn mini-btn more-btn" popovertarget="${id}" aria-haspopup="menu" aria-label="${esc(label)}" title="${esc(label)}">⋯</button><div id="${id}" class="tab-pop row-pop" popover role="menu">${items.join("")}</div></span>`;
+}
+function placeRowMenu(pop){
+  const b = $(`[popovertarget="${pop.id}"]`); if (!b) return;
+  const r = b.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+  pop.style.top = (r.bottom + 4 + h > innerHeight && r.top - 4 - h > 0 ? r.top - 4 - h : r.bottom + 4) + "px";
+}
+for (const ev of ["beforetoggle", "toggle"]) document.addEventListener(ev, e => {
+  const p = e.target; if (e.newState !== "open" || !p.classList || !p.classList.contains("row-pop")) return;
+  placeRowMenu(p);
+  // Opened from the keyboard, the first item takes the focus; opened with a mouse or finger, nothing is highlighted.
+  if (ev === "toggle" && Date.now() - rmPointerAt > 600){ const f = p.querySelector("button"); if (f) f.focus({preventScroll:true}); }
+}, true);
+let rmPointerAt = 0;
+document.addEventListener("pointerdown", () => { rmPointerAt = Date.now(); }, true);
+// A row menu closes when the page or a table scrolls, since it would no longer sit by its row.
+document.addEventListener("scroll", e => { const m = document.querySelector(".row-pop:popover-open"); if (m && !m.contains(e.target)) m.hidePopover(); }, {capture:true, passive:true});
+const stPill = (text, k = "", title = "") => `<span class="st-pill${k ? " " + k : ""}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
 const foOpen = k => !!(ui.fo && ui.fo[k]);
 function foSet(k, on){ ui.fo = {...(ui.fo || {}), [k]:on}; }
 function pageActions(v){

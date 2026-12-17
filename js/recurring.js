@@ -165,9 +165,12 @@ function renderRecurring(){
     const p = recParty(r), dd = recDueDates(r), ended = recEnded(r);
     return `<tr><td><strong>${esc(r.name)}</strong><br><span class="hint">${REC_KIND[r.kind]}${p ? `, ${esc(p.name)}` : ""}${r.auto ? ", created automatically" : ""}</span></td>
       <td class="amt">${NF.format(recAmt(r)/100)}</td><td>${REC_EVERY[r.every]}</td>
-      <td>${ended ? "Ended" : `${fmtDate(recNext(r))}${dd.length ? ` <span class="pill">${dd.length > 1 ? `${dd.length} due` : "Due"}</span>` : ""}`}</td>
+      <td>${ended ? stPill("Ended", "muted") : `${fmtDate(recNext(r))}${dd.length ? " " + stPill(dd.length > 1 ? `${dd.length} due` : "Due", "warn") : ""}`}</td>
       <td>${r.end ? fmtDate(r.end) : "No end"}</td><td class="amt">${(r.made || 0).toLocaleString()}${r.last ? `<br><span class="hint">last ${fmtDate(r.last)}</span>` : ""}</td>
-      <td class="amt" style="white-space:nowrap">${dd.length ? `<button class="btn mini-btn primary" data-act="rec-run" data-id="${r.id}">Create${dd.length > 1 ? ` ${dd.length}` : ""}</button> ` : ""}${ended ? "" : `<button class="btn mini-btn" data-act="rec-skip" data-id="${r.id}" title="Skip ${fmtDate(recNext(r))} without creating it">Skip</button> `}<button class="btn mini-btn" data-act="rec-edit" data-id="${r.id}">Change</button> <button class="btn mini-btn danger" data-act="rec-del" data-id="${r.id}" data-confirm>Delete</button></td></tr>`;
+      <td class="amt" style="white-space:nowrap">${rowMenu(dd.length ? `<button class="btn mini-btn primary" data-act="rec-run" data-id="${r.id}">Create${dd.length > 1 ? ` ${dd.length}` : ""}</button>` : `<button class="btn mini-btn" data-act="rec-edit" data-id="${r.id}">Change</button>`, [
+        ended ? "" : rmItem("rec-skip", r.id, `Skip ${fmtDate(recNext(r), true)}`, `title="Skip ${fmtDate(recNext(r))} without creating it"`),
+        dd.length ? rmItem("rec-edit", r.id, "Change") : "",
+        rmItem("rec-del", r.id, "Delete", "data-confirm", "danger")], `More actions for ${r.name}`)}</td></tr>`;
   }).join("");
   return `<div class="stack">
     ${ui.recForm ? recFormHtml() : ""}

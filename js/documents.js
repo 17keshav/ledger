@@ -183,8 +183,13 @@ function renderDocs(){
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
   const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
     return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || e.cn).no)}</button></td><td class="l">${esc(pp ? pp.name : "Not assigned")}</td>
-      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? `(${NF.format(tot/100)})` : money(tot, false)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? `<span class="hint">Reversed</span>` : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
-      <td class="l" style="white-space:nowrap"><button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>${downloads ? ` <button class="btn mini-btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${docSub(k) === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${e.id}">Email</button>` : ""}${e.inv ? ` <button class="btn mini-btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>` : ""}${revButton(e) ? " " + revButton(e, "btn mini-btn") : ""}${faIds.has(e.id) ? ` <button class="btn mini-btn" data-act="fa-from" data-id="${e.id}" title="Add this purchase to the fixed asset register">Add to fixed assets</button>` : ""}</td></tr>`; }).join("");
+      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? `(${NF.format(tot/100)})` : money(tot, false)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
+      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>`, [
+        downloads ? rmItem("pdf", e.id, "Download PDF") : "",
+        docSub(k) === "ar" ? rmItem("email", e.id, "Email") : "",
+        e.inv ? rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`) : "",
+        revButton(e, ""),
+        faIds.has(e.id) ? rmItem("fa-from", e.id, "Add to fixed assets", `title="Add this purchase to the fixed asset register"`) : ""], `More actions for ${(e.inv || e.cn).no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
     ${ui.docDone ? `<p class="msg ok" style="margin:0">${esc(ui.docDone)}</p>` : ""}
     ${D.blank ? "" : form}
