@@ -39,7 +39,7 @@ function defaultTax(D, r){
   return "none";
 }
 const lineTaxId = (D, r) => { if (!taxDocKind(D.kind)) return "none"; const v = r.tax !== undefined && r.tax !== "" ? r.tax : defaultTax(D, r); return rateById(v) ? v : "none"; };
-const taxOptions = sel => taxRates().map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("") + `<option value="none" ${sel === "none" ? "selected" : ""}>Exempt</option>`;
+const taxOptions = sel => sortByName(taxRates()).map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("") + `<option value="none" ${sel === "none" ? "selected" : ""}>Exempt</option>`;
 
 function renderSalesTax(){
   const T = ui.tax || (ui.tax = {from:fiscalYearOf(TODAY).months.find(m => TODAY >= m.start && TODAY <= m.end)?.start || TODAY, to:TODAY, loc:"", msg:""});
@@ -76,7 +76,7 @@ function renderSalesTax(){
     ${taxRates().length ? `<section class="panel">
       <h2>Default rate for each location</h2>
       <p class="hint">Used on invoice lines unless the customer has its own rate or is exempt, or the item isn’t taxable. Mark items on the Inventory tab, and customers on the Receivables tab.</p>
-      <table class="accts parties" style="min-width:0"><tbody>${[...books.locations].sort(byCodeStr).map(x => `<tr><td>${esc(dimLabel(x))}</td><td><select data-taxloc="${x.id}" aria-label="Default rate for ${esc(x.name)}"><option value="">No default</option>${taxRates().map(r => `<option value="${r.id}" ${r.id === x.taxRate ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
+      <table class="accts parties" style="min-width:0"><tbody>${[...books.locations].sort(byCodeStr).map(x => `<tr><td>${esc(dimLabel(x))}</td><td><select data-taxloc="${x.id}" aria-label="Default rate for ${esc(x.name)}"><option value="">No default</option>${sortByName(taxRates()).map(r => `<option value="${r.id}" ${r.id === x.taxRate ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
     </section>` : ""}
     <section class="panel">
       <div class="ent-head"><h2>Sales tax report</h2>${downloads ? `<button class="btn" data-act="tax-csv">Export CSV</button>` : ""}</div>

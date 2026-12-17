@@ -513,3 +513,8 @@ th .req{margin-left:1px}
 #lic-terms .dbox{max-width:165px}
 #lic-terms label.inline{display:inline-flex;flex-direction:row;align-items:center;gap:5px;margin:2px 12px 2px 0;font-size:.9rem;white-space:nowrap}
 #lic-terms details label.inline{display:flex}
+.tab-pop .menu-row{display:flex;align-items:center;gap:2px}
+.tab-pop .menu-row > button[data-act="go"]{flex:1}
+.tab-pop button.fav{width:auto;flex:none;padding:6px 9px;font-size:1.05rem;line-height:1;color:var(--muted)}
+.tab-pop button.fav.on{color:var(--accent)}
+.tab-pop .menu-head{padding:8px 12px 4px;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}

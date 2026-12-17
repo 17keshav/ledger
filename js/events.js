@@ -20,6 +20,7 @@ function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
+  if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "go"){ closeTabMenus(); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }

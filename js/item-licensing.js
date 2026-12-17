@@ -13,7 +13,7 @@ const pctText = n => n == null ? "–" : `${n}%`;
 function itemColls(){
   const m = new Map();
   for (const n of [...(books.itemColls || []), ...items().map(x => x.coll)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
-  return [...m.values()].sort((a, b) => a.localeCompare(b));
+  return [...m.values()].sort(nameCmp);
 }
 function itemCollAdd(name){
   name = String(name || "").trim(); if (!name) return "";
@@ -29,7 +29,7 @@ function licensors(){
   const m = new Map();
   for (const L of books.licensors || []) if (L.name && !m.has(keyOf(L.name))) m.set(keyOf(L.name), L);
   for (const x of items()) if (x.licensor && !m.has(keyOf(x.licensor))) m.set(keyOf(x.licensor), {name:x.licensor, wr:null, rr:null});
-  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...m.values()].sort(byName);
 }
 const licensorByName = n => n ? licensors().find(L => keyOf(L.name) === keyOf(n)) : null;
 // Adds a licensor if it's new (with these default rates) and returns the name to use.

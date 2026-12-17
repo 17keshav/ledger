@@ -234,7 +234,7 @@ function invStockView(){
       ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}` : `<p class="hint">${S.neg ? "No items have negative stock." : S.low ? "No items are at or below their reorder point." : "No stock for these filters."}</p>`}
   </section>`;
 }
-const itemList = () => `<datalist id="item-dl">${items().map(x => `<option value="${esc(itemLabel(x))}">`).join("")}</datalist>`;
+const itemList = () => `<datalist id="item-dl">${sortByName(items()).map(x => `<option value="${esc(itemLabel(x))}">`).join("")}</datalist>`;
 // Opening stock and transfers share one form: rows of item and quantity (and unit cost, for opening stock).
 function invMoveView(kind){
   const S = invState(), M = S[kind] || (S[kind] = {date:TODAY, loc:onlyId(books.locations) || bkDefaultDims().loc, to:"", dept:bkDefaultDims().dept, rows:[{t:"", q:"", c:""}]});
@@ -460,7 +460,7 @@ function addItem(){
 function itemCats(){
   const m = new Map();
   for (const n of [...(books.itemCats || []), ...items().map(x => x.cat)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
-  return [...m.values()].sort((a, b) => a.localeCompare(b));
+  return [...m.values()].sort(nameCmp);
 }
 // Adds a category if it's new and returns the name to use (an existing category's spelling when only the case differs).
 function itemCatAdd(name){
@@ -473,7 +473,7 @@ const ITEM_UNITS = ["each", "box", "case", "pack", "pair", "dozen", "bag", "bott
 function itemUnits(){
   const m = new Map();
   for (const n of [...ITEM_UNITS, ...(books.itemUnits || []), ...items().map(x => x.unit)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
-  return [...m.values()];
+  return [...m.values()].sort(nameCmp);
 }
 function itemUnitAdd(name){
   name = String(name || "").trim(); if (!name) return "";

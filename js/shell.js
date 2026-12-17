@@ -27,6 +27,26 @@ window.addEventListener("resize", () => { updateTabArrows(); const m = openTabMe
 // Menus inside a page, such as Download on the statements, open under their button too.
 for (const ev of ["beforetoggle", "toggle"]) document.addEventListener(ev, e => { if (e.newState === "open" && e.target.id === "dl-menu") placeTabMenu(e.target); }, true);
 window.addEventListener("scroll", () => { const m = $("#dl-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }, {passive:true});
+/* Menu items are listed A to Z. Reports can be favourites (books.favReports, view ids): they're listed first in the Reports menu
+   and shown on Home. The star beside each report adds or removes it. */
+const favReports = () => (books && Array.isArray(books.favReports) ? books.favReports : []).filter(v => isReport(v));
+function tabMenuHtml(m, here){
+  const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
+  if (m.id !== "reports") return az.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
+  const favs = favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
+  const row = k => { const on = favs.includes(k); return `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`; };
+  return (favs.length ? `<div class="menu-head">Favourites</div>${favs.map(row).join("")}<div class="menu-head">All reports</div>` : "") + az.map(row).join("");
+}
+function favToggle(v){
+  if (!books || !isReport(v)) return;
+  const f = favReports(), on = f.includes(v);
+  books.favReports = on ? f.filter(x => x !== v) : [...f, v];
+  if (!books.favReports.length) delete books.favReports;
+  persist(); renderTabs();
+  if (ui.view === "home") render();
+  setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
+  const b = document.querySelector(`.tab-pop [data-act="fav-rep"][data-view="${v}"]`); if (b) b.focus();
+}
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k,v]) => {
@@ -35,7 +55,7 @@ function renderTabs(){
     if (k !== m.views[0]) return "";
     return `<button class="tab-menu" popovertarget="menu-${m.id}" ${m.views.includes(ui.view) && books ? 'aria-current="page"' : ""}>${m.label}<span class="caret" aria-hidden="true">▾</span></button>`;
   }).join("");
-  for (const m of TAB_MENUS) $(`#menu-${m.id}`).innerHTML = m.views.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
+  for (const m of TAB_MENUS) $(`#menu-${m.id}`).innerHTML = tabMenuHtml(m, here);
   $("#tabs-wrap").hidden = !books; $("#gsearch").hidden = !books;
   // Keep the current tab in view, then show an arrow on each side that has more tabs.
   const n = $("#tabs"), cur = n.querySelector('[aria-current="page"]');
@@ -44,7 +64,7 @@ function renderTabs(){
   requestAnimationFrame(updateTabArrows);
   let sub = "Ledger";
   if (books){ const fi = fiscalInfo(TODAY); sub = `${fi.fy.label}, period ${fi.period}, week ${fi.week}`; }
-  $("#brand").innerHTML = !books ? "Ledger" : `<select class="co-switch" data-cosw aria-label="Company: switch to another company or add one" title="Switch company">${(coReg ? coReg.list : [{id:coId, name:books.company}]).map(c => `<option value="${c.id}" ${c.id === coId ? "selected" : ""}>${esc(c.id === coId ? books.company : c.name)}</option>`).join("")}<option disabled>────</option><option value="__add">Add a company…</option><option value="__manage">Manage companies…</option></select><small>${esc(sub)}</small>`;
+  $("#brand").innerHTML = !books ? "Ledger" : `<select class="co-switch" data-cosw aria-label="Company: switch to another company or add one" title="Switch company">${sortByName(coReg ? coReg.list.map(c => c.id === coId ? {...c, name:books.company} : c) : [{id:coId, name:books.company}]).map(c => `<option value="${c.id}" ${c.id === coId ? "selected" : ""}>${esc(c.id === coId ? books.company : c.name)}</option>`).join("")}<option disabled>────</option><option value="__add">Add a company…</option><option value="__manage">Manage companies…</option></select><small>${esc(sub)}</small>`;
 }
 function render(){
   applyCats();
@@ -187,7 +207,7 @@ function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
   const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;
   const cmp = noDims || ui.view === "trial-balance" ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
-    ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${budgets().map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
+    ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${sortByName(budgets()).map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
       : `<button class="btn" data-act="go" data-view="budgets" style="align-self:end">Create a budget</button>`) : ""}
     ${ui.cmp === "bud" && budgets().length ? `<label>Columns<select data-p="budBy">${opt("", "Total", ui.budBy || "")}${opt("dept", "By department", ui.budBy || "")}${opt("loc", "By location", ui.budBy || "")}</select></label>` : ""}
     ${ui.cmp === "per" ? `<label>With<select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => opt(k, l, mode)).join("")}</select></label>

@@ -1,7 +1,7 @@
 "use strict";
 /* ---------- State ---------- */
 let books = null;
-// Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views in this order.
+// Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["journal", "documents", "orders", "recurring", "fixed-assets"]},
   {id:"reports", label:"Reports", views:["profit-and-loss", "balance-sheet", "cash-flow", "cash-forecast", "trial-balance", "general-ledger", "inventory-ledger", "inventory-valuation", "sales-report", "royalty-report"]},
@@ -21,10 +21,13 @@ function acctById(id){
 }
 const subOf = id => (acctById(id) || {}).sub || "";
 const partyById = id => id ? (books.parties || []).find(p => p.id === id) : undefined;
-const partiesOf = kind => books.parties.filter(p => p.kind === kind).sort((a,b) => a.name.localeCompare(b.name));
+const partiesOf = kind => books.parties.filter(p => p.kind === kind).sort(byName);
 const locById = id => (books.locations || []).find(x => x.id === id);
 const deptById = id => (books.departments || []).find(x => x.id === id);
-const byName = (a,b) => a.name.localeCompare(b.name);
+// Drop-down lists of names are sorted A to Z, ignoring case and accents, with numbers in number order.
+const nameCmp = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), undefined, {sensitivity:"base", numeric:true});
+const byName = (a,b) => nameCmp(a.name, b.name);
+const sortByName = list => [...list].sort(byName);
 const icText = l => { const a = acctById(l.a), x = locById(l.icl); return a && a.ic && x ? `${a.ic === "rec" ? "due from" : "due to"} ${dimLabel(x)}` : ""; };
 const lineLabel = l => { const a = acctById(l.a), p = partyById(l.p), ic = icText(l), it = l.item && typeof itemById === "function" ? itemById(l.item) : null;
   return acctLabel(a) + (p ? ` (${p.name})` : ic ? ` (${ic})` : "") + (it ? ` · ${it.code}${l.qty ? ` ${l.qty > 0 ? "+" : ""}${fmtQty(l.qty)}` : l.sq ? ` × ${fmtQty(l.sq)}` : ""}${l.auto === "cogs" || l.auto === "adj" || l.auto === "out" || l.auto === "in" ? " (automatic, FIFO)" : ""}` : ""); };
