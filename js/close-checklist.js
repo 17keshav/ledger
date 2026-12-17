@@ -103,37 +103,69 @@ function clAttention(){
   return left ? {m, left, n:rows.length} : null;
 }
 
+// The checklist in stages; your own steps go before locking the period.
+const CL_STAGES = [["Bring everything in", ["bank", "recon", "rec"]], ["Adjust", ["dep", "roy", "stock"]], ["Review", ["ar", "ap", "tax", "pl"]], ["Your steps", null], ["Lock the period", ["backup", "lock"]]];
+// A period's state for the strip of recent periods: closed, not ended yet, started (something ticked by hand) or not started.
+function clState(m){
+  if (m.end <= lockDate()) return "closed";
+  if (m.end >= TODAY) return "open";
+  return Object.keys(clDone(m.end)).length ? "started" : "todo";
+}
+const CL_STATE = {closed:["Closed", "ok"], open:["Not ended yet", ""], started:["In progress", "warn"], todo:["Not started", "muted"]};
 function renderClose(){
-  const m = clPeriod(), S = ui.close, rows = clRows(m), nDone = rows.filter(r => r.done).length, ended = m.end < TODAY;
+  const m = clPeriod(), S = ui.close, rows = clRows(m), nDone = rows.filter(r => r.done).length, ended = m.end < TODAY, locked = lockDate() >= m.end;
+  const ps = clPeriods(), i = ps.findIndex(p => p.end === m.end), older = ps[i + 1], newer = ps[i - 1];
+  const st = locked ? "closed" : !ended ? "open" : nDone > rows.filter(r => r.chk && r.chk.ok).length ? "started" : "todo";
+  const days = ended ? daysBetween(m.end, TODAY) : daysBetween(TODAY, m.end);
   const step = r => {
     const s = r.s, auto = r.chk && r.chk.ok;
-    const go = s.id === "backup" ? `<button class="btn" data-act="cl-backup">Download a backup</button>`
-      : s.id === "lock" ? (lockDate() >= m.end ? "" : ended ? `<button class="btn primary" data-act="cl-lock">Close through ${esc(fmtDate(m.end))}</button>` : `<span class="hint">The period hasn’t ended yet.</span>`)
-      : s.go ? `<button class="btn" data-act="cl-go" data-step="${s.id}">Open ${esc(VIEWS[s.go])}</button>` : "";
+    const go = s.id === "backup" ? `<button class="linkish" data-act="cl-backup">Download a backup</button>`
+      : s.id === "lock" ? (locked ? "" : ended ? `<button class="btn primary" data-act="cl-lock">Close through ${esc(fmtDate(m.end))}</button>` : `<span class="hint">After the period ends</span>`)
+      : s.go ? `<button class="linkish" data-act="cl-go" data-step="${s.id}">Go to ${esc(VIEWS[s.go])} →</button>` : "";
+    const status = auto ? stPill("Checked by the app", "ok") + ` <span class="hint">${esc(r.chk.text)}</span>`
+      : r.chk ? stPill("Needs attention", "warn") + ` <span class="hint">${esc(r.chk.text)}</span>` : "";
     return `<li class="cl-step${r.done ? " done" : ""}">
-      <label class="cl-tick"><input type="checkbox" data-cl-tick="${s.id}" ${r.done ? "checked" : ""} ${auto ? "disabled" : ""} aria-label="${esc(s.name)}"></label>
+      ${auto ? `<span class="cl-mark" role="img" aria-label="Done: checked by the app">✓</span>` : `<label class="cl-tick"><input type="checkbox" data-cl-tick="${s.id}" ${r.hand ? "checked" : ""} aria-label="${esc(s.name)}"></label>`}
       <div class="cl-body"><div class="cl-name">${esc(s.name)}</div>
-        ${r.chk ? `<div class="cl-chk ${r.chk.ok ? "ok" : "bad"}">${r.chk.ok ? "✓ " : ""}${esc(r.chk.text)}</div>` : ""}
-        ${r.hand && !auto ? `<div class="hint">Ticked ${esc(fmtDate(r.hand))}${r.chk && !r.chk.ok ? ", although the check above isn’t met" : ""}.</div>` : ""}
+        ${status ? `<div class="cl-chk">${status}</div>` : ""}
+        ${r.hand && !auto ? `<div class="cl-chk">${stPill(`Ticked ${fmtDate(r.hand, true)}`, "muted")}${r.chk ? ` <span class="hint">Ticked by hand, although the check isn’t met.</span>` : ""}</div>` : ""}
         ${s.hint && !r.done ? `<div class="hint">${esc(s.hint)}</div>` : ""}
       </div>
-      <div class="cl-acts">${r.done && s.id !== "lock" ? "" : go}${s.custom ? `<button class="btn" data-act="cl-del" data-step="${s.id}" aria-label="Remove the step ${esc(s.name)}">Remove</button>` : `<button class="linkish" data-act="cl-hide" data-step="${s.id}" title="Remove this step from the checklist">Not needed</button>`}</div>
+      <div class="cl-acts">${r.done && s.id !== "lock" ? "" : go}${!S.edit ? "" : s.custom ? `<button class="btn mini-btn danger" data-act="cl-del" data-step="${s.id}" aria-label="Remove the step ${esc(s.name)}">Remove</button>` : `<button class="btn mini-btn" data-act="cl-hide" data-step="${s.id}" aria-label="Remove the step ${esc(s.name)} from the checklist">Not needed</button>`}</div>
     </li>`;
   };
+  const used = new Set(CL_STAGES.flatMap(g => g[1] || []));
+  const stages = CL_STAGES.map(([name, ids]) => {
+    const list = rows.filter(r => ids ? ids.includes(r.s.id) : !used.has(r.s.id));
+    if (!list.length) return "";
+    return `<div class="cl-stage"><h3>${name} <span class="hint">${list.filter(r => r.done).length} of ${list.length}</span></h3><ol class="cl-list">${list.map(step).join("")}</ol></div>`;
+  }).join("");
+  const ready = ended && !locked && rows.every(r => r.done || r.s.id === "lock");
+  const strip = ps.slice(0, 12).reverse().map(p => { const s = clState(p), [label] = CL_STATE[s];
+    return `<button class="cl-chip ${s}${p.end === m.end ? " on" : ""}" data-act="cl-period" data-end="${p.end}" aria-pressed="${p.end === m.end}" title="${esc(`${p.label}: ${label}`)}"><span class="cl-chip-m">${esc(homeShortLabel(p))}</span><span class="cl-chip-d" aria-hidden="true"></span><span class="sr">${esc(label)}</span></button>`; }).join("");
   const hidden = CLOSE_STEPS.filter(s => (clSet().hide || []).includes(s.id));
-  return `<section class="panel stack">
-    <div class="ent-head"><h2>Month-end close</h2>
-      <label>Period<select data-cl="end">${clPeriods().map(p => `<option value="${p.end}" ${p.end === m.end ? "selected" : ""}>${esc(clPeriodName(p))}: ${esc(fmtDate(p.start))} to ${esc(fmtDate(p.end))}${p.end <= lockDate() ? " (closed)" : ""}</option>`).join("")}</select></label></div>
-    <p class="hint" style="margin:0">Work down the list to finish ${esc(clPeriodName(m))}. Steps with a check are ticked when the books show they’re done; tick the others yourself. Closing the books comes last, so nothing in the period changes afterwards.</p>
-    <div class="cl-progress"><div class="cl-bar"><span style="width:${rows.length ? Math.round(nDone / rows.length * 100) : 0}%"></span></div><strong>${nDone} of ${rows.length} done</strong>${!ended ? `<span class="hint">This period ends ${esc(fmtDate(m.end))}.</span>` : ""}</div>
+  return `<section class="panel stack cl-head">
+      <div class="cl-title">
+        <button class="btn mini-btn" data-act="cl-period" data-end="${older ? older.end : ""}" ${older ? "" : "disabled"} aria-label="Previous period">‹</button>
+        <div class="cl-name-wrap"><h2>${esc(m.label)}</h2><div class="hint">${esc(clPeriodName(m))}: ${esc(fmtDate(m.start))} to ${esc(fmtDate(m.end))}</div></div>
+        <button class="btn mini-btn" data-act="cl-period" data-end="${newer ? newer.end : ""}" ${newer ? "" : "disabled"} aria-label="Next period">›</button>
+        ${stPill(CL_STATE[st][0], CL_STATE[st][1])}
+      </div>
+      <div class="cl-progress"><div class="cl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${rows.length}" aria-valuenow="${nDone}" aria-label="Steps done"><span style="width:${rows.length ? Math.round(nDone / rows.length * 100) : 0}%"></span></div>
+        <strong>${nDone} of ${rows.length} done</strong><span class="hint">${ended ? `Ended ${days === 0 ? "today" : plural(days, "day", "days") + " ago"}` : `Ends ${days === 0 ? "today" : `in ${plural(days, "day", "days")}`}`}</span></div>
+      <div class="cl-strip" role="group" aria-label="Recent periods">${strip}</div>
+      <div class="cl-legend hint"><span><i class="cl-chip-d closed"></i>Closed</span><span><i class="cl-chip-d started"></i>In progress</span><span><i class="cl-chip-d todo"></i>Not started</span><span><i class="cl-chip-d open"></i>Not ended yet</span></div>
+    </section>
     ${S.msg ? `<p class="msg ${S.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg.text)}</p>` : ""}
-    <ol class="cl-list">${rows.map(step).join("")}</ol>
-    <div class="row" style="align-items:end">
-      ${S.adding ? `<label style="flex:1;max-width:420px"><span class="lbl">New step${REQ}</span><input data-cl="name" value="${esc(S.name)}" maxlength="100" placeholder="For example, Accrue payroll"></label><button class="btn primary" data-act="cl-add">Add step</button><button class="btn" data-act="cl-add-cancel">Cancel</button>`
-        : `<button class="btn" data-act="cl-add-open">Add a step</button>`}
-      ${hidden.length ? `<button class="linkish" data-act="cl-restore">Put back ${plural(hidden.length, "removed step", "removed steps")}</button>` : ""}
-    </div>
-  </section>`;
+    ${ready ? `<div class="cl-ready"><span><strong>Everything’s ready.</strong> Close the books so nothing in ${esc(m.label)} can change.</span><button class="btn primary" data-act="cl-lock">Close through ${esc(fmtDate(m.end))}</button></div>` : ""}
+    <section class="panel stack">
+      ${stages}
+      ${S.edit ? `<div class="row" style="align-items:end">
+        ${S.adding ? `<label style="flex:1;max-width:420px"><span class="lbl">New step${REQ}</span><input data-cl="name" value="${esc(S.name)}" maxlength="100" placeholder="For example, Accrue payroll"></label><button class="btn primary" data-act="cl-add">Add step</button><button class="btn" data-act="cl-add-cancel">Cancel</button>`
+          : `<button class="btn" data-act="cl-add-open">Add a step</button>`}
+        ${hidden.length ? `<button class="linkish" data-act="cl-restore">Put back ${plural(hidden.length, "removed step", "removed steps")}</button>` : ""}
+      </div>` : ""}
+    </section>`;
 }
 function clGo(id){
   const s = clSteps().find(x => x.id === id), m = clPeriod(); if (!s || !s.go) return;
@@ -161,7 +193,7 @@ function clAdd(){
 function clRemove(id){
   const s = clSteps().find(x => x.id === id); if (!s) return;
   clEditSet(cs => { if (s.custom) cs.custom = (cs.custom || []).filter(c => c.id !== id); else cs.hide = [...new Set([...(cs.hide || []), id])]; });
-  ui.close.msg = {text:`Removed “${s.name}” from the checklist.${s.custom ? "" : " Put it back with the link at the foot of the list."}`};
+  ui.close.msg = {text:`Removed “${s.name}” from the checklist.${s.custom ? "" : " Put it back with the link at the foot of the list while editing steps."}`};
   persist(); render();
 }
 function clLockNow(){

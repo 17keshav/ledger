@@ -61,20 +61,41 @@ function homeChart(per){
     </details>`;
 }
 
+// Needs attention: overdue and ended things are urgent (red), reminders like the backup are for information (grey), the rest
+// are to do soon (amber). Each gets an icon so the list doesn't rely on colour.
+const attSev = (v, text) => /overdue|ended|expired|below zero|isn’t closed/i.test(text) && v !== "close" ? "bad" : v === "backup" ? "info" : "warn";
+const ATT_ICO = {bad:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>', warn:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/>'};
 function renderHome(){
   const bal = balancesAt(TODAY);
   const cashAccts = books.accounts.filter(a => !a.header && baseCat(a.cat) === "asset-cash");
   const cash = cashAccts.reduce((t, a) => t + (bal[a.id] || 0), 0);
   const ar = homeAging("ar"), ap = homeAging("ap");
-  const per = homePeriods(), cur = per[per.length - 1], last = per[per.length - 2];
+  const per = homePeriods(), cur0 = per[per.length - 1], last = per[per.length - 2];
   const ni = p => p ? p.inc - p.exp : 0;
 
-  const kpi = (act, label, value, sub) => `<button class="kpi" data-act="home" data-v="${act}"><span class="kpi-l">${label}</span><span class="kpi-v">${value}</span><span class="kpi-s">${sub}</span></button>`;
+  // Each card: the figure, the change since the end of last period, and a line of its last 12 period ends.
+  const ends = per.map(p => p.m.end < TODAY ? p.m.end : TODAY), at = ends.map(d => balancesAt(d));
+  const sumOf = (b, test) => books.accounts.filter(a => !a.header && test(a)).reduce((t, a) => t + (b[a.id] || 0), 0);
+  const isCash = a => baseCat(a.cat) === "asset-cash", series = {cash:at.map(b => sumOf(b, isCash)), ar:at.map(b => sumOf(b, a => a.sub === "ar")), ap:at.map(b => sumOf(b, a => a.sub === "ap")), pl:per.map(ni)};
+  const delta = (k, now, good) => {
+    const s = series[k], prev = s.length > 1 ? s[s.length - 2] : null; if (prev == null) return "";
+    const since = `Change since ${fmtDate(ends[ends.length - 2])}, the end of last period`;
+    const d = now - prev; if (!d) return `<span class="kpi-d" title="${esc(since)}">No change vs last period</span>`;
+    const pct = prev ? ` (${Math.abs(d / Math.abs(prev) * 100).toFixed(1)}%)` : "", cls = good == null ? "" : (d > 0) === good ? " up" : " down";
+    return `<span class="kpi-d${cls}" title="${esc(since)}">${d > 0 ? "▲" : "▼"} ${cur(Math.abs(d))}${pct} vs last period</span>`;
+  };
+  const spark = vals => {
+    if (vals.length < 2) return "";
+    const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+    const pts = vals.map((v, i) => `${(i / (vals.length - 1) * 100).toFixed(1)},${(22 - (v - lo) / span * 20).toFixed(1)}`).join(" ");
+    return `<svg class="kpi-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  };
+  const kpi = (act, label, value, sub, extra = "") => `<button class="kpi" data-act="home" data-v="${act}"><span class="kpi-l">${label}</span><span class="kpi-v">${value}</span><span class="kpi-s">${sub}</span>${extra}</button>`;
   const kpis = [
-    kpi("cash", "Cash in bank", money(cash, false), cashAccts.length === 1 ? esc(cashAccts[0].name) : `${cashAccts.length} accounts`),
-    kpi("ar", "Owed to you", money(ar.balance, false), ar.overdue ? `${NF.format(ar.overdue/100)} overdue` : "Nothing overdue"),
-    kpi("ap", "You owe", money(ap.balance, false), ap.overdue ? `${NF.format(ap.overdue/100)} overdue` : ap.soon ? `${NF.format(ap.soon/100)} due in 7 days` : "Nothing due this week"),
-    kpi("pl", "Net income", money(ni(cur), false), `${esc(cur.m.label)} to date${last ? `; last period ${homeNum(ni(last))}` : ""}`),
+    kpi("cash", "Cash in bank", cur(cash), cashAccts.length === 1 ? esc(cashAccts[0].name) : `${cashAccts.length} accounts`, delta("cash", cash, true) + spark(series.cash)),
+    kpi("ar", "Owed to you", cur(ar.balance), ar.overdue ? `${cur(ar.overdue)} overdue` : "Nothing overdue", delta("ar", series.ar[series.ar.length - 1]) + spark(series.ar)),
+    kpi("ap", "You owe", cur(ap.balance), ap.overdue ? `${cur(ap.overdue)} overdue` : ap.soon ? `${cur(ap.soon)} due in 7 days` : "Nothing due this week", delta("ap", series.ap[series.ap.length - 1]) + spark(series.ap)),
+    kpi("pl", "Net income", cur(ni(cur0)), `${esc(cur0.m.label)} to date${last ? `; last period ${cur(ni(last))}` : ""}`, spark(series.pl)),
   ].join("");
 
   // Needs attention: only what's true today.
@@ -95,13 +116,14 @@ function renderHome(){
   const cl = clAttention(); if (cl) att.push(["close", `${clPeriodName(cl.m)} isn’t closed: ${cl.left} of ${plural(cl.n, "step", "steps")} left on the month-end checklist`, null]);
   const bk = backupDue(); if (bk) att.push(["backup", bk.days == null ? "No backup downloaded yet. Your books are kept only in this browser" : `Last backup downloaded ${plural(bk.days, "day", "days")} ago. Download a new one`, null]);
   const attList = att.length
-    ? `<ul class="home-att">${att.map(([v, text, amt]) => `<li><button data-act="home" data-v="${v}"><span>${esc(text)}</span>${amt != null ? `<b>${NF.format(amt/100)}</b>` : ""}<span class="go" aria-hidden="true">›</span></button></li>`).join("")}</ul>`
+    ? `<ul class="home-att">${att.map(([v, text, amt]) => { const s = attSev(v, text);
+        return `<li><button data-act="home" data-v="${v}"><span class="att-ico ${s}" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ATT_ICO[s]}</svg></span><span class="att-t">${esc(text)}</span>${amt != null ? `<b>${cur(amt)}</b>` : ""}<span class="go" aria-hidden="true">›</span></button></li>`; }).join("")}</ul>`
     : `<p class="hint">Nothing needs attention.</p>`;
 
   const actions = [["new-inv", "New invoice"], ["new-bill", "New bill"], ["receive", "Receive payment"], ["pay", "Pay bill"], ["journal", "Journal entry"], ["bank", "Import bank statement"]];
   const recent = books.entries.slice(-8).reverse().map(e => {
     const amt = e.lines.reduce((t, l) => t + l.d, 0);
-    return `<li><button data-act="edit" data-id="${e.id}" aria-label="Open ${esc(e.no)} in the journal"><span class="d">${fmtDate(e.date, true)}</span><span class="no">${esc(e.no)}</span><span class="m">${esc(e.memo || "")}</span><b>${NF.format(amt/100)}</b></button></li>`;
+    return `<li><button data-act="edit" data-id="${e.id}" aria-label="Open ${esc(e.no)} in the journal"><span class="d">${fmtDate(e.date, true)}</span><span class="no">${esc(e.no)}</span><span class="m">${esc(e.memo || "")}</span><b>${cur(amt)}</b></button></li>`;
   }).join("");
 
   return `<div class="home">
@@ -112,7 +134,7 @@ function renderHome(){
         <h3 style="margin:16px 0 8px">Favourites</h3>${favReports().length + svList().length ? `<div class="home-actions">${favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])).map(v => `<button class="btn" data-act="go" data-view="${v}">★ ${VIEWS[v]}</button>`).join("")}${svSorted().map(s => `<button class="btn" data-act="sv-open" data-id="${s.id}" title="${esc(VIEWS[s.view])}">▤ ${esc(s.name)}</button>`).join("")}</div>` : `<p class="hint" style="margin:0">Star a page under Create, Reports or Settings in the sidebar, or save a report view, to add it here.</p>`}</section>
     </div>
     <section class="panel"><h2>Income and expenses, last ${per.length} fiscal periods</h2><p class="hint">Select a period to open its profit and loss.</p>${homeChart(per)}</section>
-    <section class="panel"><h2>Recent entries</h2>${recent ? `<ul class="recent">${recent}</ul>` : `<p class="hint">No entries yet.</p>`}</section>
+    <section class="panel"><h2>Recent entries</h2>${recent ? `<ul class="recent">${recent}</ul>` : emptyState("No entries yet", "Your latest entries, invoices and bills will show here.", `<button class="btn primary" data-act="home" data-v="journal">New journal entry</button><button class="btn" data-act="home" data-v="new-inv">New invoice</button>`)}</section>
   </div>`;
 }
 

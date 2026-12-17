@@ -106,7 +106,8 @@ function renderSetup(){
     <div class="stack">
       <section class="panel stack"><h2>Company</h2><label>Company name<input data-company value="${esc(books.company)}"></label>
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
-        <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p></section>
+        <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
+        <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>
       <section class="panel stack">
         <h2>Your data</h2>
         <p class="hint" style="margin:0">${ref ? "Your books are saved to your Claude account and are private to you, even if you share this page." : "Your books are saved in this browser only."}</p>

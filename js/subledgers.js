@@ -130,7 +130,7 @@ function renderSub(sub){
         <div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? "The subledger agrees with the general ledger." : `${NF.format(Math.abs(ctrlBal - assigned)/100)} isn’t assigned to a ${w}. Open the unassigned row to see which entries need one.`}</div>
       </div>
       <div class="st-wrap"><table class="aging"><thead><tr><th>${S.party}</th><th>Terms</th>${BUCKETS.map(b => `<th>${b}</th>`).join("")}<th>Balance</th></tr></thead><tbody>
-        ${rows || `<tr><td colspan="8" class="hint">No ${S.parties.toLowerCase()} yet. Add one with New ${w}, or create one while entering an invoice, bill or journal line.</td></tr>`}
+        ${rows || `<tr><td colspan="8">${emptyState(`No ${S.parties.toLowerCase()} yet`, "Add one here, or create one while entering an invoice, bill or journal line.", `<button class="btn primary" data-act="party-new" data-sub="${sub}">New ${w}</button>`)}</td></tr>`}
         ${unRow}
         <tr class="tot"><td>Total</td><td></td>${tot.map(v => `<td>${money(v,false)}</td>`).join("")}<td>${money(total,false)}</td></tr>
       </tbody></table></div>

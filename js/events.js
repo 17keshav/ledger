@@ -31,6 +31,8 @@ document.addEventListener("click", ev => {
   if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
   if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
   if (act === "cl-go"){ clGo(b.dataset.step); return; }
+  if (act === "cl-period"){ if (!b.dataset.end) return; clPeriod(); ui.close.end = b.dataset.end; ui.close.msg = null; render(); return; }
+  if (act === "cl-edit"){ clPeriod(); ui.close.edit = !ui.close.edit; ui.close.adding = false; ui.close.msg = null; render(); return; }
   if (act === "cl-backup"){ doBackup(); return; }
   if (act === "cl-lock"){ clLockNow(); return; }
   if (act === "cl-hide" || act === "cl-del"){ clRemove(b.dataset.step); return; }
@@ -523,6 +525,7 @@ document.addEventListener("change", ev => {
     return;
   }
   if (t.hasAttribute("data-datefmt")){ books.dateFormat = t.value; persist(); render(); return; }
+  if (t.hasAttribute("data-cursym")){ if (t.checked) books.curSym = true; else delete books.curSym; persist(); render(); return; }
   if (t.hasAttribute("data-restore")){ if (t.files && t.files[0]) readBackup(t.files[0]); return; }
   if (t.hasAttribute("data-imp-file")){ if (t.files && t.files[0]) readFile(t.files[0]); return; }
   if (t.hasAttribute("data-bk-file")){ const file = t.files && t.files[0]; if (file) file.text().then(x => bkLoad(parseDelimited(x), file.name)).catch(() => { bkState().msg = "Couldn’t read that file. Save it as a CSV and try again."; render(); }); return; }

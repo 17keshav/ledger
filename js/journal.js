@@ -136,7 +136,7 @@ function renderJournal(){
         <input type="search" data-f="filter" value="${esc(ui.filter)}" placeholder="Search by number, description, account or date" aria-label="Search entries">
         <button class="btn" data-act="imp-open" data-type="je">Import entries</button></div>
       ${notice ? `<p class="msg ok" style="font-size:.9rem;margin:0 0 8px">${esc(notice)}</p>` : ""}
-      ${entries || `<p class="hint">${q ? "No entries match that search." : "No entries yet. Your saved entries will appear here, newest first, or you can import them from a CSV or Excel file."}</p>`}
+      ${entries || (q ? `<p class="hint">No entries match that search.</p>` : emptyState("No journal entries yet", "Record your first entry, or bring entries in from a spreadsheet.", `<button class="btn primary" data-act="j-new">New journal entry</button><button class="btn" data-act="imp-open" data-type="je">Import entries</button>`))}
       ${total > ui.shown ? `<div class="more"><button class="btn" data-act="more">Show more (${total - ui.shown} older)</button></div>` : ""}
     </section>
   </div>`;

@@ -176,7 +176,8 @@ function renderOrders(){
         </div>
       <p class="hint" style="margin:0">${S.tab === "po" ? `Purchase orders post nothing. Make the bill from one when the goods arrive: the bill form opens filled in, and the order is marked billed when you save it. Open orders show as on order in Inventory.${books.items && books.items.length ? " The Reorder tab in Inventory can create them for items that are running low." : ""}` : "Quotes post nothing. Make the invoice from one when the customer accepts: the invoice form opens filled in, and the quote is marked invoiced when you save it."}</p>
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">No.</th><th>Date</th><th class="l">${K.party === "vendor" ? "Vendor" : "Customer"}</th><th>${K.due}</th><th class="amt">Total</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : `<p class="hint" style="margin:0">${q ? "Nothing matches that search." : S.show === "open" ? `No open ${K.plural.toLowerCase()}.` : `No ${K.plural.toLowerCase()} yet.`}</p>`}
+        : !q && !orders().some(o => o.kind === S.tab) ? emptyState(`No ${K.plural.toLowerCase()} yet`, S.tab === "po" ? "Purchase orders post nothing until you make the bill from one." : "Quotes post nothing until you make the invoice from one.", S.form ? "" : `<button class="btn primary" data-act="ord-new">New ${K.label.toLowerCase()}</button>`)
+        : `<p class="hint" style="margin:0">${q ? "Nothing matches that search." : `No open ${K.plural.toLowerCase()}.`}</p>`}
     </section></div>`;
 }
 

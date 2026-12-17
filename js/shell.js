@@ -162,6 +162,7 @@ function render(){
   main.insertAdjacentHTML("afterbegin", pageHead(v));
   const firstH = main.querySelector(".page-head ~ * h2, .page-head ~ h2");
   if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
+  clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
   addTopScrollbars();
@@ -271,13 +272,37 @@ function pageActions(v){
   if (v === "orders"){ const S = ordState(); return S.form ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
   if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
   if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
+  if (v === "month-end-close") return b("cl-edit", ui.close && ui.close.edit ? "Done editing" : "Edit steps", false);
   return "";
 }
+// On a phone, a header with more than two buttons shows one "New" menu holding them instead.
 function pageHead(v){
   if (v === "home" || !VIEWS[v]) return "";
-  const acts = pageActions(v);
-  return `<header class="page-head"><h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts">${acts}</div>` : ""}</header>`;
+  const acts = pageActions(v), n = (acts.match(/<button/g) || []).length, id = "pm" + (++rmSeq);
+  const phone = n > 2 ? `<div class="page-acts phone"><button class="btn primary" popovertarget="${id}" aria-haspopup="menu">New<span class="caret" aria-hidden="true"> ▾</span></button><div id="${id}" class="tab-pop row-pop" popover role="menu">${acts.replace(/class="btn( primary)?" /g, "")}</div></div>` : "";
+  return `<header class="page-head"><h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts${phone ? " desk" : ""}">${acts}</div>${phone}` : ""}</header>`;
 }
+// A list with nothing in it yet: what it is for and the first thing to do.
+const emptyState = (title, text, acts = "") => `<div class="empty-state"><strong>${title}</strong>${text ? `<p>${text}</p>` : ""}${acts ? `<div class="row">${acts}</div>` : ""}</div>`;
+// Long instructions at the top of a panel show one line, with "How this works" to read the rest. Opened ones stay open
+// (ui.hintsOpen, by page and opening words).
+function clipHints(main, v){
+  if (v === "home") return;
+  const open = ui.hintsOpen || (ui.hintsOpen = new Set());
+  for (const p of main.querySelectorAll(".panel > p.hint")){
+    if (p !== p.parentElement.querySelector(":scope > p.hint") || p.offsetParent === null) continue;
+    const key = v + "|" + p.textContent.trim().slice(0, 60);
+    p.classList.add("hint-clip");
+    if (p.scrollHeight <= p.clientHeight + 2){ p.classList.remove("hint-clip"); continue; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "linkish hint-more";
+    const set = on => { p.classList.toggle("open", on); b.textContent = on ? "Show less" : "ⓘ How this works"; b.setAttribute("aria-expanded", String(on)); };
+    set(open.has(key));
+    b.addEventListener("click", () => { const on = !p.classList.contains("open"); if (on) open.add(key); else open.delete(key); set(on); });
+    p.after(b);
+  }
+}
+// Money for Home and the lists: brackets for negatives, and the currency symbol when the company shows it (Settings, Company).
+const cur = c => { const s = (books && books.curSym ? "$" : "") + NF.format(Math.abs(c || 0) / 100); return c < 0 ? `(${s})` : s; };
 // Opens a form that appears on demand: scrolls to it and puts the cursor in its first field.
 function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.scrollIntoView({block:"start", behavior:"smooth"}); const i = f.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea"); if (i) i.focus({preventScroll:true}); }, 30); }
 // Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.

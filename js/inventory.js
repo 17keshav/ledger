@@ -181,7 +181,7 @@ function invItemsView(){
       <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
       ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
-        : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one with New item, or import them from a CSV file."}</p>`}
+        : q ? `<p class="hint">No items match that search.</p>` : emptyState("No items yet", "Add the products you buy and sell to track stock, costs and margins.", `<button class="btn primary" data-act="item-new">New item</button><label class="btn">Import from CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>`)}
     </section>`;
   return `${!foOpen("item") ? "" : `<section class="panel" id="item-add">
       <h2>Add an item</h2>

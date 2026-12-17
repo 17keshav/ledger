@@ -179,6 +179,6 @@ function renderRecurring(){
       <p class="hint" style="margin:0">Rent, subscriptions, retainers and other entries that repeat. To start one, open the Journal or Invoices &amp; bills and select Repeat on an entry, invoice or bill. When one is due it shows on Home; create it here, or let it be created automatically.${lockDate() ? ` Dates on or before ${esc(fmtDate(lockDate()))} are in the closed period: skip them.` : ""}</p>
       ${ui.recMsg ? `<p class="msg${ui.recMsg.bad ? " bad" : ""}" style="margin:0">${esc(ui.recMsg.text)}</p>` : ""}
       ${list.length ? `<div class="st-wrap"><table class="ledger hist"><thead><tr><th>Name</th><th class="amt">Amount</th><th>Repeats</th><th>Next</th><th>Ends</th><th class="amt">Created</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : `<p class="hint">No recurring entries yet.</p><div class="row"><button class="btn" data-act="go" data-view="journal">Open the Journal</button><button class="btn" data-act="go" data-view="documents">Open Invoices &amp; bills</button></div>`}
+        : emptyState("No recurring entries yet", "Select Repeat on a journal entry, invoice or bill to make it repeat every week, month, quarter or year.", `<button class="btn" data-act="go" data-view="journal">Open the Journal</button><button class="btn" data-act="go" data-view="documents">Open Invoices &amp; bills</button>`)}
     </section></div>`;
 }

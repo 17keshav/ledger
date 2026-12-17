@@ -183,7 +183,7 @@ function renderDocs(){
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
   const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
     return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || e.cn).no)}</button></td><td class="l">${esc(pp ? pp.name : "Not assigned")}</td>
-      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? `(${NF.format(tot/100)})` : money(tot, false)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
+      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>`, [
         downloads ? rmItem("pdf", e.id, "Download PDF") : "",
         docSub(k) === "ar" ? rmItem("email", e.id, "Email") : "",
@@ -198,7 +198,7 @@ function renderDocs(){
         <input type="search" data-docq value="${esc(ui.docQ || "")}" placeholder="Search number, name or description" aria-label="Search documents">
         <select data-docf aria-label="Show"><option value="">All types</option>${Object.entries(DOC_KINDS).map(([k, v]) => `<option value="${k}" ${f === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>
       ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">Type</th><th class="l">No.</th><th class="l">Customer or vendor</th><th>Date</th><th>Due</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rowsL}</tbody></table></div>
-        ${list.length > N ? `<div class="more"><button class="btn" data-act="doc-more">Show more (${list.length - N})</button></div>` : ""}` : `<p class="hint">${q || f ? "No documents match." : "No invoices, bills or credits yet."}</p>`}
+        ${list.length > N ? `<div class="more"><button class="btn" data-act="doc-more">Show more (${list.length - N})</button></div>` : ""}` : q || f ? `<p class="hint">No documents match.</p>` : emptyState("No invoices or bills yet", "Create your first invoice or bill. Customers and vendors can be added as you go.", `<button class="btn primary" data-act="doc-new" data-v="ar">New invoice</button><button class="btn" data-act="doc-new" data-v="ap">New bill</button>`)}
     </section></div>`;
 }
 // Updates amounts, total and the message as someone types, without redrawing the form.
