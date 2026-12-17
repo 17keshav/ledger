@@ -60,7 +60,7 @@ function sideMenuHtml(g, here){
 }
 function sideHeadHtml(g){
   const cur = g.views.includes(ui.view) && !!books, pop = $(`#side-${g.id}`), open = !!(pop && pop.matches(":popover-open"));
-  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""}>${g.label}${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
+  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
   if (!books || !isReport(v)) return;
@@ -73,13 +73,38 @@ function favToggle(v){
   const open = document.querySelector(".side-pop:popover-open"), b = open && (open.querySelector(`[data-act="fav-rep"][data-view="${v}"]`) || open.querySelector("button")); if (b) b.focus();
   if (open) placeSideMenu(open);
 }
+/* Sidebar icons (24px line drawings in the text colour), one for each view outside a menu and each heading. */
+const SIDE_ICONS = {
+  home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  favs:'<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
+  create:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/>',
+  reports:'<path d="M3 20h18M6 16v-5M11 16V6M16 16v-8"/>',
+  receivables:'<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 16v4h16v-4"/>',
+  payables:'<path d="M12 14V3M7.5 7.5L12 3l4.5 4.5"/><path d="M4 16v4h16v-4"/>',
+  "bank-import":'<path d="M3 9l9-5 9 5"/><path d="M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18"/>',
+  inventory:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+  settings:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'
+};
+const sideIcon = k => `<svg class="side-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SIDE_ICONS[k] || '<circle cx="12" cy="12" r="8"/>'}</svg>`;
+/* Collapsing the sidebar to its icons: a choice for this browser (localStorage), on screens wide enough for the sidebar. */
+const SIDE_MINI_KEY = "ledger-side-mini";
+function sideMini(){ try { return localStorage.getItem(SIDE_MINI_KEY) === "1"; } catch (e){ return false; } }
+function setSideMini(on){
+  try { if (on) localStorage.setItem(SIDE_MINI_KEY, "1"); else localStorage.removeItem(SIDE_MINI_KEY); } catch (e){}
+  closeTabMenus(); renderTabs();
+  const b = $("#side-collapse"); if (b) b.focus();
+}
 /* The sidebar: each view, Favourites under Home, and each menu in TAB_MENUS as a heading that opens its fly-out menu. */
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
-  const groups = SIDE_GROUPS(), favs = groups[0];
+  const groups = SIDE_GROUPS(), favs = groups[0], mini = sideMini();
+  document.body.classList.toggle("side-mini", mini);
+  const cb = $("#side-collapse");
+  if (cb){ cb.setAttribute("aria-pressed", String(mini)); cb.setAttribute("aria-label", mini ? "Expand the sidebar" : "Collapse the sidebar to icons"); cb.title = mini ? "Expand the sidebar" : "Collapse the sidebar";
+    cb.innerHTML = `<svg class="side-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${mini ? '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>' : '<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>'}</svg><span class="side-label">Collapse</span>`; }
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k, v]) => {
     const m = menuOf(k);
-    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>${k === "home" ? sideHeadHtml(favs) : ""}`;
+    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)} ${mini ? `title="${esc(v)}"` : ""}>${sideIcon(k)}<span class="side-label">${v}</span></button>${k === "home" ? sideHeadHtml(favs) : ""}`;
     if (k !== m.views[0]) return "";
     return sideHeadHtml(m);
   }).join("");

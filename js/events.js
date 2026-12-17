@@ -22,6 +22,7 @@ document.addEventListener("click", ev => {
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
 
+  if (act === "side-collapse"){ setSideMini(!sideMini()); return; }
   if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
   if (act === "go"){ closeTabMenus(); navOpen(false); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);

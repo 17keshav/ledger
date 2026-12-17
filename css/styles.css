@@ -539,3 +539,17 @@ nav.side-nav .side-head[aria-expanded="true"]{background:var(--hl);color:var(--i
 .side-empty{margin:4px 10px 6px;font-size:.82rem;color:var(--muted)}
 .side-n{font-size:.75em;font-weight:700;background:var(--hl);color:var(--ink);border-radius:9px;padding:0 7px;margin-left:2px}
 .side-pop{min-width:220px;max-height:calc(100vh - 16px);overflow-y:auto}
+/* Sidebar icons and the collapsed (icons only) sidebar */
+.side{display:flex;flex-direction:column}
+.side-ico{flex:none;opacity:.9}
+nav.side-nav button .side-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav.side-nav button{gap:10px}
+.side-collapse{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-top:1px solid var(--rule);border-radius:0;padding:12px 12px 4px;font:inherit;font-weight:600;font-size:.88rem;color:var(--muted);cursor:pointer}
+.side-collapse:hover{color:var(--ink)}
+@media (min-width:861px){
+  body.side-mini .side{width:62px;padding-left:8px;padding-right:8px}
+  body.side-mini .side-label,body.side-mini nav.side-nav .caret{display:none}
+  body.side-mini nav.side-nav button,body.side-mini .side-collapse{justify-content:center;padding-left:0;padding-right:0;position:relative}
+  body.side-mini .side-n{position:absolute;top:2px;right:2px;font-size:.62rem;padding:0 5px}
+}
+@media (max-width:860px){.side-collapse{display:none}}
