@@ -414,6 +414,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.icoll !== undefined && t.matches("[data-icoll]")){ itemCollRename(t.dataset.icoll, t.value); return; }
   if (t.dataset.licname !== undefined && t.matches("[data-licname]")){ licensorRename(t.dataset.licname, t.value); return; }
   if (t.dataset.licrate){ licensorRate(t.dataset.name, t.dataset.licrate, t.value); return; }
+  if (t.dataset.unitdec !== undefined){ unitDecSet(t.dataset.unitdec, t.checked); return; }
   if (t.dataset.licterm){ licTermChange(t.dataset.name, t.dataset.licterm, t.value); return; }
   if (t.dataset.licloc){ licTermLoc(t.dataset.name, t.dataset.licloc, t.checked); return; }
   if (t.dataset.licch){ licTermCh(t.dataset.name, t.dataset.licch, t.checked); return; }
@@ -442,8 +443,8 @@ document.addEventListener("change", ev => {
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
-    else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n) x.reorderQty = n; else delete x.reorderQty; }
-    else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }
+    else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder quantity must be a whole number.`; else if (n) x.reorderQty = n; else delete x.reorderQty; }
+    else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder point must be a whole number.`; else x.reorder = n; }
     else x[k] = v;
     persist(); render(); openItem(x.id); return;
   }

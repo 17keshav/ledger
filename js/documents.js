@@ -26,6 +26,7 @@ function docToDraft(D){
     if (String(r.t).trim() && !it) return probs.push(`Line ${i + 1}: no item with SKU “${r.t}”`);
     const q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p);
     if (isNaN(q) || q <= 0) return probs.push(`Line ${i + 1}: enter a quantity more than zero`);
+    if (it && qtyProb(it, q)) return probs.push(`Line ${i + 1}: ${qtyProb(it, q)}`);
     if (isNaN(p) || !String(r.p).trim()) return probs.push(`Line ${i + 1}: enter a ${D.kind === "ap" ? "cost" : D.kind === "dn" ? "credit" : "price"}`);
     const amt = Math.round(q * p);
     if (it){

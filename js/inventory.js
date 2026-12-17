@@ -203,7 +203,7 @@ function invItemsView(){
       </div>
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn primary" data-act="item-add">Add item</button></div>
     </section>
-    ${itemCatsPanel()}${itemCollsPanel()}${licensorsPanel()}${licTermsPanel()}`;
+    ${itemCatsPanel()}${itemUnitsPanel()}${itemCollsPanel()}${licensorsPanel()}${licTermsPanel()}`;
 }
 function invStockView(){
   const S = invState(), asOf = S.asOf || TODAY, by = stockByItem(asOf, S.loc), q = keyOf(S.q);
@@ -275,6 +275,7 @@ function linkPlan(K){
     const it = itemFromText(r.t), q = parseQty(r.q), c = String(r.c ?? "").trim() === "" ? null : parseAmt(r.c);
     if (!it) return probs.push(`row ${i + 1}: choose an item`);
     if (!(q > 0)) return probs.push(`row ${i + 1}: quantity must be more than zero`);
+    if (qtyProb(it, q)) return probs.push(`row ${i + 1}: ${qtyProb(it, q)}`);
     if (c !== null && isNaN(c)) return probs.push(`row ${i + 1}: unit cost must be a number`);
     if (!locById(r.loc)) return probs.push(`row ${i + 1}: choose a location`);
     rows.push({i, it, q, c, loc:r.loc, acct:it.inv || invDefaults().inv, v:0});
@@ -447,6 +448,7 @@ function addItem(){
   if (v("#ni-unit") === "__new" && !v("#ni-unit-new")){ msg.textContent = "Enter the new unit, or choose one from the list."; return; }
   const unit = v("#ni-unit") === "__new" ? itemUnitAdd(v("#ni-unit-new")) : v("#ni-unit");
   const rq = v("#ni-reorderqty") === "" ? 0 : parseQty(v("#ni-reorderqty"));
+  if (!unitDec(v("#ni-unit") === "__new" ? v("#ni-unit-new") : v("#ni-unit")) && ((rq > 0 && rq % 1) || (reorder > 0 && reorder % 1))){ msg.textContent = "This unit is counted in whole numbers, so the reorder point and quantity must be whole numbers."; return; }
   if (isNaN(rq) || rq < 0){ msg.textContent = "Reorder quantity must be a number more than zero, or blank."; return; }
   items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, ...(wholesale ? {wholesale} : {}), lic:L.lic, ...(L.coll ? {coll:itemCollAdd(L.coll)} : {}),
     ...(L.lic === "lic" ? {licensor:licensorAdd(L.licensor, L.wr, L.rr), wr:L.wr, rr:L.rr} : {}), reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
@@ -480,6 +482,32 @@ function itemUnitAdd(name){
 }
 function itemUnitOptions(sel){
   return `<option value="">No unit</option>${itemUnits().map(u => `<option value="${esc(u)}" ${sel && keyOf(u) === keyOf(sel) ? "selected" : ""}>${esc(u)}</option>`).join("")}<option value="__new">Add a new unit…</option>`;
+}
+/* Whole-number units. Counted units (each, box, case, …) take whole quantities; weights, volumes, lengths and time allow decimals, and
+   so do items with no unit. A unit added by hand counts in whole numbers until changed. books.unitDec: {unit key: true (decimals
+   allowed) | false (whole numbers)} overrides the default, set under Items, Units. */
+const UNIT_DEC = new Set(["kg", "g", "mg", "lb", "lbs", "oz", "l", "ml", "cl", "gal", "qt", "pt", "fl oz", "m", "cm", "mm", "km", "ft", "in", "yd", "sq ft", "sq m", "m2", "hour", "hours", "hr", "minute", "day", "ton", "tonne", "kilogram", "gram", "pound", "ounce", "liter", "litre", "gallon", "meter", "metre", "foot", "feet", "inch", "yard"]);
+function unitDec(u){ const k = keyOf(u); if (!k) return true; const o = (books.unitDec || {})[k]; return o !== undefined ? !!o : UNIT_DEC.has(k); }
+const itemWhole = x => !!x && !unitDec(x.unit);
+const qtyProb = (x, q) => itemWhole(x) && Math.abs(q - Math.round(q)) > 1e-9 ? `${x.code} uses the unit “${x.unit}”, so its quantity must be a whole number` : "";
+function itemUnitsPanel(){
+  const used = new Map(); for (const x of items()) if (x.unit) used.set(keyOf(x.unit), (used.get(keyOf(x.unit)) || 0) + 1);
+  const list = itemUnits(), m = ui.unitMsg;
+  return `<section class="panel stack" id="item-units">
+    <h2>Units <span class="hint">(${list.length})</span></h2>
+    <p class="hint" style="margin:0">Whether an item’s quantities can have decimals depends on its unit. Counted units such as each, box and case take whole numbers; weights, volumes, lengths and time allow decimals, and so do items with no unit. Invoices, bills, orders, stock counts, opening stock, transfers and imports check this.</p>
+    ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
+    <div class="st-wrap"><table class="accts"><thead><tr><th>Unit</th><th class="amt">Items</th><th>Quantities</th></tr></thead><tbody>${list.map(u => `<tr><td>${esc(u)}</td><td class="amt">${used.get(keyOf(u)) || 0}</td>
+      <td><label class="inline"><input type="checkbox" data-unitdec="${esc(u)}" ${unitDec(u) ? "checked" : ""}> Decimals allowed</label></td></tr>`).join("")}</tbody></table></div>
+  </section>`;
+}
+function unitDecSet(u, on){
+  const k = keyOf(u), d = books.unitDec || (books.unitDec = {});
+  if (on === UNIT_DEC.has(k)) delete d[k]; else d[k] = on;
+  if (!Object.keys(d).length) delete books.unitDec;
+  const stock = stockByItem(), part = on ? 0 : items().filter(x => keyOf(x.unit) === k && Math.abs(((stock.get(x.id) || {}).q || 0) % 1) > 1e-9).length;
+  ui.unitMsg = {text:`${u}: ${on ? "decimals allowed" : "whole numbers only"}.${part ? ` ${plural(part, "item has", "items have")} a part quantity on hand; a stock count can correct it.` : ""}`};
+  persist(); render();
 }
 function itemCatOptions(sel){
   const cats = itemCats();
@@ -603,6 +631,7 @@ function postMove(kind, M){
     const it = itemFromText(r.t), q = parseQty(r.q), c = opening ? parseAmt(r.c) : 0;
     if (!it) return probs.push(`row ${i + 1}: choose an item`);
     if (!(q > 0)) return probs.push(`row ${i + 1}: quantity must be more than zero`);
+    if (qtyProb(it, q)) return probs.push(`row ${i + 1}: ${qtyProb(it, q)}`);
     if (opening && isNaN(c)) return probs.push(`row ${i + 1}: unit cost must be a number`);
     const inv = it.inv || invDefaults().inv;
     if (!acctById(inv)) return probs.push(`${it.code} has no inventory account`);
@@ -627,6 +656,7 @@ function postCount(){
   const S = invState(), C = S.count;
   if (!C.date || !locById(C.loc) || !deptById(C.dept)){ S.msg = "Choose the count date, location and department."; render(); return; }
   if (isLocked(C.date)){ S.msg = lockErr(C.date); render(); return; }
+  for (const [id, v] of Object.entries(C.counts)){ const it = itemById(id), n = parseQty(v); if (it && String(v).trim() !== "" && !isNaN(n) && qtyProb(it, n)){ S.msg = `${qtyProb(it, n)}. Fix its count, then post.`; render(); return; } }
   const by = stockByItem(C.date, C.loc), adj = adjAcct(), lines = [];
   for (const [id, v] of Object.entries(C.counts)){
     const n = parseQty(v), it = itemById(id); if (!it || String(v).trim() === "" || isNaN(n) || n < 0) continue;
@@ -661,6 +691,7 @@ function itemRowLines(d){
     const it = itemFromText(r.t), q = parseQty(r.q), p = parseAmt(r.p);
     if (!it) return probs.push(`Item row ${i + 1}: choose an item`);
     if (!(q > 0)) return probs.push(`Item row ${i + 1}: quantity must be more than zero`);
+    if (qtyProb(it, q)) return probs.push(`Item row ${i + 1}: ${qtyProb(it, q)}`);
     if (isNaN(p)) return probs.push(`Item row ${i + 1}: ${d.type === "ar" ? "price" : "cost"} must be a number`);
     if (!locById(r.loc) || !deptById(r.dept)) return probs.push(`Item row ${i + 1}: choose a location and department`);
     const sales = docSub(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);

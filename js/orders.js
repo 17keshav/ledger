@@ -67,6 +67,7 @@ function ordCheck(f){
     if (!it && !String(r.desc).trim()) return {err:`Line ${i + 1}: enter a description.`};
     const q = parseQty(String(r.q).trim() === "" && !it ? "1" : r.q), p = parseAmt(r.p);
     if (isNaN(q) || q <= 0) return {err:`Line ${i + 1}: enter a quantity more than zero.`};
+    if (it && qtyProb(it, q)) return {err:`Line ${i + 1}: ${qtyProb(it, q)}.`};
     if (isNaN(p) || p < 0 || !String(r.p).trim()) return {err:`Line ${i + 1}: enter the ${K.price.toLowerCase()}.`};
     lines.push(it ? {item:it.id, desc:String(r.desc).trim() || it.name, q, p} : {a:r.a, desc:String(r.desc).trim(), q, p});
   }
@@ -210,6 +211,7 @@ function roCreate(){
   for (const r of rows){
     const q = parseQty(r.qty);
     if (isNaN(q) || q <= 0){ S.msg = `Enter a quantity more than zero for ${r.x.code}.`; S.done = ""; render(); return; }
+    if (qtyProb(r.x, q)){ S.msg = `${qtyProb(r.x, q)}.`; S.done = ""; render(); return; }
     if (!partyById(r.ven)){ S.msg = `Choose a vendor for ${r.x.code}.`; S.done = ""; render(); return; }
     if (!by.has(r.ven)) by.set(r.ven, []);
     by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:r.cost});

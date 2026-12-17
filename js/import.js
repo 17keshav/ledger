@@ -287,6 +287,7 @@ function buildInvoices(){
       if (!l.item){ cur.probs.push(`Row ${l.row}: item ${l.itemCode} isn’t in your items`); continue; }
       if (!l.acct){ cur.probs.push(`Row ${l.row}: item ${l.itemCode} has no ${kind === "ar" ? "sales" : "inventory"} account`); continue; }
       if (!(q > 0)){ cur.probs.push(`Row ${l.row}: an item line needs a quantity more than zero`); continue; }
+      if (qtyProb(l.item, q)){ cur.probs.push(`Row ${l.row}: ${qtyProb(l.item, q)}`); continue; }
       if (l.amt <= 0){ cur.probs.push(`Row ${l.row}: item lines need a positive amount; returns go on a credit note or vendor return`); continue; }
       cur.lines.push({acct:l.acct, amt:l.amt, m:l.memo, item:l.item.id, iq:q, ...lineDims(l, cur)}); continue;
     }
