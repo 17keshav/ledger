@@ -189,7 +189,7 @@ function lockOpen(){
 }
 
 /* ---------- Audit log page (Settings, Audit log) ---------- */
-const AUDIT_WHAT = {add:"Added", edit:"Changed", del:"Deleted", "bulk-add":"Added", "bulk-edit":"Changed", "bulk-del":"Deleted", lock:"Closed the books", unlock:"Reopened the books", restore:"Restored a backup", acct:"Changed an account", "acct-add":"Added an account", "acct-del":"Deleted an account", cat:"Changed a category", cal:"Changed the calendar"};
+const AUDIT_WHAT = {add:"Added", edit:"Changed", del:"Deleted", "bulk-add":"Added", "bulk-edit":"Changed", "bulk-del":"Deleted", lock:"Closed the books", unlock:"Reopened the books", restore:"Restored", acct:"Changed an account", "acct-add":"Added an account", "acct-del":"Deleted an account", cat:"Changed a category", cal:"Changed the calendar"};
 function auditTime(t){ const d = new Date(t), iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return `${fmtDate(iso)} ${d.toLocaleTimeString("en-US", {hour:"numeric", minute:"2-digit"})}`; }
 function auditDesc(r){
   if (r.k === "lock") return `Closed through ${fmtDate(r.date)}${r.prev ? ` (was ${fmtDate(r.prev)})` : ""}`;

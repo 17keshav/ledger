@@ -225,6 +225,7 @@ function subTabs(sub){
     <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
     ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
+    <button class="btn ${v === "pp" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pp" aria-pressed="${v === "pp"}">${PP[sub].tab}</button>
     ${sub === "ap" ? `<button class="btn ${v === "batch" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="batch" aria-pressed="${v === "batch"}">Pay several bills</button>` : ""}
     ${sub === "ar" ? `<button class="btn ${v === "coll" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="coll" aria-pressed="${v === "coll"}">Collections</button>` : ""}
     ${sub === "ap" ? `<button class="btn ${v === "t1099" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="t1099" aria-pressed="${v === "t1099"}">1099s</button>` : ""}

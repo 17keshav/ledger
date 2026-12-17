@@ -43,6 +43,16 @@ document.addEventListener("click", ev => {
   if (act === "wo-open"){ closeDlg("#ledger"); woOpen(b.dataset.id); return; }
   if (act === "wo-cancel"){ ui.wo = null; render(); return; }
   if (act === "wo-save"){ woSave(); return; }
+  if (act === "pp-open"){ closeDlg("#ledger"); ppOpen(b.dataset.kind, b.dataset.m, b.dataset.id || ""); return; }
+  if (act === "pp-cancel"){ ui.pp = null; render(); return; }
+  if (act === "pp-save"){ ppSave(); return; }
+  if (act === "rat-csv"){ ratCsv(); return; }
+  if (act === "ver-save"){ verSaveNow(); return; }
+  if (act === "ver-cmp"){ verCompare(b.dataset.id); return; }
+  if (act === "ver-close"){ verState().sel = null; render(); return; }
+  if (act === "ver-restore"){ if (!armed(b)) return; verRestore(); return; }
+  if (act === "ver-dl"){ verDownload(b.dataset.id); return; }
+  if (act === "ver-del"){ if (!armed(b)) return; const V = verState(); verDelete(b.dataset.id).then(() => { if (V.sel && V.sel.id === b.dataset.id) V.sel = null; V.list = null; V.msg = "Deleted the version."; render(); }); return; }
   if (act === "bp-all"){ const P = bpState(); for (const x of bpBills()) if ((!P.due || x.o.due <= P.due) && P.picks[x.key] === undefined) P.picks[x.key] = centsToInput(x.o.open); P.done = null; render(); return; }
   if (act === "bp-none"){ bpState().picks = {}; render(); return; }
   if (act === "bp-due"){ bpState().due = b.dataset.v || ""; render(); return; }
@@ -82,12 +92,12 @@ document.addEventListener("click", ev => {
 
   else if (act === "sample" && books && ui.addingCompany){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
   else if (act === "sample" && !books){ startNewCompany(sampleBooks()).then(() => { reportDefaults(); persist(); go("profit-and-loss"); render(); }); }
-  else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; reportDefaults(); persist(); go("profit-and-loss"); }
+  else if (act === "sample"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; verTake("sample", "Before replacing with the sample company"); books = sampleBooks(); books.company = (coEntry() || {}).name || books.company; ui.draft = null; ui.calDraft = null; reportDefaults(); persist(); go("profit-and-loss"); }
   else if (act === "create") createCompany(!!b.dataset.import);
   else if (act === "cal-sunday"){ const s = (books && !ui.addingCompany) ? ui.calDraft : ui.setup; if (s && s.start) s.start = addDays(s.start, -DOW(s.start)); render(); }
   else if (act === "cal-save"){ const s = ui.calDraft; if (calProblem(s)) return; const lk = calLockErr(calFromDraft(s)); if (lk){ showNotice("The calendar wasn’t changed", lk); return; } books.calendar = calFromDraft(s); ui.calDraft = null; ui.calYear = ""; setPreset(ui.preset || "ytd"); persist(); render(); }
   else if (act === "cal-reset"){ ui.calDraft = null; render(); }
-  else if (act === "erase"){ if (lockDate() && books.entries.some(e => isLocked(e.date))){ showNotice("Entries weren’t erased", lockErr(lockDate())); return; } if (!armed(b)) return; books.entries = []; ui.draft = null; persist(); render(); }
+  else if (act === "erase"){ if (lockDate() && books.entries.some(e => isLocked(e.date))){ showNotice("Entries weren’t erased", lockErr(lockDate())); return; } if (!armed(b)) return; verTake("erase", "Before erasing all entries"); books.entries = []; ui.draft = null; persist(); render(); }
   else if (act === "preset"){ setPreset(b.dataset.preset); render(); }
   else if (act === "cmp-go"){ ui.cmp = b.dataset.v; savePeriod(); go(b.dataset.view); }
   else if (act === "gl-back"){ const g = glState(); if (g.restore){ ui.loc = g.restore.loc; ui.dept = g.restore.dept; ui.cmp = g.restore.cmp; } go(g.back || "profit-and-loss"); }
@@ -338,6 +348,8 @@ document.addEventListener("input", ev => {
   if (t.dataset.bpAmt){ bpInput(t); clearTimeout(filterTimer); const sel = `[data-bp-amt="${CSS.escape(t.dataset.bpAmt)}"]`; filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(sel, pos); }, 450); return; }
   if (t.dataset.wo === "amt" || t.dataset.wo === "memo"){ woInput(t); return; }
   if (t.dataset.dep === "memo"){ depInput(t); return; }
+  if (t.dataset.pp === "amt" || t.dataset.pp === "memo" || t.dataset.ppAmt){ ppInput(t, true); return; }
+  if (t.dataset.ver === "note"){ verState().note = t.value; return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
@@ -426,6 +438,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.rec === "acct"){ ui.rec = {acct:t.value, date:"", bal:"", ticked:[], msg:null}; render(); return; }
   if (t.dataset.depTick || (t.dataset.dep && t.dataset.dep !== "memo")){ depInput(t); return; }
   if (t.dataset.bpPick || t.dataset.bp){ bpInput(t); return; }
+  if (t.dataset.ppPick || (t.dataset.pp && t.dataset.pp !== "amt" && t.dataset.pp !== "memo")){ ppInput(t, false); return; }
   if (t.dataset.wo && t.dataset.wo !== "amt" && t.dataset.wo !== "memo"){ woInput(t); return; }
   if (t.dataset.p === "basis"){ ui.basis = t.value; render(); return; }
   if (t.dataset.rec === "date" && ui.rec){ ui.rec.date = t.value; ui.rec.msg = null; render(); return; }

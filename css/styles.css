@@ -204,6 +204,13 @@ body{font-variant-numeric:tabular-nums}
 .rec-figs span{font-size:.78rem;font-weight:600;color:var(--muted)}
 .rec-figs b{font-size:1.15rem}
 .rec-figs small{font-size:.75rem;color:var(--muted)}
+.rat-table th.l{min-width:160px;text-align:left;font-weight:400}
+.rat-name{display:block;font-weight:600}
+.rat-defs{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:8px 0 4px;font-size:.85rem}
+.rat-defs dt{font-weight:600}
+.rat-defs dd{margin:0;color:var(--muted)}
+.rat-trend{width:96px}
+.rat-spark{width:90px;height:22px;margin:0}
 .rec-figs .ok{border-color:var(--accent)} .rec-figs .ok b{color:var(--accent)}
 .rec-figs .bad{border-color:var(--red)} .rec-figs .bad b{color:var(--red)}
 .rec-table tr.on td{background:color-mix(in srgb,var(--accent) 8%,transparent)}

@@ -257,7 +257,7 @@ function saveDraft(){
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay"]) if (was[k]) entry[k] = was[k];
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);

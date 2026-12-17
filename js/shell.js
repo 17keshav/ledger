@@ -134,6 +134,8 @@ function render(){
   else if (v === "general-ledger") main.innerHTML = renderGL();
   else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : ui.bankTab === "dep" ? renderDeposits() : renderBank()}</div>`;
   else if (v === "health-check") main.innerHTML = renderHealth();
+  else if (v === "ratios") main.innerHTML = renderRatios();
+  else if (v === "versions") main.innerHTML = renderVersions();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();
@@ -151,7 +153,7 @@ function render(){
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
-      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
+      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "pp" ? renderPrepay(sub) : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
   else {
@@ -275,6 +277,7 @@ function pageActions(v){
   if (v === "orders"){ const S = ordState(); return S.form ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
   if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
   if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
+  if (v === "ratios") return b("rat-csv", "Download CSV", false);
   if (v === "month-end-close") return b("cl-edit", ui.close && ui.close.edit ? "Done editing" : "Edit steps", false);
   return "";
 }
