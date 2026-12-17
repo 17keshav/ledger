@@ -179,7 +179,7 @@ function renderFixedAssets(){
     ${faTabs()}
     ${ui.faForm ? faFormHtml() : ""}
     <section class="panel stack">
-      <div class="ent-head"><h2>Fixed assets <span class="hint">(${list.length})</span></h2><div class="row"><label class="btn">Import assets (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-fa-file></label>${downloads ? `<button class="btn" data-act="fa-template">Template</button>` : ""}${ui.faForm ? "" : `<button class="btn" data-act="fa-new">Add a fixed asset</button>`}</div></div>
+      <div class="ent-head"><h2>Fixed assets <span class="hint">(${list.length})</span></h2><div class="row"><label class="btn">Import assets (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-fa-file></label>${downloads ? `<button class="btn" data-act="fa-template">Template</button>` : ""}</div></div>
       <p class="hint" style="margin:0">Equipment, vehicles, furniture and other things that last more than a year. Each period’s depreciation is worked out here and posted as one journal entry. Due depreciation also shows on Home.</p>
       ${ui.faMsg ? `<p class="msg${ui.faMsg.bad ? " bad" : " ok"}" style="margin:0">${esc(ui.faMsg.text)}</p>` : ""}
       ${due.length ? `<div class="fa-due"><span><strong>Depreciation due</strong> for ${plural(due.length, "period", "periods")} (${esc(due[0].name)}${due.length > 1 ? ` to ${esc(due[due.length - 1].name)}` : ""}): ${NF.format(dueTotal/100)}</span><button class="btn primary" data-act="fa-post">Post depreciation</button></div>` : list.length ? `<p class="hint" style="margin:0">Depreciation is posted through ${esc(faPeriodAt(addDays(cur.start, -1)).name)}. ${esc(cur.name)} is due once it ends.</p>` : ""}

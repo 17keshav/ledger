@@ -14,7 +14,7 @@ function newDoc(kind, pid){
   D.lines = [blankDocLine({loc:D.loc, dept:D.dept}), blankDocLine({loc:D.loc, dept:D.dept})];
   return D;
 }
-const docState = () => ui.doc || (ui.doc = newDoc("ar"));
+const docState = () => ui.doc || (ui.doc = {...newDoc("ar"), blank:true});
 // Revenue and expense lines are credits on invoices and vendor credits, debits on bills and customer returns.
 const docDebits = kind => kind === "ap" || kind === "cn";
 function docToDraft(D){
@@ -169,7 +169,7 @@ function renderDocs(){
     ${attBlock(D.att, "doc", "", "Supporting documents")}
     <div class="form-foot"><span class="msg ${chk.msg ? "bad" : "ok"}" id="doc-msg">${esc(chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`)}</span>
       <label class="inline" id="doc-neg" ${chk.s.negfix && chk.msg === chk.s.hdr ? "" : "hidden"}><input type="checkbox" data-doc="negOk" ${D.negOk ? "checked" : ""}> Post anyway</label>
-      <button class="btn" data-act="doc-cancel">${D.id ? "Cancel edit" : "Clear"}</button>
+      <button class="btn" data-act="doc-cancel">Cancel</button>
       <button class="btn" data-act="doc-save" data-new="1" id="doc-save2" ${chk.msg ? "disabled" : ""}>Save and new</button>
       <button class="btn primary" data-act="doc-save" id="doc-save" ${chk.msg ? "disabled" : ""}>${D.id ? "Save changes" : K.save}</button></div>
   </section>`;
@@ -186,9 +186,8 @@ function renderDocs(){
       <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? `(${NF.format(tot/100)})` : money(tot, false)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? `<span class="hint">Reversed</span>` : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
       <td class="l" style="white-space:nowrap"><button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>${downloads ? ` <button class="btn mini-btn" data-act="pdf" data-id="${e.id}">PDF</button>` : ""}${docSub(k) === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${e.id}">Email</button>` : ""}${e.inv ? ` <button class="btn mini-btn" data-act="rec-new" data-id="${e.id}" title="Make this repeat every week, month, quarter or year">Repeat</button>` : ""}${revButton(e) ? " " + revButton(e, "btn mini-btn") : ""}${faIds.has(e.id) ? ` <button class="btn mini-btn" data-act="fa-from" data-id="${e.id}" title="Add this purchase to the fixed asset register">Add to fixed assets</button>` : ""}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
-    <div class="seg" role="group" aria-label="New document"><span>New</span>${Object.entries(DOC_KINDS).map(([k, v]) => `<button class="btn ${D.kind === k && !D.id ? "on" : ""}" data-act="doc-new" data-v="${k}">${v.label}</button>`).join("")}</div>
     ${ui.docDone ? `<p class="msg ok" style="margin:0">${esc(ui.docDone)}</p>` : ""}
-    ${form}
+    ${D.blank ? "" : form}
     <section class="panel">
       <div class="ent-head"><h2>Documents <span class="hint">(${list.length.toLocaleString()})</span></h2>
         <input type="search" data-docq value="${esc(ui.docQ || "")}" placeholder="Search number, name or description" aria-label="Search documents">

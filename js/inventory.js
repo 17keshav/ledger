@@ -174,16 +174,16 @@ function invItemsView(){
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
     return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${[x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].some(Boolean) ? ` <span class="hint">${esc([x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].filter(Boolean).join(" · "))}</span>` : ""}${licBadge(x)}</td>
       <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
-  return `<section class="panel">
+  const listHtml = `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
       <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
       ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
-        : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one below, or import them from a CSV file."}</p>`}
-    </section>
-    <section class="panel">
+        : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one with New item, or import them from a CSV file."}</p>`}
+    </section>`;
+  return `${!foOpen("item") ? "" : `<section class="panel" id="item-add">
       <h2>Add an item</h2>
       <div class="fields hdr">
         <label><span class="lbl">SKU${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
@@ -201,8 +201,9 @@ function invItemsView(){
         <label>Sales account${acctPick('id="ni-sales"', D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('id="ni-cogs"', D.cogs, isCogsAcct)}</label>
       </div>
-      <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn primary" data-act="item-add">Add item</button></div>
-    </section>
+      <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn" data-act="item-cancel">Cancel</button><button class="btn primary" data-act="item-add">Add item</button></div>
+    </section>`}
+    ${listHtml}
     ${itemCatsPanel()}${itemUnitsPanel()}${itemCollsPanel()}${licensorsPanel()}${licTermsPanel()}`;
 }
 function invStockView(){
@@ -452,7 +453,7 @@ function addItem(){
   if (isNaN(rq) || rq < 0){ msg.textContent = "Reorder quantity must be a number more than zero, or blank."; return; }
   items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, ...(wholesale ? {wholesale} : {}), lic:L.lic, ...(L.coll ? {coll:itemCollAdd(L.coll)} : {}),
     ...(L.lic === "lic" ? {licensor:licensorAdd(L.licensor, L.wr, L.rr), wr:L.wr, rr:L.rr} : {}), reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
-  invState().done = `Added ${code} ${name}.`; invState().msg = "";
+  invState().done = `Added ${code} ${name}.`; invState().msg = ""; foSet("item", false);
   persist(); render();
 }
 // Items CSV: added or updated by SKU (kept in x.code).

@@ -90,12 +90,12 @@ function svBar(v){
   if (!svCan(v)) return "";
   const mine = svSorted().filter(s => s.view === v), n = ui.svNew && ui.svNew.view === v ? ui.svNew : null;
   if (ui.svMsg && ui.svMsg.view !== v) ui.svMsg = null;
+  if (!n && !mine.length && !ui.svMsg) return "";
   return `<div class="sv-bar">
     ${n ? `<label class="sv-name"><span class="lbl">Name this view${REQ}</span><input data-sv="name" value="${esc(n.name)}" maxlength="80"></label>
       <button class="btn primary" data-act="sv-save">Save view</button><button class="btn" data-act="sv-cancel">Cancel</button>
       ${n.msg ? `<span class="msg bad">${esc(n.msg)}</span>` : `<span class="hint">Saves the dates and filters. A period such as This quarter stays current.</span>`}`
-    : `<button class="btn" data-act="sv-new">Save view…</button>
-      ${mine.length ? `<span class="sv-chips"><span class="hint">Saved:</span>${mine.map(s => `<button class="chip" data-act="sv-open" data-id="${s.id}">${esc(s.name)}</button>`).join("")}</span>` : ""}
+    : `${mine.length ? `<span class="sv-chips"><span class="hint">Saved:</span>${mine.map(s => `<button class="chip" data-act="sv-open" data-id="${s.id}">${esc(s.name)}</button>`).join("")}</span>` : ""}
       ${ui.svMsg ? `<span class="msg ok">${esc(ui.svMsg.text)}</span>` : ""}`}
   </div>`;
 }

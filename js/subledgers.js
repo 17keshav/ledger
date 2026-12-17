@@ -105,7 +105,7 @@ function renderSub(sub){
       <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}</td></tr>`).join("");
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
-    <section class="panel stack">
+    ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
       <h2>Add a ${w}</h2>
       <div class="addrow party-add">
         <label class="grow"><span class="lbl">${S.party} name${REQ}</span><input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
@@ -115,10 +115,10 @@ function renderSub(sub){
       </div>
       <div class="addrow party-add">
         <label class="grow">Address<textarea id="np-address" rows="2" placeholder="Street, city, state and ZIP code, on one or more lines">${esc(kp.address || "")}</textarea></label>
-        <button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button>
+        <div class="row"><button class="btn" data-act="party-cancel" data-sub="${sub}">Cancel</button><button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button></div>
       </div>
       ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
-    </section>
+    </section>`}
     <article class="panel">
       <h2>${S.title}</h2>
       <p class="hint">As of ${fmtDate(asOf)}. Balances are aged by days past due. Payments that name an ${S.doc} settle that ${S.doc}; other payments settle the oldest open ${S.doc}s first. Select a ${w} to see their statement.</p>
@@ -159,7 +159,7 @@ function addParty(sub){
   if (books.parties.some(p => p.kind === S.kind && keyOf(p.name) === keyOf(name))) return bad(`There’s already a ${w} called ${name}. Use a different name.`);
   if (!emailOk(email)) return bad(`“${email}” doesn’t look like an email address. Check it, or leave it blank.`);
   books.parties.push({id:"p"+uid(), name, kind:S.kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null, ...(email ? {email} : {}), ...(phone ? {phone} : {}), ...(address ? {address} : {})});
-  ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`};
+  ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`}; foSet("party-" + sub, false);
   persist(); render();
 }
 function openParty(sub, pid){

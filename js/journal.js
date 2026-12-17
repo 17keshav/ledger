@@ -62,7 +62,7 @@ function partyPicker(l, i){
   return html;
 }
 function renderJournal(){
-  if (!ui.draft) ui.draft = newDraft();
+  if (!ui.draft){ ui.draft = newDraft(); ui.draft.blank = true; }
   const d = ui.draft;
   const lineRows = d.lines.map((l,i) => `<tr data-i="${i}">
       <td><select data-l="a" aria-label="Account, line ${i+1}">${accountOptions(l.a)}</select></td>
@@ -95,8 +95,7 @@ function renderJournal(){
   ui.flashId = null;
   const notice = ui.notice; ui.notice = "";
   const isInv = d.type !== "je", w = {ar:"invoice", ap:"bill", cn:"credit note", dn:"vendor return"}[d.type] || "bill";
-  return `<div class="journal">
-    <section class="panel" id="entry-form">
+  const formHtml = `<section class="panel" id="entry-form">
       <h2>${d.id ? "Edit journal entry" : "New journal entry"}</h2>
       <p class="hint">Every entry needs a unique entry number and must balance. Each line needs a location and a department; a name is optional except on receivables and payables lines. Customer invoices and vendor bills also need a unique invoice or bill number.</p>
       <div class="fields hdr">
@@ -121,9 +120,11 @@ function renderJournal(){
       <div class="form-foot"><span class="msg" id="balmsg"></span>
         <button class="btn" data-act="icfix" id="icfix" hidden>Add intercompany lines</button>
         <button class="btn" data-act="negok" id="negok" hidden>Post anyway</button>
-        ${d.id ? `<button class="btn" data-act="cancel">Cancel edit</button>` : `<button class="btn" data-act="cancel">Clear</button>`}
+        <button class="btn" data-act="cancel">Cancel</button>
         <button class="btn primary" data-act="save" id="savebtn">${d.id ? "Save changes" : "Save entry"}</button></div>
-    </section>
+    </section>`;
+  return `<div class="journal">
+    ${d.blank ? "" : formHtml}
     <section class="panel">
       <div class="ent-head"><h2>Entries <span class="hint">(${books.entries.length})</span></h2>
         <input type="search" data-f="filter" value="${esc(ui.filter)}" placeholder="Search by number, description, account or date" aria-label="Search entries">
@@ -262,7 +263,7 @@ function saveDraft(){
   sortEntries(books.entries);
   ui.flashId = entry.id;
   const keepDate = entry.date;
-  ui.draft = newDraft(); ui.draft.date = keepDate;
+  ui.draft = newDraft(); ui.draft.date = keepDate; ui.draft.blank = true;
   persist(); render();
 }
 function draftFromEntry(e){

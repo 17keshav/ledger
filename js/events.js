@@ -22,6 +22,11 @@ document.addEventListener("click", ev => {
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ svOpen(b.dataset.id); return; }
+  if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
+  if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
+  if (act === "item-cancel"){ foSet("item", false); render(); return; }
+  if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
+  if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
   if (act === "cl-go"){ clGo(b.dataset.step); return; }
   if (act === "cl-backup"){ doBackup(); return; }
   if (act === "cl-lock"){ clLockNow(); return; }
@@ -218,10 +223,10 @@ document.addEventListener("click", ev => {
     for (const e of books.entries){ if (e.date < T.from || e.date > T.to) continue; for (const l of e.lines){ if (!l.tx || (T.loc && l.loc !== T.loc)) continue; const k = l.tx.p + "|" + l.tx.rate, x = g.get(k) || (g.set(k, {p:l.tx.p, rate:l.tx.rate, base:0, tax:0}), g.get(k)); x.base += (l.c - l.d >= 0 ? 1 : -1) * l.tx.base; x.tax += l.c - l.d; } }
     saveFile(`sales-tax-${T.from}-to-${T.to}.csv`, csvBlob([["Part","Rate %","Taxable sales","Tax"], ...[...g.values()].map(x => [x.p, x.rate, dec(x.base), dec(x.tax)])]));
   }
-  else if (act === "doc-new"){ ui.doc = newDoc(b.dataset.v); ui.docDone = ""; render(); }
+  else if (act === "doc-new"){ ui.doc = newDoc(b.dataset.v); ui.docDone = ""; render(); foFocus("#doc-form"); }
   else if (act === "doc-addline"){ const D = docState(); D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D)); render(); }
   else if (act === "doc-rm"){ const D = docState(); D.lines.splice(+b.dataset.i, 1); if (!D.lines.length) D.lines.push(blankDocLine(D)); render(); }
-  else if (act === "doc-cancel"){ ui.doc = newDoc(docState().kind); ui.docDone = ""; render(); }
+  else if (act === "doc-cancel"){ ui.doc = {...newDoc(docState().kind), blank:true}; ui.docDone = ""; render(); }
   else if (act === "doc-save") docSave(!!b.dataset.new);
   else if (act === "doc-more"){ ui.docShown = (ui.docShown || 50) + 100; render(); }
   else if (act === "doc-edit"){ const e = books.entries.find(x => x.id === b.dataset.id); if (!e) return; ui.doc = docFromEntry(e); ui.docDone = ""; closeDlg("#ledger"); if (ui.view === "documents") render(); else go("documents"); setTimeout(() => { const f = $("#doc-form"); if (f) f.scrollIntoView({block:"start"}); }, 60); }
@@ -248,7 +253,7 @@ document.addEventListener("click", ev => {
     for (const x of extra) L.push({...blankLine(), a:x.a, loc:x.loc, dept:x.dept || "", icl:x.icl, d:centsToInput(x.d), c:centsToInput(x.c)});
     render();
   }
-  else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); render(); }
+  else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); ui.draft.blank = true; render(); }
   else if (act === "edit") editEntry(b.dataset.id);
   else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } const goneRev = gone && autoRevOf(gone.id); if (goneRev && isLocked(goneRev.date)){ showNotice("This entry can’t be deleted", `Its automatic reversal ${goneRev.no} is in a closed period. ${lockErr(goneRev.date)}`); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id && e !== goneRev); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }
@@ -661,5 +666,5 @@ document.addEventListener("keydown", ev => {
     return;
   }
   if (ev.key === "Escape" && document.body.classList.contains("nav-open")){ navOpen(false); $("#nav-toggle").focus(); return; }
-  if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && ui.view === "journal" && !$("#savebtn")?.disabled){ ev.preventDefault(); saveDraft(); }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && ui.view === "journal" && $("#savebtn") && !$("#savebtn").disabled){ ev.preventDefault(); saveDraft(); }
 });

@@ -170,7 +170,7 @@ function renderOrders(){
       <div class="ent-head"><h2>${K.plural} <span class="hint">(${list.length})</span></h2>
         <input type="search" data-ordq value="${esc(S.q)}" placeholder="Search number, ${K.party} or memo" aria-label="Search ${K.plural.toLowerCase()}">
         <select data-ordshow aria-label="Show"><option value="open" ${S.show === "open" ? "selected" : ""}>Open</option><option value="all" ${S.show === "all" ? "selected" : ""}>All</option></select>
-        ${S.form ? "" : `<button class="btn primary" data-act="ord-new">New ${K.label.toLowerCase()}</button>`}</div>
+        </div>
       <p class="hint" style="margin:0">${S.tab === "po" ? `Purchase orders post nothing. Make the bill from one when the goods arrive: the bill form opens filled in, and the order is marked billed when you save it. Open orders show as on order in Inventory.${books.items && books.items.length ? " The Reorder tab in Inventory can create them for items that are running low." : ""}` : "Quotes post nothing. Make the invoice from one when the customer accepts: the invoice form opens filled in, and the quote is marked invoiced when you save it."}</p>
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">No.</th><th>Date</th><th class="l">${K.party === "vendor" ? "Vendor" : "Customer"}</th><th>${K.due}</th><th class="amt">Total</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<p class="hint" style="margin:0">${q ? "Nothing matches that search." : S.show === "open" ? `No open ${K.plural.toLowerCase()}.` : `No ${K.plural.toLowerCase()} yet.`}</p>`}

@@ -96,5 +96,7 @@ calculations, and confirm the balance sheet still says "Balanced" and that the S
 
 ## UI conventions
 
+Every page but Home starts with a page header (`pageHead`, `pageActions` in shell.js: the title and its main buttons, then its tabs; a first heading that repeats the title is dropped). Pages open on their list, and forms open on demand from the header: the Journal and invoices forms are hidden while their draft is the untouched blank one (`blank: true`, set when one is made automatically, after saving or on Cancel), and the item, customer and vendor forms open with `foOpen`/`foSet` (`ui.fo`). Tabs are `.seg.sub-tabs` (an underlined bar); period choices are one joined `.seg-ctl`; buttons are for actions only.
+
 Sentence case, plain words, no exclamation marks. Error messages say what to do next. Mark every field a form can't save without with `REQ` (a red asterisk, read out as "required"), inside the label's text span: `<label><span class="lbl">Name${REQ}</span><input …></label>`, so it stays on the label's line. Keep the existing look (Manrope font, the green
 palette in `:root`, light and dark themes).

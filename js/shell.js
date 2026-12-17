@@ -159,6 +159,9 @@ function render(){
     finally { ui.cmp = keep; }
   }
   if (svCan(v)) main.insertAdjacentHTML("afterbegin", svBar(v));
+  main.insertAdjacentHTML("afterbegin", pageHead(v));
+  const firstH = main.querySelector(".page-head ~ * h2, .page-head ~ h2");
+  if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
   addTopScrollbars();
@@ -224,6 +227,31 @@ function presetRange(k){
   if (k === "all"){ const ds = books.entries.map(e => e.date); return {from: ds.length ? ds[0] : fy.start, to: ds.length && ds[ds.length-1] > TODAY ? ds[ds.length-1] : TODAY}; }
   return {from:fy.start, to:TODAY};
 }
+/* ---------- Page header ----------
+   Every page but Home starts with its title and its main actions, then its tabs. Forms open on demand: the Journal and the
+   invoices form are hidden while their draft is the untouched blank one (d.blank); the item, customer and vendor forms open with
+   ui.fo[key] (foOpen, foSet). The first heading on the page is dropped when it only repeats the title. */
+const foOpen = k => !!(ui.fo && ui.fo[k]);
+function foSet(k, on){ ui.fo = {...(ui.fo || {}), [k]:on}; }
+function pageActions(v){
+  const b = (act, label, primary, extra = "") => `<button class="btn${primary ? " primary" : ""}" data-act="${act}" ${extra}>${label}</button>`;
+  if (v === "journal") return ui.draft && !ui.draft.blank && !ui.draft.id ? "" : b("j-new", "New journal entry", true);
+  if (v === "documents") return b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"');
+  if (v === "receivables") return b("home", "New invoice", true, 'data-v="new-inv"') + b("party-new", "New customer", false, 'data-sub="ar"');
+  if (v === "payables") return b("home", "New bill", true, 'data-v="new-bill"') + b("party-new", "New vendor", false, 'data-sub="ap"');
+  if (v === "inventory") return foOpen("item") && invState().tab === "items" ? "" : b("item-new", "New item", true);
+  if (v === "orders"){ const S = ordState(); return S.form ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
+  if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
+  if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
+  return "";
+}
+function pageHead(v){
+  if (v === "home" || !VIEWS[v]) return "";
+  const acts = pageActions(v);
+  return `<header class="page-head"><h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts">${acts}</div>` : ""}</header>`;
+}
+// Opens a form that appears on demand: scrolls to it and puts the cursor in its first field.
+function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.scrollIntoView({block:"start", behavior:"smooth"}); const i = f.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea"); if (i) i.focus({preventScroll:true}); }, 30); }
 // Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.
 const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
 function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.gl = null; setPreset("month"); }
@@ -271,7 +299,7 @@ function periodBar(asOf, noDims){
     ${noDims ? "" : dimSelects(colsBy() === "loc", colsBy() === "dept")}
     ${cmp}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
-    <div class="presets">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}">${l}</button>`).join("")}
+    <div class="presets"><div class="seg-ctl" role="group" aria-label="Period">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}" aria-pressed="${ui.preset===k}">${l}</button>`).join("")}</div>
     ${!noDims && downloads ? `<button class="btn dl-btn" popovertarget="dl-menu">Download<span class="caret" aria-hidden="true">▾</span></button>
       <div id="dl-menu" class="tab-pop" popover aria-label="Download"><button data-act="st-xlsx">Excel (.xlsx)</button><button data-act="st-csv">CSV (.csv)</button><button data-act="st-pdf">PDF (.pdf)</button></div>` : ""}
     </div>
