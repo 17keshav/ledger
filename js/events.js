@@ -152,15 +152,21 @@ document.addEventListener("click", ev => {
   else if (act === "cash-save") cashSave();
   else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
   else if (act === "inv-more"){ invState().shown += 500; render(); }
-  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; openItem(b.dataset.id); }
+  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; ui.itemCollNew = false; ui.itemLicNew = false; openItem(b.dataset.id); }
   else if (act === "item-add") addItem();
+  else if (act === "icoll-add"){ const v = ($("#icoll-new").value || "").trim(); if (!v) ui.itemCollMsg = {bad:true, text:"Enter a name for the new collection."};
+    else if (itemColls().some(c => keyOf(c) === keyOf(v))) ui.itemCollMsg = {bad:true, text:`There’s already a collection called ${v}.`};
+    else { itemCollAdd(v); ui.itemCollMsg = {text:`Added ${v}.`}; persist(); } render(); }
+  else if (act === "icoll-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.coll) === keyOf(n))) return; books.itemColls = (books.itemColls || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCollMsg = {text:`Deleted ${n}.`}; persist(); render(); }
+  else if (act === "lic-add") licensorAddFromPanel();
+  else if (act === "lic-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.licensor) === keyOf(n))) return; books.licensors = (books.licensors || []).filter(L => keyOf(L.name) !== keyOf(n)); ui.licMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "icat-add"){ const el = $("#icat-new"), v = el ? el.value.trim() : ""; if (!v) ui.itemCatMsg = {bad:true, text:"Enter a name for the new category."};
     else if (itemCats().some(c => keyOf(c) === keyOf(v))) ui.itemCatMsg = {bad:true, text:`There’s already a category called ${v}.`};
     else { itemCatAdd(v); ui.itemCatMsg = {text:`Added ${v}.`}; persist(); } render(); }
   else if (act === "icat-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.cat) === keyOf(n))) return; books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCatMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
   else if (act === "items-csv") itemsCsv();
-  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["SKU","Name","Category","Description","Unit","Barcode","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","each","012345678905","14.50","40","11200","40100","50000"]]));
+  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["SKU","Name","Category","Description","Licensed","Licensor","Wholesale royalty rate (%)","Retail royalty rate (%)","Collection","Unit","Barcode","Wholesale price","MSRP","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","Non-licensed","","","","Core","each","012345678905","9.00","14.50","40","11200","40100","50000"]]));
   else if (act === "stock-csv"){ const S = invState(), by = stockSums(S.asOf || TODAY, S.loc); saveFile(`stock-on-hand-${S.asOf || TODAY}.csv`, csvBlob([["SKU","Item name","Location code","Location","Quantity","Value"], ...[...by.values()].filter(s => s.q || s.v).map(s => { const x = itemById(s.item) || {}, lo = locById(s.loc) || {}; return [x.code, x.name, lo.code, lo.name, s.q, dec(Math.round(s.v))]; })])); }
   else if (act === "sales-csv"){ const S = invState(), r = new Map(); for (const e of books.entries){ if (e.date < S.from || e.date > S.to) continue; for (const l of e.lines){ if (!l.item || (S.loc && l.loc !== S.loc)) continue; const t = r.get(l.item) || (r.set(l.item, {q:0, rev:0, cost:0}), r.get(l.item)); if (l.sq){ t.q += l.sq; t.rev += l.c - l.d; } else if (l.auto === "cogs") t.cost += l.d - l.c; } }
     saveFile(`sales-by-item-${S.from}-to-${S.to}.csv`, csvBlob([["SKU","Item name","Quantity sold","Sales","Cost of sales","Margin"], ...[...r.entries()].map(([id, t]) => { const x = itemById(id) || {}; return [x.code, x.name, t.q, dec(t.rev), dec(Math.round(t.cost)), dec(Math.round(t.rev - t.cost))]; })])); }
@@ -379,7 +385,7 @@ document.addEventListener("change", ev => {
     const tr = t.closest("tr"), r = ui.draft.items[+tr.dataset.ii]; if (!r) return;
     if (t.dataset.it === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); if (!String(r.p).trim()){ if (docSub(ui.draft.type) === "ar" && it.price) r.p = centsToInput(it.price); else if (docSub(ui.draft.type) === "ap"){ const s = stockByItem().get(it.id); if (s && s.q > 0) r.p = (Math.round(s.v / s.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); if (!String(r.p).trim()){ if (docSub(ui.draft.type) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(ui.draft.type) === "ap"){ const s = stockByItem().get(it.id); if (s && s.q > 0) r.p = (Math.round(s.v / s.q) / 100).toFixed(2); } } }
       const I = ui.draft.items; if (I[I.length - 1] === r && it) I.push(blankItemRow(r));
       syncCtrlAmount(); render();
       const next = document.querySelector(`#entry-form tr[data-ii="${I.indexOf(r)}"] [data-it="q"]`); if (next && it) next.focus();
@@ -395,6 +401,12 @@ document.addEventListener("change", ev => {
     render(); return; }
   if (t.dataset.cn && t.dataset.cn !== "q"){ const C = invState().count; C[t.dataset.cn] = t.dataset.cn === "all" ? t.checked : t.value; render(); return; }
   if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; render(); refocus(`[data-cnt="${t.dataset.cnt}"]`, 0); return; }
+  if (t.hasAttribute("data-nilic")){ const box = $("#ni-licbox"); if (box) box.hidden = t.value !== "lic"; return; }
+  if (t.hasAttribute("data-nilicensor")){ const n = $("#ni-licensor-new"); if (n){ n.hidden = t.value !== "__new"; if (!n.hidden) n.focus(); }
+    const L = licensorByName(t.value); if (L){ if (L.wr != null) $("#ni-wr").value = L.wr; if (L.rr != null) $("#ni-rr").value = L.rr; } return; }
+  if (t.dataset.icoll !== undefined && t.matches("[data-icoll]")){ itemCollRename(t.dataset.icoll, t.value); return; }
+  if (t.dataset.licname !== undefined && t.matches("[data-licname]")){ licensorRename(t.dataset.licname, t.value); return; }
+  if (t.dataset.licrate){ licensorRate(t.dataset.name, t.dataset.licrate, t.value); return; }
   if (t.dataset.catpick){ const el = $("#" + t.dataset.catpick); if (el){ el.hidden = t.value !== "__new"; if (!el.hidden) el.focus(); } return; }
   if (t.dataset.icat !== undefined && t.matches("[data-icat]")){ itemCatRename(t.dataset.icat, t.value); return; }
   if (t.dataset.item === "cat" && t.value === "__new"){ ui.itemCatNew = true; ui.itemMsg = ""; openItem(ui.itemOpen); const n = document.querySelector('[data-item="catNew"]'); if (n) n.focus(); return; }
@@ -406,12 +418,16 @@ document.addEventListener("change", ev => {
   if (t.dataset.item){
     const x = itemById(ui.itemOpen); if (!x) return;
     const k = t.dataset.item, v = t.value.trim(); ui.itemMsg = "";
+    const lh = licItemChange(x, k, t);
+    if (lh === "new"){ openItem(x.id); const n = document.querySelector(`[data-item="${k}New"]`); if (n) n.focus(); return; }
+    if (lh){ persist(); render(); openItem(x.id); return; }
+    if (k === "wholesale"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Wholesale price must be a number."; else if (n) x.wholesale = n; else delete x.wholesale; persist(); render(); openItem(x.id); return; }
     if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a SKU. The item keeps its old SKU until you do."; else if (ex && ex !== x) ui.itemMsg = `SKU ${v} is already used by ${ex.name}. Enter a different SKU.`; else { x.code = v; itemIdx.len = -1; } }
     else if (k === "name"){ if (v) x.name = v; else ui.itemMsg = "Enter a name."; }
     else if (k === "cat"){ if (v) x.cat = v; else ui.itemMsg = "Choose a category. The item keeps its old category until you do."; }
     else if (k === "desc"){ if (v) x.desc = v; else ui.itemMsg = "Enter a description. The item keeps its old description until you do."; }
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
-    else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Price must be a number."; else x.price = n; }
+    else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n) x.reorderQty = n; else delete x.reorderQty; }
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }
@@ -423,7 +439,7 @@ document.addEventListener("change", ev => {
     const k = t.dataset.dl; r[k] = t.value;
     if (k === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSub(D.kind) === "ar" && it.price) r.p = centsToInput(it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSub(D.kind) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
       if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
       render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
       return;

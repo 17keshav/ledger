@@ -172,14 +172,14 @@ function invItemsView(){
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
   const onOrd = ordOnOrder();
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
-    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${x.cat ? ` <span class="hint">${esc(x.cat)}</span>` : ""}</td>
-      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td><td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
+    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${[x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].some(Boolean) ? ` <span class="hint">${esc([x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].filter(Boolean).join(" · "))}</span>` : ""}</td>
+      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td><td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   return `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
       <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Price</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : `<p class="hint">${q ? "No items match that search." : "No items yet. Add one below, or import them from a CSV file."}</p>`}
     </section>
@@ -190,9 +190,11 @@ function invItemsView(){
         <label><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
         <label><span class="lbl">Category${REQ}</span><select id="ni-cat" data-catpick="ni-cat-new">${itemCatOptions("")}</select><input id="ni-cat-new" ${itemCats().length ? "hidden" : ""} placeholder="New category name, for example Coffee" aria-label="New category name"></label>
         <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
+        ${licFieldsAdd()}
         <label>Unit<select id="ni-unit" data-catpick="ni-unit-new">${itemUnitOptions("each")}</select><input id="ni-unit-new" hidden placeholder="New unit, for example roll" aria-label="New unit"></label>
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
-        <label>Sale price<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
+        <label>Wholesale price<input id="ni-wholesale" inputmode="decimal" placeholder="0.00"></label>
+        <label>MSRP<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
         <label>Reorder quantity<input id="ni-reorderqty" inputmode="decimal" placeholder="Optional"></label>
         <label>Inventory account${acctPick('id="ni-inv"', D.inv, isInvAcct)}</label>
@@ -201,7 +203,7 @@ function invItemsView(){
       </div>
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn primary" data-act="item-add">Add item</button></div>
     </section>
-    ${itemCatsPanel()}`;
+    ${itemCatsPanel()}${itemCollsPanel()}${licensorsPanel()}`;
 }
 function invStockView(){
   const S = invState(), asOf = S.asOf || TODAY, by = stockByItem(asOf, S.loc), q = keyOf(S.q);
@@ -404,9 +406,11 @@ function openItem(id){
         <label><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
         <label><span class="lbl">Category${REQ}</span><select data-item="cat">${itemCatOptions(x.cat || "")}</select>${ui.itemCatNew ? `<input data-item="catNew" placeholder="New category name" aria-label="New category name">` : ""}</label>
         <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input data-item="desc" value="${esc(x.desc || "")}"></label>
+        ${licFieldsDlg(x)}
         <label>Unit<select data-item="unit">${itemUnitOptions(x.unit || "")}</select>${ui.itemUnitNew ? `<input data-item="unitNew" placeholder="New unit" aria-label="New unit">` : ""}</label>
         <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
-        <label>Sale price<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
+        <label>Wholesale price<input data-item="wholesale" inputmode="decimal" value="${x.wholesale ? centsToInput(x.wholesale) : ""}"></label>
+        <label>MSRP<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
@@ -414,7 +418,7 @@ function openItem(id){
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
-      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : ""))}</p>
+      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : licMissing(x)))}</p>
       <h3>On hand</h3>
       <p style="margin:4px 0">${fmtQty(s.q)} ${esc(x.unit || "")}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -434,12 +438,15 @@ function addItem(){
   if (miss.length){ msg.textContent = `Enter ${miss.length > 1 ? miss.slice(0, -1).join(", ") + " and " + miss[miss.length - 1] : miss[0]}.`; return; }
   if (itemByCode(code)){ msg.textContent = `SKU ${code} is already used. Enter a different SKU.`; return; }
   if (barcode && itemIndex().code.get("sku:" + keyOf(barcode))){ msg.textContent = "That barcode is already used by another item."; return; }
-  if (isNaN(price) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Price and reorder quantity must be numbers."; return; }
+  const L = licFromAdd(); if (L.err){ msg.textContent = L.err; return; }
+  const wholesale = parseAmt(v("#ni-wholesale"));
+  if (isNaN(price) || isNaN(wholesale) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Prices and reorder quantity must be numbers."; return; }
   if (v("#ni-unit") === "__new" && !v("#ni-unit-new")){ msg.textContent = "Enter the new unit, or choose one from the list."; return; }
   const unit = v("#ni-unit") === "__new" ? itemUnitAdd(v("#ni-unit-new")) : v("#ni-unit");
   const rq = v("#ni-reorderqty") === "" ? 0 : parseQty(v("#ni-reorderqty"));
   if (isNaN(rq) || rq < 0){ msg.textContent = "Reorder quantity must be a number more than zero, or blank."; return; }
-  items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
+  items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, ...(wholesale ? {wholesale} : {}), lic:L.lic, ...(L.coll ? {coll:itemCollAdd(L.coll)} : {}),
+    ...(L.lic === "lic" ? {licensor:licensorAdd(L.licensor, L.wr, L.rr), wr:L.wr, rr:L.rr} : {}), reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
   invState().done = `Added ${code} ${name}.`; invState().msg = "";
   persist(); render();
 }
@@ -497,7 +504,8 @@ function itemCatRename(old, v){
   ui.itemCatMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
 }
 const ITEM_HDR = {code:["sku","code","itemcode","item","skucode","itemsku","itemno","itemnumber","productcode","partnumber","partno"], name:["name","itemname","productname","title"], desc:["description","details","longdescription","itemdescription"],
-  unit:["unit","uom","unitofmeasure","units"], barcode:["barcode","upc","ean","gtin","barcodeorsku"], cat:["category","group","itemgroup","type","productcategory"], price:["price","saleprice","salesprice","unitprice","sellingprice","listprice"],
+  unit:["unit","uom","unitofmeasure","units"], barcode:["barcode","upc","ean","gtin","barcodeorsku"], cat:["category","group","itemgroup","type","productcategory"], price:["msrp","price","saleprice","salesprice","unitprice","sellingprice","listprice","retailprice"], wholesale:["wholesaleprice","wholesale","wsp"],
+  lic:["licensed","licensing","licensestatus","licensednonlicensed"], licensor:["licensor","licensorname"], wr:["wholesaleroyaltyrate","wholesaleroyalty"], rr:["retailroyaltyrate","retailroyalty"], coll:["collection","collectionname"],
   reorder:["reorder","reorderpoint","reorderat","reorderlevel","minimum","minqty"], reorderQty:["reorderquantity","reorderqty","orderquantity","orderqty"], taxable:["taxable","salestax","istaxable"], inv:["inventoryaccount","inventoryaccountcode","assetaccount"], sales:["salesaccount","salesaccountcode","incomeaccount","revenueaccount"], cogs:["costofsalesaccount","cogsaccount","cogsaccountcode","expenseaccount","costaccount"],
   loc:["locationcode","location","loccode","site"], qty:["quantity","qty","onhand","counted","count","countedquantity","quantityonhand"], cost:["unitcost","cost","costeach","averagecost"]};
 function csvMap(rows, need){
@@ -521,12 +529,22 @@ function invImport(kind, rows, name){
       const code = g(r, "code"), nm = g(r, "name"); if (!code){ return; } if (!nm){ bad.push(`row ${h + i + 2}: no name`); return; }
       if (!g(r, "cat") && !(itemByCode(code) || {}).cat){ bad.push(`row ${h + i + 2}: no category`); return; }
       if (!g(r, "desc") && !(itemByCode(code) || {}).desc){ bad.push(`row ${h + i + 2}: no description`); return; }
+      const exI = itemByCode(code), lic = licFromText(g(r, "lic")) || (exI || {}).lic || "";
+      if (!lic){ bad.push(`row ${h + i + 2}: say Licensed or Non-licensed`); return; }
+      const lr = licensorByName(g(r, "licensor")), licensor = g(r, "licensor") ? (lr ? lr.name : g(r, "licensor")) : (exI || {}).licensor || "";
+      const wr = g(r, "wr") ? parsePct(g(r, "wr")) : lr && lr.wr != null ? lr.wr : (exI || {}).wr ?? null, rr = g(r, "rr") ? parsePct(g(r, "rr")) : lr && lr.rr != null ? lr.rr : (exI || {}).rr ?? null;
+      if (lic === "lic" && !licensor){ bad.push(`row ${h + i + 2}: licensed but no licensor`); return; }
+      if (lic === "lic" && (wr == null || rr == null || isNaN(wr) || isNaN(rr))){ bad.push(`row ${h + i + 2}: needs wholesale and retail royalty rates`); return; }
       if (g(r, "cat")) r[map.cat] = itemCatAdd(g(r, "cat"));
+      const ws = g(r, "wholesale") ? parseMoney(g(r, "wholesale")) : NaN;
+      const licPatch = {lic, ...(g(r, "coll") ? {coll:itemCollAdd(g(r, "coll"))} : {}), ...(!isNaN(ws) ? {wholesale:Math.abs(ws)} : {}), ...(lic === "lic" ? {licensor:licensorAdd(licensor, wr, rr), wr, rr} : {})};
+      if (exI && lic === "non"){ delete exI.licensor; delete exI.wr; delete exI.rr; }
       const price = g(r, "price") ? parseMoney(g(r, "price")) : 0, reorder = g(r, "reorder") === "" ? null : parseQty(g(r, "reorder"));
       const patch = {name:nm, ...(g(r, "unit") ? {unit:g(r, "unit")} : {}), ...(g(r, "barcode") ? {barcode:g(r, "barcode")} : {}), ...(g(r, "cat") ? {cat:g(r, "cat")} : {}), ...(g(r, "desc") ? {desc:g(r, "desc")} : {}),
         ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(parseQty(g(r, "reorderQty")) > 0 ? {reorderQty:parseQty(g(r, "reorderQty"))} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),
         ...(acc(g(r, "inv")) ? {inv:acc(g(r, "inv"))} : {}), ...(acc(g(r, "sales")) ? {sales:acc(g(r, "sales"))} : {}), ...(acc(g(r, "cogs")) ? {cogs:acc(g(r, "cogs"))} : {})};
       const ex = itemByCode(code);
+      Object.assign(patch, licPatch);
       if (ex){ Object.assign(ex, patch); updated++; }
       else { items().push({id:"i" + uid(), code, unit:"", barcode:"", cat:"", price:0, reorder:null, inv:D.inv, sales:D.sales, cogs:D.cogs, ...patch}); itemIdx.len = -1; added++; }
     });
@@ -623,8 +641,8 @@ function postCount(){
 }
 function itemsCsv(){
   const by = stockByItem(), acc = id => (acctById(id) || {}).code || "";
-  const rows = [["SKU","Name","Description","Unit","Barcode","Category","Sale price","Reorder at","Inventory account code","Sales account code","Cost of sales account code","On hand","Value"],
-    ...items().slice().sort(byCodeStr).map(x => { const s = by.get(x.id) || {q:0, v:0}; return [x.code, x.name, x.desc || "", x.unit || "", x.barcode || "", x.cat || "", x.price ? dec(x.price) : "", x.reorder ?? "", acc(x.inv), acc(x.sales), acc(x.cogs), s.q, dec(Math.round(s.v))]; })];
+  const rows = [["SKU","Name","Description","Unit","Barcode","Category","Collection","Licensed","Licensor","Wholesale royalty rate (%)","Retail royalty rate (%)","Wholesale price","MSRP","Reorder at","Inventory account code","Sales account code","Cost of sales account code","On hand","Value"],
+    ...items().slice().sort(byCodeStr).map(x => { const s = by.get(x.id) || {q:0, v:0}; return [x.code, x.name, x.desc || "", x.unit || "", x.barcode || "", x.cat || "", x.coll || "", LIC[x.lic] || "", x.licensor || "", x.wr ?? "", x.rr ?? "", x.wholesale ? dec(x.wholesale) : "", x.price ? dec(x.price) : "", x.reorder ?? "", acc(x.inv), acc(x.sales), acc(x.cogs), s.q, dec(Math.round(s.v))]; })];
   saveFile(`items-${TODAY}.csv`, csvBlob(rows));
 }
 

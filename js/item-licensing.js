@@ -1,0 +1,172 @@
+"use strict";
+/* ---------- Item licensing, licensors and collections ----------
+   Items carry lic ("lic" licensed | "non" non-licensed, required), and when licensed a licensor (its name) and royalty rates in percent:
+   wr (wholesale) and rr (retail). Licensors (books.licensors: [{name, wr, rr}]) hold default rates that a licensed item picks up when the
+   licensor is chosen; the item can then change its own. Collections (books.itemColls: names) are an optional grouping, like categories.
+   Lists also include any licensor or collection an item already uses, so imported values show up. */
+const LIC = {lic:"Licensed", non:"Non-licensed"};
+const parsePct = s => { s = String(s ?? "").replace(/[%\s]/g, ""); if (!s) return null; const n = Number(s); return isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 1000) / 1000 : NaN; };
+const fmtPct = n => n == null || n === "" ? "" : String(n);
+const pctText = n => n == null ? "–" : `${n}%`;
+
+// Collections
+function itemColls(){
+  const m = new Map();
+  for (const n of [...(books.itemColls || []), ...items().map(x => x.coll)]) if (n && !m.has(keyOf(n))) m.set(keyOf(n), n);
+  return [...m.values()].sort((a, b) => a.localeCompare(b));
+}
+function itemCollAdd(name){
+  name = String(name || "").trim(); if (!name) return "";
+  const ex = itemColls().find(c => keyOf(c) === keyOf(name)); if (ex) return ex;
+  (books.itemColls || (books.itemColls = [])).push(name); return name;
+}
+function itemCollOptions(sel){
+  return `<option value="">No collection</option>${itemColls().map(c => `<option value="${esc(c)}" ${sel && keyOf(c) === keyOf(sel) ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="__new">Add a new collection…</option>`;
+}
+
+// Licensors
+function licensors(){
+  const m = new Map();
+  for (const L of books.licensors || []) if (L.name && !m.has(keyOf(L.name))) m.set(keyOf(L.name), L);
+  for (const x of items()) if (x.licensor && !m.has(keyOf(x.licensor))) m.set(keyOf(x.licensor), {name:x.licensor, wr:null, rr:null});
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+const licensorByName = n => n ? licensors().find(L => keyOf(L.name) === keyOf(n)) : null;
+// Adds a licensor if it's new (with these default rates) and returns the name to use.
+function licensorAdd(name, wr = null, rr = null){
+  name = String(name || "").trim(); if (!name) return "";
+  const ex = (books.licensors || []).find(L => keyOf(L.name) === keyOf(name)); if (ex) return ex.name;
+  const inUse = licensorByName(name);
+  (books.licensors || (books.licensors = [])).push({name:inUse ? inUse.name : name, wr, rr}); return inUse ? inUse.name : name;
+}
+function licensorOptions(sel){
+  const list = licensors();
+  return `<option value="">${list.length ? "Choose licensor" : "No licensors yet"}</option>${list.map(L => `<option value="${esc(L.name)}" ${sel && keyOf(L.name) === keyOf(sel) ? "selected" : ""}>${esc(L.name)}</option>`).join("")}<option value="__new">Add a new licensor…</option>`;
+}
+const licOptions = sel => `<option value="">Choose</option>${Object.entries(LIC).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("")}`;
+
+// The licensing and collection fields on the Add an item form (shown and hidden in place, so typed values stay).
+function licFieldsAdd(){
+  const none = !licensors().length;
+  return `<label><span class="lbl">Licensed${REQ}</span><select id="ni-lic" data-nilic>${licOptions("")}</select></label>
+    <label>Collection<select id="ni-coll" data-catpick="ni-coll-new">${itemCollOptions("")}</select><input id="ni-coll-new" hidden placeholder="New collection name" aria-label="New collection name"></label>
+    <div class="ni-licbox" id="ni-licbox" hidden>
+      <label><span class="lbl">Licensor${REQ}</span><select id="ni-licensor" data-nilicensor>${licensorOptions("")}</select><input id="ni-licensor-new" ${none ? "" : "hidden"} placeholder="New licensor name" aria-label="New licensor name"></label>
+      <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input id="ni-wr" inputmode="decimal" placeholder="For example, 12"></label>
+      <label><span class="lbl">Retail royalty rate (%)${REQ}</span><input id="ni-rr" inputmode="decimal" placeholder="For example, 8"></label>
+    </div>`;
+}
+// Reads and checks them: {err} or {lic, licensor, wr, rr, coll}. Nothing is saved until the item is.
+function licFromAdd(){
+  const v = id => ($(id) ? $(id).value.trim() : "");
+  const lic = v("#ni-lic"); if (!LIC[lic]) return {err:"Choose Licensed or Non-licensed."};
+  const cp = v("#ni-coll"); if (cp === "__new" && !v("#ni-coll-new")) return {err:"Enter the new collection’s name, or choose one from the list."};
+  const coll = cp === "__new" ? v("#ni-coll-new") : cp;
+  if (lic === "non") return {lic, coll};
+  const lp = v("#ni-licensor"), licensor = lp && lp !== "__new" ? lp : (lp === "__new" || !licensors().length ? v("#ni-licensor-new") : "");
+  if (!licensor) return {err:lp === "__new" || !licensors().length ? "Enter the new licensor’s name." : "Choose the licensor."};
+  const wr = parsePct(v("#ni-wr")), rr = parsePct(v("#ni-rr"));
+  if (wr == null || rr == null) return {err:"Enter the wholesale and retail royalty rates, as percentages."};
+  if (isNaN(wr) || isNaN(rr)) return {err:"Royalty rates must be percentages from 0 to 100."};
+  return {lic, licensor, wr, rr, coll};
+}
+// The same fields in an item's window.
+function licFieldsDlg(x){
+  return `<label><span class="lbl">Licensed${REQ}</span><select data-item="lic">${licOptions(x.lic || "")}</select></label>
+    <label>Collection<select data-item="coll">${itemCollOptions(x.coll || "")}</select>${ui.itemCollNew ? `<input data-item="collNew" placeholder="New collection name" aria-label="New collection name">` : ""}</label>
+    ${x.lic === "lic" ? `<label><span class="lbl">Licensor${REQ}</span><select data-item="licensor">${licensorOptions(x.licensor || "")}</select>${ui.itemLicNew ? `<input data-item="licensorNew" placeholder="New licensor name" aria-label="New licensor name">` : ""}</label>
+    <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input data-item="wr" inputmode="decimal" value="${esc(fmtPct(x.wr))}"></label>
+    <label><span class="lbl">Retail royalty rate (%)${REQ}</span><input data-item="rr" inputmode="decimal" value="${esc(fmtPct(x.rr))}"></label>` : ""}`;
+}
+// What an item still needs, for the message in its window.
+function licMissing(x){
+  if (!LIC[x.lic]) return "Choose Licensed or Non-licensed for this item.";
+  if (x.lic === "lic" && !x.licensor) return "Choose the licensor for this item.";
+  if (x.lic === "lic" && (x.wr == null || x.rr == null)) return "Enter the wholesale and retail royalty rates for this item.";
+  return "";
+}
+// A change in an item's window. Returns true when it handled the field.
+function licItemChange(x, k, t){
+  const v = t.value.trim();
+  if (k === "lic"){ if (!LIC[v]){ ui.itemMsg = "Choose Licensed or Non-licensed. The item keeps its old setting until you do."; return true; }
+    x.lic = v; if (v === "non"){ delete x.licensor; delete x.wr; delete x.rr; } return true; }
+  if (k === "coll"){ if (v === "__new"){ ui.itemCollNew = true; return "new"; } if (v) x.coll = v; else delete x.coll; return true; }
+  if (k === "collNew"){ ui.itemCollNew = false; if (v) x.coll = itemCollAdd(v); else ui.itemMsg = "Enter the new collection’s name, or choose one from the list."; return true; }
+  if (k === "licensor"){ if (v === "__new"){ ui.itemLicNew = true; return "new"; }
+    if (!v){ ui.itemMsg = "Choose the licensor. The item keeps its old licensor until you do."; return true; }
+    const L = licensorByName(v); x.licensor = L ? L.name : v; if (L && L.wr != null) x.wr = L.wr; if (L && L.rr != null) x.rr = L.rr; return true; }
+  if (k === "licensorNew"){ ui.itemLicNew = false; if (!v){ ui.itemMsg = "Enter the new licensor’s name, or choose one from the list."; return true; }
+    x.licensor = licensorAdd(v, x.wr ?? null, x.rr ?? null); return true; }
+  if (k === "wr" || k === "rr"){ const n = parsePct(v);
+    if (n == null) ui.itemMsg = "Enter the royalty rate as a percentage. The item keeps its old rate until you do.";
+    else if (isNaN(n)) ui.itemMsg = "Royalty rates must be percentages from 0 to 100."; else x[k] = n; return true; }
+  return false;
+}
+
+// Collections and licensors, managed under Items (next to categories).
+function itemCollsPanel(){
+  const list = itemColls(), used = new Map(); for (const x of items()) if (x.coll) used.set(keyOf(x.coll), (used.get(keyOf(x.coll)) || 0) + 1);
+  const m = ui.itemCollMsg;
+  return `<section class="panel stack">
+    <h2>Collections <span class="hint">(${list.length})</span></h2>
+    <p class="hint" style="margin:0">An optional way to group items, such as a season or a product line. Rename one here to change it on all its items.</p>
+    ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
+    <div class="addrow"><label class="grow"><span class="lbl">New collection${REQ}</span><input id="icoll-new" placeholder="For example, Holiday 2026"></label><button class="btn primary" data-act="icoll-add">Add collection</button></div>
+    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(c => `<tr><td><input class="nm" data-icoll="${esc(c)}" value="${esc(c)}" aria-label="Collection name"></td><td class="amt">${used.get(keyOf(c)) || 0}</td>
+      <td>${used.get(keyOf(c)) ? "" : `<button class="x" data-act="icoll-del" data-name="${esc(c)}" aria-label="Delete ${esc(c)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
+  </section>`;
+}
+function itemCollRename(old, v){
+  v = String(v || "").trim();
+  if (!v){ ui.itemCollMsg = {bad:true, text:"Enter a name for the collection."}; render(); return; }
+  const other = itemColls().find(c => keyOf(c) === keyOf(v) && keyOf(c) !== keyOf(old));
+  if (other){ ui.itemCollMsg = {bad:true, text:`There’s already a collection called ${other}. Use a different name.`}; render(); return; }
+  for (const x of items()) if (keyOf(x.coll) === keyOf(old)) x.coll = v;
+  books.itemColls = (books.itemColls || []).filter(c => keyOf(c) !== keyOf(old)); books.itemColls.push(v);
+  ui.itemCollMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
+}
+function licensorsPanel(){
+  const list = licensors(), used = new Map(); for (const x of items()) if (x.licensor) used.set(keyOf(x.licensor), (used.get(keyOf(x.licensor)) || 0) + 1);
+  const m = ui.licMsg;
+  return `<section class="panel stack">
+    <h2>Licensors <span class="hint">(${list.length})</span></h2>
+    <p class="hint" style="margin:0">The companies whose licenses your licensed items are made under. A licensor’s royalty rates are the defaults for its items: choosing the licensor on an item fills them in, and each item can then have its own. Changing a licensor’s rates here doesn’t change items already set up.</p>
+    ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
+    <div class="addrow"><label class="grow"><span class="lbl">New licensor${REQ}</span><input id="lic-new" placeholder="Licensor name"></label>
+      <label><span class="lbl">Wholesale royalty (%)</span><input id="lic-new-wr" inputmode="decimal" style="width:130px" placeholder="12"></label>
+      <label><span class="lbl">Retail royalty (%)</span><input id="lic-new-rr" inputmode="decimal" style="width:130px" placeholder="8"></label>
+      <button class="btn primary" data-act="lic-add">Add licensor</button></div>
+    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Wholesale royalty (%)</th><th class="amt">Retail royalty (%)</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(L => `<tr>
+      <td><input class="nm" data-licname="${esc(L.name)}" value="${esc(L.name)}" aria-label="Licensor name"></td>
+      <td class="amt"><input class="terms" data-licrate="wr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.wr))}" inputmode="decimal" aria-label="Wholesale royalty rate for ${esc(L.name)}"></td>
+      <td class="amt"><input class="terms" data-licrate="rr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.rr))}" inputmode="decimal" aria-label="Retail royalty rate for ${esc(L.name)}"></td>
+      <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
+      <td>${used.get(keyOf(L.name)) ? "" : `<button class="x" data-act="lic-del" data-name="${esc(L.name)}" aria-label="Delete ${esc(L.name)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
+  </section>`;
+}
+function licensorAddFromPanel(){
+  const name = ($("#lic-new").value || "").trim(), wr = parsePct($("#lic-new-wr").value), rr = parsePct($("#lic-new-rr").value);
+  if (!name) ui.licMsg = {bad:true, text:"Enter the licensor’s name."};
+  else if (licensorByName(name)) ui.licMsg = {bad:true, text:`There’s already a licensor called ${licensorByName(name).name}.`};
+  else if (isNaN(wr) || isNaN(rr)) ui.licMsg = {bad:true, text:"Royalty rates must be percentages from 0 to 100, or blank."};
+  else { licensorAdd(name, wr, rr); ui.licMsg = {text:`Added ${name}.`}; persist(); }
+  render();
+}
+// Licensors that are only named on items get a record the first time their rates or name change here.
+const licRecord = name => { licensorAdd(name); return (books.licensors || []).find(L => keyOf(L.name) === keyOf(name)); };
+function licensorRename(old, v){
+  v = String(v || "").trim();
+  if (!v){ ui.licMsg = {bad:true, text:"Enter a name for the licensor."}; render(); return; }
+  const other = licensors().find(L => keyOf(L.name) === keyOf(v) && keyOf(L.name) !== keyOf(old));
+  if (other){ ui.licMsg = {bad:true, text:`There’s already a licensor called ${other.name}. Use a different name.`}; render(); return; }
+  const L = licRecord(old); L.name = v;
+  for (const x of items()) if (keyOf(x.licensor) === keyOf(old)) x.licensor = v;
+  ui.licMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
+}
+function licensorRate(name, k, val){
+  const n = parsePct(val);
+  if (isNaN(n)){ ui.licMsg = {bad:true, text:"Royalty rates must be percentages from 0 to 100, or blank."}; render(); return; }
+  licRecord(name)[k] = n; ui.licMsg = {text:`Saved ${name}’s ${k === "wr" ? "wholesale" : "retail"} royalty rate. Items already set up keep theirs.`}; persist(); render();
+}
+// CSV import: "Licensed" columns may say yes/no, licensed/non-licensed and so on.
+const licFromText = s => /^(y|yes|true|1|licensed|lic|l)$/i.test(String(s).trim()) ? "lic" : /^(n|no|false|0|non.?licensed|unlicensed|not licensed|none|nl)$/i.test(String(s).trim()) ? "non" : "";
