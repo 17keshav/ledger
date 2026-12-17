@@ -21,7 +21,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
-  if (act === "nav-group"){ const id = b.dataset.id, m = TAB_MENUS.find(x => x.id === id); if (!m) return; const open = ui.navOpen || (ui.navOpen = {}); open[id] = !(open[id] ?? m.views.includes(ui.view)); renderTabs(); const h = document.querySelector(`#tabs [data-act="nav-group"][data-id="${id}"]`); if (h) h.focus(); return; }
+  if (act === "nav-group"){ const id = b.dataset.id, m = TAB_MENUS.find(x => x.id === id); if (!m && id !== "favs") return; const open = ui.navOpen || (ui.navOpen = {}); open[id] = !(open[id] ?? (m ? m.views.includes(ui.view) : true)); renderTabs(); const h = document.querySelector(`#tabs [data-act="nav-group"][data-id="${id}"]`); if (h) h.focus(); return; }
   if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
   if (act === "go"){ closeTabMenus(); navOpen(false); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);

@@ -24,9 +24,16 @@ const favReports = () => (books && Array.isArray(books.favReports) ? books.favRe
 function tabMenuHtml(m, here){
   const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
   if (m.id !== "reports") return az.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
-  const favs = favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
-  const row = k => { const on = favs.includes(k); return `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`; };
-  return (favs.length ? `<div class="menu-head">Favourites</div>${favs.map(row).join("")}<div class="menu-head">All reports</div>` : "") + az.map(row).join("");
+  const favs = favReports();
+  return az.map(k => favRow(k, here, favs.includes(k))).join("");
+}
+// A report with its star: in the Reports group and the Favourites group.
+const favRow = (k, here, on) => `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`;
+// The Favourites group, under Home: open unless closed by hand.
+function favGroupHtml(here, open){
+  const favs = favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), isOpen = open.favs ?? true, cur = favs.includes(ui.view) && !!books;
+  return `<div class="side-group"><button class="side-head" data-act="nav-group" data-id="favs" aria-expanded="${isOpen}" aria-controls="side-favs" ${cur && !isOpen ? 'aria-current="true"' : ""}>Favourites${favs.length ? ` <span class="side-n">${favs.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>
+    <div class="side-sub" id="side-favs" ${isOpen ? "" : "hidden"}>${favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a report under Reports to add it here.</p>`}</div></div>`;
 }
 function favToggle(v){
   if (!books || !isReport(v)) return;
@@ -36,7 +43,7 @@ function favToggle(v){
   persist(); renderTabs();
   if (ui.view === "home") render();
   setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
-  const b = document.querySelector(`#tabs [data-act="fav-rep"][data-view="${v}"]`); if (b) b.focus();
+  const b = [...document.querySelectorAll(`#tabs [data-act="fav-rep"][data-view="${v}"]`)].reverse().find(x => x.offsetParent !== null) || document.querySelector('#tabs [data-id="favs"]'); if (b) b.focus();
 }
 /* The sidebar: each view, and each menu in TAB_MENUS as a group that opens and closes in place. The group holding the page
    that's open starts open; ui.navOpen remembers groups opened or closed by hand. */
@@ -45,7 +52,7 @@ function renderTabs(){
   const open = ui.navOpen || (ui.navOpen = {});
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k, v]) => {
     const m = menuOf(k);
-    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>`;
+    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>${k === "home" ? favGroupHtml(here, open) : ""}`;
     if (k !== m.views[0]) return "";
     const cur = m.views.includes(ui.view) && !!books, isOpen = open[m.id] ?? cur;
     return `<div class="side-group"><button class="side-head" data-act="nav-group" data-id="${m.id}" aria-expanded="${isOpen}" aria-controls="side-${m.id}" ${cur && !isOpen ? 'aria-current="true"' : ""}>${m.label}<span class="caret" aria-hidden="true">▸</span></button>

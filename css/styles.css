@@ -536,3 +536,5 @@ nav.side-nav .side-head[aria-current="true"]{color:var(--ink);box-shadow:inset 3
 @media (max-width:860px) and (prefers-reduced-motion:reduce){.side{transition:none}}
 @media print{.side,.nav-toggle{display:none !important}}
 @media (max-width:560px){.brand small{display:none}.co-switch{max-width:62vw}}
+.side-empty{margin:4px 10px 6px;font-size:.82rem;color:var(--muted)}
+.side-n{font-size:.75em;font-weight:700;background:var(--hl);color:var(--ink);border-radius:9px;padding:0 7px;margin-left:2px}
