@@ -88,6 +88,7 @@ function docCheck(D){
   else if (s.td !== s.tc) msg = `Out of balance by ${NF.format(Math.abs(s.td - s.tc)/100)}.`;
   else if (s.hdr) msg = s.hdr;
   if (!msg) msg = poMatchMsg(D);
+  if (!msg) msg = licDocMsg(D);
   return {draft, s, msg, total, taxes};
 }
 function docTaxSummary(chk){
@@ -163,6 +164,7 @@ function renderDocs(){
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
     <div id="doc-match">${poMatchHtml(D)}</div>
     <div id="doc-credit">${creditHtml(D, chk)}</div>
+    <div id="doc-lic">${licDocHtml(D)}</div>
     ${attBlock(D.att, "doc", "", "Supporting documents")}
     <div class="form-foot"><span class="msg ${chk.msg ? "bad" : "ok"}" id="doc-msg">${esc(chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`)}</span>
       <label class="inline" id="doc-neg" ${chk.s.negfix && chk.msg === chk.s.hdr ? "" : "hidden"}><input type="checkbox" data-doc="negOk" ${D.negOk ? "checked" : ""}> Post anyway</label>
@@ -208,6 +210,7 @@ function docRefresh(){
   const n = $("#doc-neg"); if (n) n.hidden = !(chk.s.negfix && chk.msg === chk.s.hdr);
   const mm = $("#doc-match"); if (mm) mm.innerHTML = poMatchHtml(D);
   const cr = $("#doc-credit"); if (cr) cr.innerHTML = creditHtml(D, chk);
+  const li = $("#doc-lic"); if (li) li.innerHTML = licDocHtml(D);
 }
 function docSave(andNew){
   const D = ui.doc; if (!D) return;

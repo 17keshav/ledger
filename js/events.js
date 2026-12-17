@@ -414,6 +414,9 @@ document.addEventListener("change", ev => {
   if (t.dataset.icoll !== undefined && t.matches("[data-icoll]")){ itemCollRename(t.dataset.icoll, t.value); return; }
   if (t.dataset.licname !== undefined && t.matches("[data-licname]")){ licensorRename(t.dataset.licname, t.value); return; }
   if (t.dataset.licrate){ licensorRate(t.dataset.name, t.dataset.licrate, t.value); return; }
+  if (t.dataset.licterm){ licTermChange(t.dataset.name, t.dataset.licterm, t.value); return; }
+  if (t.dataset.licloc){ licTermLoc(t.dataset.name, t.dataset.licloc, t.checked); return; }
+  if (t.dataset.licch){ licTermCh(t.dataset.name, t.dataset.licch, t.checked); return; }
   if (t.dataset.licmoney){ licensorMoney(t.dataset.name, t.dataset.licmoney, t.value); return; }
   if (t.dataset.licvendor !== undefined){ licensorVendor(t.dataset.licvendor, t.value); return; }
   if (t.dataset.rh !== undefined){ const x = itemById(ui.itemOpen); if (!x) return; ui.itemMsg = ""; licHistDate(x, +t.dataset.rh, t.value); persist(); render(); openItem(x.id); return; }
@@ -470,6 +473,7 @@ document.addEventListener("change", ev => {
     const D = ui.doc, k = t.dataset.doc;
     if (k === "dmg" || k === "negOk"){ D[k] = t.checked; docRefresh(); return; }
     if (k === "matchOk"){ const r = poMatch(D); D.matchOk = t.checked && r ? r.sig : ""; docRefresh(); return; }
+    if (k === "licOk"){ D.licOk = t.checked ? licDocCheck(D).sig : ""; docRefresh(); return; }
     if (k === "loc" || k === "dept"){ const old = D[k]; D[k] = t.value; for (const r of D.lines) if (!r[k] || r[k] === old) r[k] = t.value; render(); return; }
     if (k === "party"){ D.party = t.value; D.apply = ""; render(); return; }
     // Text fields are already up to date from typing; redrawing on blur would interrupt the next click.

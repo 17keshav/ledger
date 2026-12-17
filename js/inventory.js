@@ -172,7 +172,7 @@ function invItemsView(){
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
   const onOrd = ordOnOrder();
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
-    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${[x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].some(Boolean) ? ` <span class="hint">${esc([x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].filter(Boolean).join(" · "))}</span>` : ""}</td>
+    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${[x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].some(Boolean) ? ` <span class="hint">${esc([x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].filter(Boolean).join(" · "))}</span>` : ""}${licBadge(x)}</td>
       <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   return `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
@@ -203,7 +203,7 @@ function invItemsView(){
       </div>
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn primary" data-act="item-add">Add item</button></div>
     </section>
-    ${itemCatsPanel()}${itemCollsPanel()}${licensorsPanel()}`;
+    ${itemCatsPanel()}${itemCollsPanel()}${licensorsPanel()}${licTermsPanel()}`;
 }
 function invStockView(){
   const S = invState(), asOf = S.asOf || TODAY, by = stockByItem(asOf, S.loc), q = keyOf(S.q);
