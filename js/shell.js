@@ -102,12 +102,10 @@ function renderTabs(){
   const cb = $("#side-collapse");
   if (cb){ cb.setAttribute("aria-pressed", String(mini)); cb.setAttribute("aria-label", mini ? "Expand the sidebar" : "Collapse the sidebar to icons"); cb.title = mini ? "Expand the sidebar" : "Collapse the sidebar";
     cb.innerHTML = `<svg class="side-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${mini ? '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>' : '<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>'}</svg><span class="side-label">Collapse</span>`; }
-  $("#tabs").innerHTML = Object.entries(VIEWS).map(([k, v]) => {
-    const m = menuOf(k);
-    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)} ${mini ? `title="${esc(v)}"` : ""}>${sideIcon(k)}<span class="side-label">${v}</span></button>${k === "home" ? sideHeadHtml(favs) : ""}`;
-    if (k !== m.views[0]) return "";
-    return sideHeadHtml(m);
-  }).join("");
+  // Home and Favourites first; then the other views and the menu headings, A to Z.
+  const item = k => `<button class="side-item" data-act="go" data-view="${k}" ${here(k)} ${mini ? `title="${esc(VIEWS[k])}"` : ""}>${sideIcon(k)}<span class="side-label">${VIEWS[k]}</span></button>`;
+  const rest = [...Object.keys(VIEWS).filter(k => k !== "home" && !menuOf(k)).map(k => ({label:VIEWS[k], html:item(k)})), ...TAB_MENUS.map(m => ({label:m.label, html:sideHeadHtml(m)}))];
+  $("#tabs").innerHTML = item("home") + sideHeadHtml(favs) + rest.sort((a, b) => nameCmp(a.label, b.label)).map(x => x.html).join("");
   for (const g of groups){ const pop = $(`#side-${g.id}`); if (pop) pop.innerHTML = sideMenuHtml(g, here); }
   $("#side-wrap").hidden = !books; $("#gsearch").hidden = !books; $("#nav-toggle").hidden = !books;
   if (!books) navOpen(false);
