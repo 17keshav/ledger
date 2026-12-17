@@ -12,7 +12,7 @@ function placeTabMenu(pop){
 }
 const openTabMenu = () => document.querySelector(".tab-pop:popover-open");
 function closeTabMenus(){ const m = openTabMenu(); if (m) m.hidePopover(); }
-window.addEventListener("resize", () => { setTopH(); const m = openTabMenu(); if (m) placeTabMenu(m); });
+window.addEventListener("resize", () => { setTopH(); const m = openTabMenu(); if (m) (m.classList.contains("side-pop") ? placeSideMenu : placeTabMenu)(m); });
 // On narrow screens the sidebar slides over the page from the menu button.
 function navOpen(on){ document.body.classList.toggle("nav-open", on); const b = $("#nav-toggle"); if (b) b.setAttribute("aria-expanded", String(on)); }
 // Menus inside a page, such as Download on the statements, open under their button too.
@@ -29,11 +29,38 @@ function tabMenuHtml(m, here){
 }
 // A report with its star: in the Reports group and the Favourites group.
 const favRow = (k, here, on) => `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`;
-// The Favourites group, under Home: open unless closed by hand.
-function favGroupHtml(here, open){
-  const favs = favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), isOpen = open.favs ?? true, cur = favs.includes(ui.view) && !!books;
-  return `<div class="side-group"><button class="side-head" data-act="nav-group" data-id="favs" aria-expanded="${isOpen}" aria-controls="side-favs" ${cur && !isOpen ? 'aria-current="true"' : ""}>Favourites${favs.length ? ` <span class="side-n">${favs.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>
-    <div class="side-sub" id="side-favs" ${isOpen ? "" : "hidden"}>${favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a report under Reports to add it here.</p>`}</div></div>`;
+/* Sidebar groups (Favourites, then each menu in TAB_MENUS) open as fly-out menus beside the sidebar: popovers made once, whose
+   contents are redrawn, so a redraw (such as starring a report) doesn't close the open one. */
+const SIDE_GROUPS = () => [{id:"favs", label:"Favourites", views:favReports()}, ...TAB_MENUS];
+for (const id of ["favs", ...TAB_MENUS.map(m => m.id)]){
+  const pop = document.createElement("div");
+  pop.id = `side-${id}`; pop.className = "tab-pop side-pop"; pop.popover = "auto"; pop.setAttribute("role", "menu");
+  pop.addEventListener("beforetoggle", e => { if (e.newState === "open") placeSideMenu(pop); });
+  pop.addEventListener("toggle", e => {
+    const head = document.querySelector(`[popovertarget="${pop.id}"]`);
+    if (head) head.setAttribute("aria-expanded", String(e.newState === "open"));
+    if (e.newState === "open"){ placeSideMenu(pop); const f = pop.querySelector('[aria-current="page"]') || pop.querySelector("button"); if (f) f.focus(); }
+    else if (pop.contains(document.activeElement) && head) head.focus();
+  });
+  document.body.append(pop);
+}
+// Beside its heading: to the right of the sidebar, kept on screen.
+function placeSideMenu(pop){
+  const b = document.querySelector(`[popovertarget="${pop.id}"]`); if (!b) return;
+  const r = b.getBoundingClientRect(), side = $("#side-wrap").getBoundingClientRect();
+  const left = Math.min(side.right + 4, innerWidth - pop.offsetWidth - 8);
+  pop.style.left = Math.max(8, left) + "px";
+  pop.style.top = Math.max(8, Math.min(r.top - 4, innerHeight - pop.offsetHeight - 8)) + "px";
+}
+$("#side-wrap").addEventListener("scroll", () => { const m = document.querySelector(".side-pop:popover-open"); if (m) placeSideMenu(m); }, {passive:true});
+function sideMenuHtml(g, here){
+  if (g.id !== "favs") return tabMenuHtml(g, here);
+  const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
+  return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a report under Reports to add it here.</p>`;
+}
+function sideHeadHtml(g){
+  const cur = g.views.includes(ui.view) && !!books, pop = $(`#side-${g.id}`), open = !!(pop && pop.matches(":popover-open"));
+  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""}>${g.label}${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
   if (!books || !isReport(v)) return;
@@ -43,21 +70,20 @@ function favToggle(v){
   persist(); renderTabs();
   if (ui.view === "home") render();
   setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
-  const b = [...document.querySelectorAll(`#tabs [data-act="fav-rep"][data-view="${v}"]`)].reverse().find(x => x.offsetParent !== null) || document.querySelector('#tabs [data-id="favs"]'); if (b) b.focus();
+  const open = document.querySelector(".side-pop:popover-open"), b = open && (open.querySelector(`[data-act="fav-rep"][data-view="${v}"]`) || open.querySelector("button")); if (b) b.focus();
+  if (open) placeSideMenu(open);
 }
-/* The sidebar: each view, and each menu in TAB_MENUS as a group that opens and closes in place. The group holding the page
-   that's open starts open; ui.navOpen remembers groups opened or closed by hand. */
+/* The sidebar: each view, Favourites under Home, and each menu in TAB_MENUS as a heading that opens its fly-out menu. */
 function renderTabs(){
   const here = k => ui.view === k && books ? 'aria-current="page"' : "";
-  const open = ui.navOpen || (ui.navOpen = {});
+  const groups = SIDE_GROUPS(), favs = groups[0];
   $("#tabs").innerHTML = Object.entries(VIEWS).map(([k, v]) => {
     const m = menuOf(k);
-    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>${k === "home" ? favGroupHtml(here, open) : ""}`;
+    if (!m) return `<button class="side-item" data-act="go" data-view="${k}" ${here(k)}>${v}</button>${k === "home" ? sideHeadHtml(favs) : ""}`;
     if (k !== m.views[0]) return "";
-    const cur = m.views.includes(ui.view) && !!books, isOpen = open[m.id] ?? cur;
-    return `<div class="side-group"><button class="side-head" data-act="nav-group" data-id="${m.id}" aria-expanded="${isOpen}" aria-controls="side-${m.id}" ${cur && !isOpen ? 'aria-current="true"' : ""}>${m.label}<span class="caret" aria-hidden="true">▸</span></button>
-      <div class="side-sub" id="side-${m.id}" ${isOpen ? "" : "hidden"}>${tabMenuHtml(m, here)}</div></div>`;
+    return sideHeadHtml(m);
   }).join("");
+  for (const g of groups){ const pop = $(`#side-${g.id}`); if (pop) pop.innerHTML = sideMenuHtml(g, here); }
   $("#side-wrap").hidden = !books; $("#gsearch").hidden = !books; $("#nav-toggle").hidden = !books;
   if (!books) navOpen(false);
   const cur = $("#tabs").querySelector('[aria-current="page"]'); if (cur) cur.scrollIntoView({block:"nearest"});
