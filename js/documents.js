@@ -162,6 +162,7 @@ function renderDocs(){
       <tbody>${rows}</tbody><tfoot><tr><td colspan="${showTax ? 9 : 7}"><button class="btn" data-act="doc-addline">Add line</button></td><td class="amt" id="doc-total" style="font-size:1.05rem">${money(chk.total - (chk.taxes || []).reduce((t, x) => t + x.amt, 0), false)}</td><td></td></tr></tfoot></table></div>
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
     <div id="doc-match">${poMatchHtml(D)}</div>
+    <div id="doc-credit">${creditHtml(D, chk)}</div>
     ${attBlock(D.att, "doc", "", "Supporting documents")}
     <div class="form-foot"><span class="msg ${chk.msg ? "bad" : "ok"}" id="doc-msg">${esc(chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`)}</span>
       <label class="inline" id="doc-neg" ${chk.s.negfix && chk.msg === chk.s.hdr ? "" : "hidden"}><input type="checkbox" data-doc="negOk" ${D.negOk ? "checked" : ""}> Post anyway</label>
@@ -206,6 +207,7 @@ function docRefresh(){
   for (const id of ["#doc-save", "#doc-save2"]){ const b = $(id); if (b) b.disabled = !!chk.msg; }
   const n = $("#doc-neg"); if (n) n.hidden = !(chk.s.negfix && chk.msg === chk.s.hdr);
   const mm = $("#doc-match"); if (mm) mm.innerHTML = poMatchHtml(D);
+  const cr = $("#doc-credit"); if (cr) cr.innerHTML = creditHtml(D, chk);
 }
 function docSave(andNew){
   const D = ui.doc; if (!D) return;

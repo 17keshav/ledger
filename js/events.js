@@ -118,6 +118,7 @@ document.addEventListener("click", ev => {
   else if (act === "fc-csv") fcCsv();
   else if (act === "invl-dl") invlDownload(b.dataset.kind);
   else if (act === "roy-dl") royDownload(b.dataset.kind);
+  else if (act === "sr-dl") srDownload(b.dataset.kind);
   else if (act === "invl-more"){ invlState().shown += 1000; render(); }
   else if (act === "t99-csv") t99Download("csv");
   else if (act === "t99-xlsx") t99Download("xlsx");
@@ -160,6 +161,8 @@ document.addEventListener("click", ev => {
     else { itemCollAdd(v); ui.itemCollMsg = {text:`Added ${v}.`}; persist(); } render(); }
   else if (act === "icoll-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.coll) === keyOf(n))) return; books.itemColls = (books.itemColls || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCollMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "lic-add") licensorAddFromPanel();
+  else if (act === "rh-del"){ const x = itemById(ui.itemOpen); if (!x) return; licHistDel(x, +b.dataset.i); ui.itemMsg = ""; persist(); render(); openItem(x.id); }
+  else if (act === "roy-book") royBook(b.dataset.name || "");
   else if (act === "lic-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.licensor) === keyOf(n))) return; books.licensors = (books.licensors || []).filter(L => keyOf(L.name) !== keyOf(n)); ui.licMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "icat-add"){ const el = $("#icat-new"), v = el ? el.value.trim() : ""; if (!v) ui.itemCatMsg = {bad:true, text:"Enter a name for the new category."};
     else if (itemCats().some(c => keyOf(c) === keyOf(v))) ui.itemCatMsg = {bad:true, text:`There’s already a category called ${v}.`};
@@ -369,7 +372,9 @@ document.addEventListener("change", ev => {
     if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else ordRefreshTotals(); return; }
   if (t.matches("[data-ordshow]")){ ordState().show = t.value; render(); return; }
   if (t.dataset.ro && t.dataset.ro !== "qty"){ const S = invState(), R = S.ro || (S.ro = {qty:{}, ven:{}, off:{}}); if (t.dataset.ro === "on"){ if (t.checked) delete R.off[t.dataset.id]; else R.off[t.dataset.id] = true; } else R.ven[t.dataset.id] = t.value; render(); return; }
-  if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; render(); return; }
+  if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
+  if (t.dataset.royset){ const R = roySet(); R[t.dataset.royset] = t.value; royState().msg = null; persist(); render(); return; }
+  if (t.dataset.sr){ srState()[t.dataset.sr] = t.value; render(); return; }
   if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
@@ -409,6 +414,9 @@ document.addEventListener("change", ev => {
   if (t.dataset.icoll !== undefined && t.matches("[data-icoll]")){ itemCollRename(t.dataset.icoll, t.value); return; }
   if (t.dataset.licname !== undefined && t.matches("[data-licname]")){ licensorRename(t.dataset.licname, t.value); return; }
   if (t.dataset.licrate){ licensorRate(t.dataset.name, t.dataset.licrate, t.value); return; }
+  if (t.dataset.licmoney){ licensorMoney(t.dataset.name, t.dataset.licmoney, t.value); return; }
+  if (t.dataset.licvendor !== undefined){ licensorVendor(t.dataset.licvendor, t.value); return; }
+  if (t.dataset.rh !== undefined){ const x = itemById(ui.itemOpen); if (!x) return; ui.itemMsg = ""; licHistDate(x, +t.dataset.rh, t.value); persist(); render(); openItem(x.id); return; }
   if (t.dataset.catpick){ const el = $("#" + t.dataset.catpick); if (el){ el.hidden = t.value !== "__new"; if (!el.hidden) el.focus(); } return; }
   if (t.dataset.icat !== undefined && t.matches("[data-icat]")){ itemCatRename(t.dataset.icat, t.value); return; }
   if (t.dataset.item === "cat" && t.value === "__new"){ ui.itemCatNew = true; ui.itemMsg = ""; openItem(ui.itemOpen); const n = document.querySelector('[data-item="catNew"]'); if (n) n.focus(); return; }
@@ -601,6 +609,7 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party === "tax"){ if (t.value === "exempt"){ p.taxExempt = true; delete p.taxRate; } else { delete p.taxExempt; if (t.value) p.taxRate = t.value; else delete p.taxRate; } }
     else if (t.dataset.party === "cert"){ p.taxCert = t.value.trim(); }
     else if (t.dataset.party === "channel"){ if (t.value === "retail") p.channel = "retail"; else delete p.channel; }
+    else if (t.dataset.party === "limit"){ const n = parseAmt(t.value); if (isNaN(n)){ ui.partyMsg = {sub:"ar", bad:true, text:`The credit limit must be an amount, or blank, so ${p.name}’s limit wasn’t changed.`}; render(); return; } if (n) p.limit = n; else delete p.limit; ui.partyMsg = null; }
     else if (t.dataset.party === "email"){ const v = t.value.trim(); if (!emailOk(v)){ ui.partyMsg = {sub:p.kind === "customer" ? "ar" : "ap", bad:true, text:`“${v}” doesn’t look like an email address, so ${p.name}’s email wasn’t changed. Check it, or clear the box.`}; render(); return; } if (v) p.email = v; else delete p.email; ui.partyMsg = null; }
     else if (t.dataset.party === "t1099"){ if (t.checked){ p.t1099 = true; p.f1099 = p.f1099 || "nec"; } else { delete p.t1099; delete p.f1099; } }
     else if (t.dataset.party === "f1099"){ p.f1099 = t.value === "misc" ? "misc" : "nec"; }
