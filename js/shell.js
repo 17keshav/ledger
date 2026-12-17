@@ -132,7 +132,7 @@ function render(){
   else if (v === "calendar") main.innerHTML = renderCalendar();
   else if (v === "home") main.innerHTML = renderHome();
   else if (v === "general-ledger") main.innerHTML = renderGL();
-  else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : renderBank()}</div>`;
+  else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : ui.bankTab === "dep" ? renderDeposits() : renderBank()}</div>`;
   else if (v === "health-check") main.innerHTML = renderHealth();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
@@ -150,13 +150,15 @@ function render(){
   else if (v === "month-end-close") main.innerHTML = renderClose();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
-    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099() : periodBar(true, true) + renderSub(sub));
+    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
+      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
   else {
     // Budgets exist only for the P&L; the balance sheet and cash flow show no comparison while Budget is chosen.
     const keep = ui.cmp; if ((keep === "bud" && v !== "profit-and-loss") || v === "trial-balance") ui.cmp = "";
-    try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + (v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : v === "trial-balance" ? renderTB() : renderCF()); }
+    const body = () => v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : v === "trial-balance" ? renderTB() : renderCF();
+    try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + (ui.basis === "cash" && (v === "profit-and-loss" || v === "balance-sheet") ? withCashBasis(body) : body()); }
     finally { ui.cmp = keep; }
   }
   if (svCan(v)) main.insertAdjacentHTML("afterbegin", svBar(v));
@@ -352,6 +354,7 @@ function periodBar(asOf, noDims){
     ${fiscalPickers(`data-p="period"`, ui.from, ui.to, asOf)}
     ${noDims ? "" : dimSelects(colsBy() === "loc", colsBy() === "dept")}
     ${cmp}
+    ${ui.view === "profit-and-loss" || ui.view === "balance-sheet" ? `<label>Basis<select data-p="basis">${opt("", "Accrual", ui.basis || "")}${opt("cash", "Cash", ui.basis || "")}</select></label>` : ""}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
     <div class="presets"><div class="seg-ctl" role="group" aria-label="Period">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}" aria-pressed="${ui.preset===k}">${l}</button>`).join("")}</div>
     ${!noDims && downloads ? `<button class="btn dl-btn" popovertarget="dl-menu">Download<span class="caret" aria-hidden="true">▾</span></button>

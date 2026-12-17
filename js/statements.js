@@ -119,7 +119,7 @@ function icNote(T){
   return `<div class="st-foot"><span class="dot"></span>Intercompany balances of ${NF.format(rec/100)} are eliminated in the ${RC.n > 1 ? "consolidated column" : "consolidated view"}. ${ui.cmp === "loc" ? "" : "Filter to a location, or compare by location, to see them."}</div>`;
 }
 const at = (v, c) => typeof v === "function" ? v(c) : v;
-const dk = (idl, from, to, label) => RC.cols.map(c => c.vary || c.pct || c.bud ? null : drill(idl, at(from, c), at(to, c), c.single ? label : `${label}, ${c.label}`, c));
+const dk = (idl, from, to, label) => CASH_BASIS ? RC.cols.map(() => null) : RC.cols.map(c => c.vary || c.pct || c.bud ? null : drill(idl, at(from, c), at(to, c), c.single ? label : `${label}, ${c.label}`, c));
 const num = (v, k, dash=true) => v && k != null ? `<button class="num" data-act="drill" data-k="${k}" title="Show the ledger activity behind this amount">${money(v, dash)}</button>` : money(v, dash);
 function pctCell(vals, c, f = 1){
   const a = vals[c.a], b = vals[c.b];
@@ -187,6 +187,7 @@ function sheet(title, per, body, foot=""){
   // Grouped columns (a budget comparison split by department or location) get a heading row naming each group.
   const groups = []; for (const c of RC.cols){ const g = groups[groups.length - 1]; if (g && g.name === c.group) g.n++; else groups.push({name:c.group, n:1, total:c.total}); }
   const groupRow = RC.cols.some(c => c.group) ? `<tr class="colgroup"><td></td>${groups.map(g => `<td class="amt${g.total ? " tcol" : ""}" colspan="${g.n}">${esc(g.name || "")}</td>`).join("")}</tr>` : "";
+  if (CASH_BASIS){ per += "<br>Cash basis"; foot = foot.replace(drillHint, "") + cbNote(); }
   return `<article class="sheet${RC.n > 1 ? " wide" : ""}"><header class="st-head"><div class="co">${esc(books.company)}</div><h2>${title}</h2><div class="per">${per}${cmp ? `<br>${cmp}${RC.n > 1 ? ", in USD" : ""}` : ""}${fn ? `<br>${esc(fn)}` : ""}</div></header>${none}
     <div class="st-wrap"><table class="st${RC.n > 1 ? " multi" : ""}" style="--cols:${RC.n}"><tbody>${groupRow}<tr class="colhead"><td></td>${head}</tr>${body}</tbody></table></div>${foot}</article>`;
 }

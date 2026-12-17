@@ -232,7 +232,7 @@ function saveDraft(){
     if (l.m) out.m = l.m;
     if (sub && l.inv && sub !== d.type) out.inv = l.inv;
     if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
-    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
     return out;
   }).filter(l => l.d || l.c || l.auto || l.item);
   const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
@@ -256,7 +256,8 @@ function saveDraft(){
   }
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
-  if (was && was.roy) entry.roy = was.roy;
+  // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
+  if (was) for (const k of ["roy", "bank", "dpst", "wo"]) if (was[k]) entry[k] = was[k];
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
@@ -280,7 +281,7 @@ function jOpen(){
 }
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
-    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   const ar = autoRevOf(e.id);
   if (ar){ d.autoRev = true; d.revOn = ar.date; }
   if (e.revOf){ d.revOf = e.revOf; d.revAuto = !!e.revAuto; }

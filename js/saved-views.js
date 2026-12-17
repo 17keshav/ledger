@@ -9,7 +9,7 @@ const svSorted = () => [...svList()].sort((a, b) => nameCmp(a.name, b.name));
 const svCan = v => SV_STMT.includes(v) || !!SV_STATE[v];
 function svCapture(v){
   if (SV_STMT.includes(v)){
-    const st = {loc:ui.loc || "", dept:ui.dept || "", cmp:ui.cmp || "", plView:ui.plView || "detail", budBy:ui.budBy || "", budId:ui.budId || "", pcmp:ui.pcmp || "", pn:ui.pn || "", pvar:ui.pvar !== false};
+    const st = {loc:ui.loc || "", dept:ui.dept || "", cmp:ui.cmp || "", basis:ui.basis || "", plView:ui.plView || "detail", budBy:ui.budBy || "", budId:ui.budId || "", pcmp:ui.pcmp || "", pn:ui.pn || "", pvar:ui.pvar !== false};
     if (ui.preset) st.preset = ui.preset; else { st.from = ui.from; st.to = ui.to === TODAY ? "today" : ui.to; }
     if (v === "general-ledger" && ui.gl){ const g = ui.gl; st.gl = {ids:g.ids, label:g.label, from:g.from, to:g.to === TODAY ? "today" : g.to, q:g.q || ""}; }
     return st;
@@ -24,7 +24,7 @@ function svApply(sv){
   const v = sv.view, st = sv.st || {};
   if (SV_STMT.includes(v)){
     reportDefaults();
-    Object.assign(ui, {loc:st.loc || "", dept:st.dept || "", cmp:st.cmp || "", plView:st.plView || "detail", budBy:st.budBy || "", budId:st.budId || "", pcmp:st.pcmp || "", pn:st.pn || "", pvar:st.pvar !== false});
+    Object.assign(ui, {loc:st.loc || "", dept:st.dept || "", cmp:st.cmp || "", basis:st.basis || "", plView:st.plView || "detail", budBy:st.budBy || "", budId:st.budId || "", pcmp:st.pcmp || "", pn:st.pn || "", pvar:st.pvar !== false});
     // A location, department or budget deleted since the view was saved falls back to all of them.
     if (ui.loc && !books.locations.some(x => x.id === ui.loc)) ui.loc = "";
     if (ui.dept && !books.departments.some(x => x.id === ui.dept)) ui.dept = "";

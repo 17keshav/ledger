@@ -74,7 +74,7 @@ function renderRecon(){
       </div>
       ${R.msg ? `<p class="msg ${R.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(R.msg.text)}</p>` : ""}
       <div class="ent-head"><h2>Not yet cleared <span class="hint">(${cand.length.toLocaleString()}${R.date ? `, to ${esc(fmtDate(R.date, true))}` : ""})</span></h2>
-        <div class="row"><button class="btn" data-act="rec-all" ${cand.length ? "" : "disabled"}>Tick all</button><button class="btn" data-act="rec-none" ${ticked.size ? "" : "disabled"}>Untick all</button></div></div>
+        <div class="row"><button class="btn" data-act="rec-imported" ${cand.some(c => recImported(A)(c.e)) ? "" : "disabled"} title="Tick the transactions that came from, or were matched to, a statement you imported">Tick imported</button><button class="btn" data-act="rec-all" ${cand.length ? "" : "disabled"}>Tick all</button><button class="btn" data-act="rec-none" ${ticked.size ? "" : "disabled"}>Untick all</button></div></div>
       ${cand.length ? `<div class="st-wrap"><table class="aging rec-table"><thead><tr><th></th><th>Date</th><th class="l">No.</th><th class="l">Description</th><th class="amt">${card ? "Charge" : "In"}</th><th class="amt">${card ? "Payment" : "Out"}</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : `<p class="hint" style="margin:0">Every transaction ${R.date ? "to this date " : ""}is cleared.</p>`}
       <div class="form-foot"><span class="msg ${why ? "bad" : "ok"}">${esc(why || "Balanced. Finish to save the reconciliation.")}</span>
@@ -99,7 +99,12 @@ function recUndo(id){
   ui.rec = {acct:r.acct, date:r.date, bal:centsToInput(r.bal), ticked:r.lines.map(x => x.id), msg:{text:`Undid the reconciliation to ${fmtDate(r.date)}. Its transactions are ticked again below, ready to finish once more.`}};
   persist(); render();
 }
-const bankTabs = () => `<div class="seg sub-tabs" role="group" aria-label="Bank">${[["", "Import statement"], ["rec", "Reconcile"]].map(([k, l]) => `<button class="btn ${(ui.bankTab || "") === k ? "on" : ""}" data-act="bank-tab" data-v="${k}" aria-pressed="${(ui.bankTab || "") === k}">${l}</button>`).join("")}</div>`;
+// Transactions that came from, or were matched to, a statement imported into this account.
+function recImported(A){
+  const ids = new Set(); for (const [k, id] of Object.entries(books.bankLinks || {})) if (k.startsWith(A.id + "|")) ids.add(id);
+  return e => (e.bank && e.bank.acct === A.id) || ids.has(e.id);
+}
+const bankTabs = () => `<div class="seg sub-tabs" role="group" aria-label="Bank">${[["", "Import statement"], ["rec", "Reconcile"], ["dep", "Deposits"]].map(([k, l]) => `<button class="btn ${(ui.bankTab || "") === k ? "on" : ""}" data-act="bank-tab" data-v="${k}" aria-pressed="${(ui.bankTab || "") === k}">${l}</button>`).join("")}</div>`;
 // For Month-end close: every bank-like account with activity by the period end has a reconciliation to within a week of it.
 function clRecon(m){
   const accts = reconAccounts().filter(a => books.entries.some(e => e.date <= m.end && e.lines.some(l => l.a === a.id)));

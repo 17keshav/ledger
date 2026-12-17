@@ -20,22 +20,23 @@ function subTxns(sub, asOf, exceptId){
 // Open-item ageing: payments naming an invoice settle that invoice; anything else settles the oldest open items first.
 function ageItems(txns, terms, asOf){
   const items = [], byNo = new Map(); let credit = 0, ptr = 0;
-  const fifo = p => {
-    for (let i = ptr; i < items.length && p > 0; i++){ const o = items[i]; if (!o.open) continue; const u = Math.min(p, o.open); o.open -= u; p -= u; }
+  const fifo = (p, date) => {
+    for (let i = ptr; i < items.length && p > 0; i++){ const o = items[i]; if (!o.open) continue; const u = Math.min(p, o.open); o.open -= u; p -= u; if (!o.open) o.paid = date; }
     while (ptr < items.length && !items[ptr].open) ptr++;
     return p;
   };
+  // Each item records the date it was paid in full (o.paid), for average days to pay.
   for (const t of txns){
     if (t.amt > 0){
       let o = t.inv ? byNo.get(keyOf(t.inv)) : null;
-      if (o){ o.amt += t.amt; o.open += t.amt; ptr = 0; }
+      if (o){ o.amt += t.amt; o.open += t.amt; ptr = 0; delete o.paid; }
       else { o = {no:t.inv || "", date:t.date, due:t.due || addDays(t.date, Number.isFinite(terms) ? terms : 0), memo:t.memo, amt:t.amt, open:t.amt}; items.push(o); if (t.inv) byNo.set(keyOf(t.inv), o); }
-      const use = Math.min(o.open, credit); o.open -= use; credit -= use;
+      const use = Math.min(o.open, credit); o.open -= use; credit -= use; if (!o.open) o.paid = t.date;
     } else if (t.amt < 0){
       let p = -t.amt;
       const o = t.inv ? byNo.get(keyOf(t.inv)) : null;
-      if (o){ const u = Math.min(p, o.open); o.open -= u; p -= u; }
-      if (p > 0) p = fifo(p);
+      if (o){ const u = Math.min(p, o.open); o.open -= u; p -= u; if (u && !o.open) o.paid = t.date; }
+      if (p > 0) p = fifo(p, t.date);
       credit += p;
     }
   }
@@ -104,7 +105,7 @@ function renderSub(sub){
       <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
       <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
       <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}${sub === "ar" ? emailedTag(r.e.id) : ""}</td>
-      <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}</td></tr>`).join("");
+      <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}${sub === "ar" && r.open > 0 && r.late > 0 ? ` <button class="btn mini-btn" data-act="wo-open" data-id="${r.e.id}" title="Write off what’s left as a bad debt">Write off</button>` : ""}</td></tr>`).join("");
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
@@ -224,6 +225,8 @@ function subTabs(sub){
     <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
     ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
+    ${sub === "ap" ? `<button class="btn ${v === "batch" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="batch" aria-pressed="${v === "batch"}">Pay several bills</button>` : ""}
+    ${sub === "ar" ? `<button class="btn ${v === "coll" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="coll" aria-pressed="${v === "coll"}">Collections</button>` : ""}
     ${sub === "ap" ? `<button class="btn ${v === "t1099" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="t1099" aria-pressed="${v === "t1099"}">1099s</button>` : ""}
   </div>`;
 }

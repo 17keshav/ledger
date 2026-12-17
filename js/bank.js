@@ -14,7 +14,15 @@ const BK_HDR = {
 const bkFeeds = () => books.bankFeeds || (books.bankFeeds = {});
 const bkRules = () => books.bankRules || (books.bankRules = []);
 // Accounts that statements can be imported into: cash and bank accounts, and liabilities such as credit cards.
-const bkAccounts = () => postable().filter(a => baseCat(a.cat) === "asset-cash" || (CATS[a.cat].t === "liability" && !a.sub && !a.ic));
+const bkAccounts = () => postable().filter(a => !a.uf && (baseCat(a.cat) === "asset-cash" || (CATS[a.cat].t === "liability" && !a.sub && !a.ic)));
+// Statement lines linked to an entry already in the books instead of posting a new one: books.bankLinks {"acct|fp": entry id}.
+const bkLinks = () => books.bankLinks || (books.bankLinks = {});
+// The invoices and bills a "Post to" choice pays: "ar:pid|INV-1|INV-2" gives ["ar:pid|INV-1", "ar:pid|INV-2"].
+function bkDocKeys(action){
+  if (!/^a[rp]:/.test(action || "")) return [];
+  const k = action.slice(0, 2), parts = action.slice(3).split("|");
+  return parts.slice(1).map(no => `${k}:${parts[0]}|${no}`);
+}
 const bkIsCard = a => a && CATS[a.cat].t === "liability";
 const bkNorm = s => String(s || "").toUpperCase().replace(/\d{2}[\/-]\d{2}([\/-]\d{2,4})?/g, " ").replace(/[#*]+\S*/g, " ").replace(/\d+/g, " ").replace(/[^A-Z&' ]+/g, " ").replace(/\s+/g, " ").trim();
 const bkKey = s => bkNorm(s).split(" ").filter(w => w.length > 1).slice(0, 3).join(" ");
@@ -97,18 +105,50 @@ function bkParse(){
   bkMatch(); bkSuggest();
 }
 // Marks lines already imported, and lines that match an entry already in the books, such as a transfer posted from the other account.
+// An entry is matched when it moved the same amount on this account from 10 days before the line to 3 days after (cheques
+// clear late): the closest date wins, and an entry whose customer or vendor is named in the description first. Posting a
+// matched line links it to that entry and posts nothing new.
 function bkMatch(){
-  const B = bkState(), A = B.acct, fps = new Set(), claimed = new Set();
-  for (const e of books.entries) if (e.bank && e.bank.acct === A) fps.add(e.bank.fp);
+  const B = bkState(), A = B.acct, fps = new Set(), linked = new Set(), claimed = new Set(), byId = new Map(books.entries.map(e => [e.id, e]));
+  for (const e of books.entries) if (e.bank && e.bank.acct === A){ fps.add(e.bank.fp); linked.add(e.id); }
+  for (const [k, id] of Object.entries(books.bankLinks || {})){ const i = k.indexOf("|"); if (k.slice(0, i) === A && byId.has(id)){ fps.add(k.slice(i + 1)); linked.add(id); } }
+  for (const r of B.rows) if (r.manual && /^m:/.test(r.action)) claimed.add(r.action.slice(2));
   for (const r of B.rows){
-    r.dup = ""; r.matchNo = "";
+    r.dup = ""; r.matchNo = ""; r.matchId = "";
     if (r.bad) continue;
     if (fps.has(r.fp)){ r.dup = "imported"; r.include = false; continue; }
-    const lo = addDays(r.date, -3), hi = addDays(r.date, 3);
-    const m = books.entries.find(e => !claimed.has(e.id) && e.date >= lo && e.date <= hi && !(e.bank && e.bank.acct === A)
-      && e.lines.reduce((x, l) => x + (l.a === A ? l.d - l.c : 0), 0) === r.amt);
-    if (m){ claimed.add(m.id); r.dup = "match"; r.matchNo = m.no; r.include = false; }
+    if (r.manual && /^m:/.test(r.action)){ const e = byId.get(r.action.slice(2)); if (e){ r.dup = "match"; r.matchNo = e.no; r.matchId = e.id; } continue; }
+    const lo = addDays(r.date, -10), hi = addDays(r.date, 3), n = bkNorm(r.desc);
+    let best = null, score = Infinity;
+    for (const e of books.entries){
+      if (e.date < lo) continue;
+      if (e.date > hi) break;
+      if (claimed.has(e.id) || linked.has(e.id)) continue;
+      if (e.lines.reduce((x, l) => x + (l.a === A ? l.d - l.c : 0), 0) !== r.amt) continue;
+      const p = partyById((e.lines.find(l => l.p) || {}).p), w = p ? bkNorm(p.name).split(" ")[0] : "";
+      const s = Math.abs(daysBetween(e.date, r.date)) - (w && w.length > 2 && n.includes(w) ? 20 : 0);
+      if (s < score){ score = s; best = e; }
+    }
+    if (best){ claimed.add(best.id); r.dup = "match"; r.matchNo = best.no; r.matchId = best.id; }
   }
+}
+// Several open invoices of one customer (or bills of one vendor) that add up to the line: those of a customer or vendor named
+// in the description, or else every open one of the only customer or vendor whose open total is exactly the amount.
+function bkMultiDoc(r, n, card, used){
+  const k = r.amt > 0 ? (card ? "" : "ar") : "ap"; if (!k) return null;
+  const v = Math.abs(r.amt), parties = partiesOf(SUBS[k].kind);
+  const docsOf = p => openInvoices(k, p.id).filter(o => !used.has(`${k}:${p.id}|${o.no}`));
+  const mk = (p, docs) => { docs = [...docs].sort((a, b) => a.date.localeCompare(b.date) || nameCmp(a.no, b.no));
+    return {action:`${k}:${p.id}|${docs.map(o => o.no).join("|")}`, keys:docs.map(o => `${k}:${p.id}|${o.no}`), label:`${p.name}: ${docs.map(o => o.no).join(", ")}`,
+      why:`Pays ${docs.length} open ${k === "ar" ? "invoices" : "bills"} of ${p.name}`}; };
+  for (const p of parties){
+    const w = bkNorm(p.name).split(" ")[0]; if (!w || w.length < 3 || !n.includes(w)) continue;
+    const docs = docsOf(p); if (docs.length < 2 || docs.length > 16) continue;
+    const hit = docs.reduce((t, o) => t + o.open, 0) === v ? docs : subsetSum(docs, o => o.open, v);
+    if (hit) return mk(p, hit);
+  }
+  const all = parties.map(p => [p, docsOf(p)]).filter(([, d]) => d.length > 1 && d.reduce((t, o) => t + o.open, 0) === v);
+  return all.length === 1 ? mk(all[0][0], all[0][1]) : null;
 }
 // Suggestions: an open invoice or bill of exactly this amount, then a rule, then the account used for similar lines before.
 function bkSuggest(only){
@@ -119,14 +159,24 @@ function bkSuggest(only){
   const openAR = [], openAP = [];
   for (const p of partiesOf("customer")) for (const o of openInvoices("ar", p.id)) openAR.push({p, o});
   for (const p of partiesOf("vendor")) for (const o of openInvoices("ap", p.id)) openAP.push({p, o});
-  const used = new Set(B.rows.filter(r => r.manual && /^a[rp]:/.test(r.action)).map(r => r.action));
+  // Invoices, bills and undeposited receipts already chosen on other lines aren't offered again.
+  const used = new Set(), takenDep = new Set();
+  for (const r of B.rows) if (r.manual || (only && !only(r))){ bkDocKeys(r.action).forEach(k => used.add(k)); if (/^dep:/.test(r.action)) r.action.slice(4).split(",").forEach(id => takenDep.add(id)); }
   for (const r of B.rows){
     if (r.manual || r.bad || (only && !only(r))) continue;
-    r.action = ""; r.pid = ""; r.why = "";
-    if (r.dup) continue;
+    r.action = ""; r.pid = ""; r.why = ""; r.alts = [];
+    if (r.dup === "imported") continue;
+    if (r.dup === "match"){ r.action = "m:" + r.matchId; r.why = `Already in your books as ${r.matchNo}. Posting links the line to it; nothing new is posted.`; r.alts.push({v:r.action, label:`Link to ${r.matchNo}, already in your books`}); continue; }
     const n = bkNorm(r.desc);
+    if (r.amt > 0 && !card){
+      const g = depFind(r.amt, r.date, takenDep);
+      if (g){ g.forEach(x => takenDep.add(x.e.id)); r.action = "dep:" + g.map(x => x.e.id).join(","); r.why = `Deposit of ${plural(g.length, "undeposited receipt", "undeposited receipts")}: ${g.map(x => x.e.pay ? x.e.pay.no : x.e.no).join(", ")}`;
+        r.alts.push({v:r.action, label:`Deposit of ${plural(g.length, "undeposited receipt", "undeposited receipts")}`}); continue; }
+    }
     // Customer payments arrive in a bank account; any account can pay a vendor's bill.
     const pool = r.amt > 0 ? (card ? [] : openAR.map(x => ({...x, k:"ar"}))) : openAP.map(x => ({...x, k:"ap"}));
+    const multi = pool.some(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`)) ? null : bkMultiDoc(r, n, card, used);
+    if (multi){ r.action = multi.action; multi.keys.forEach(k => used.add(k)); r.why = multi.why; r.alts.push({v:multi.action, label:multi.label}); continue; }
     const hit = pool.find(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`));
     // Prefer an invoice or bill whose customer or vendor name appears in the description.
     const named = pool.find(x => x.o.open === Math.abs(r.amt) && !used.has(`${x.k}:${x.p.id}|${x.o.no}`) && bkNorm(x.p.name).split(" ")[0] && n.includes(bkNorm(x.p.name).split(" ")[0]));
@@ -141,6 +191,8 @@ function bkSuggest(only){
 function bkActionOptions(r){
   const B = bkState(), opts = [];
   const pool = r.amt > 0 ? (bkIsCard(acctById(B.acct)) ? [] : partiesOf("customer").flatMap(p => openInvoices("ar", p.id).map(o => ({p, o, k:"ar"})))) : partiesOf("vendor").flatMap(p => openInvoices("ap", p.id).map(o => ({p, o, k:"ap"})));
+  const alts = (r.alts || []).filter(x => x.v.startsWith("m:") || x.v.startsWith("dep:") || x.v.split("|").length > 2);
+  if (alts.length) opts.push(`<optgroup label="Suggested">${alts.map(x => `<option value="${esc(x.v)}" ${x.v === r.action ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</optgroup>`);
   const docs = pool.filter(x => x.o.open >= Math.abs(r.amt) || `${x.k}:${x.p.id}|${x.o.no}` === r.action);
   if (docs.length) opts.push(`<optgroup label="${r.amt > 0 ? "Customer payment for" : "Pay vendor bill"}">${docs.map(x => { const v = `${x.k}:${x.p.id}|${x.o.no}`; return `<option value="${esc(v)}" ${v === r.action ? "selected" : ""}>${esc(x.p.name)}, ${esc(x.o.no)} (${NF.format(x.o.open/100)} open)</option>`; }).join("")}</optgroup>`);
   const acc = acctTreeOrder().filter(({a}) => a.id !== B.acct && !a.ic);
@@ -152,8 +204,14 @@ function bkActionOptions(r){
 }
 function bkRowProblem(r){
   if (r.bad) return r.bad;
+  if (r.action.startsWith("m:")) return books.entries.some(e => e.id === r.action.slice(2)) ? "" : "The matching entry was deleted. Choose an account";
   if (isLocked(r.date)) return `In a closed period: the books are closed through ${fmtDate(lockDate())}`;
   if (!r.action) return "Choose an account";
+  if (r.action.startsWith("dep:")){
+    const ids = r.action.slice(4).split(","), left = new Set(ufItems().map(x => x.e.id));
+    if (!ids.every(id => left.has(id))) return "Some of these receipts were deposited already. Choose again";
+    return "";
+  }
   if (r.action.startsWith("a:")){
     const a = acctById(r.action.slice(2)); if (!a) return "Choose an account";
     if (a.header) return "Header accounts can’t be posted to; choose one of its sub-accounts";
@@ -188,7 +246,7 @@ function renderBank(){
   const N = Math.min(R.length, ui.bankShown || 300);
   const rows = R.slice(0, N).map((r, idx) => {
     const p = bkRowProblem(r), a = r.action.startsWith("a:") ? acctById(r.action.slice(2)) : null;
-    const status = r.dup === "imported" ? `<span class="pill dup">Already imported</span>` : r.dup === "match" ? `<span class="pill dup" title="An entry for this amount within 3 days is already in your books">Matches ${esc(r.matchNo)}</span>` : "";
+    const status = r.dup === "imported" ? `<span class="pill dup">Already imported</span>` : r.dup === "match" ? `<span class="pill dup" title="An entry for this amount, dated close to this line, is already in your books">Matches ${esc(r.matchNo)}</span>` : "";
     return `<tr data-r="${idx}" class="${r.include ? "" : "zero"}">
       <td><input type="checkbox" data-bk="inc" ${r.include ? "checked" : ""} ${r.bad ? "disabled" : ""} aria-label="Post line ${idx+1}"></td>
       <td class="l" style="white-space:nowrap">${r.date ? fmtDate(r.date, true) : "–"}</td>
@@ -261,9 +319,16 @@ function bkPost(){
   if (!locById(B.loc) || !deptById(B.dept)){ B.msg = "Choose a location and department for these lines."; render(); return; }
   const ready = B.rows.filter(r => r.include && !bkRowProblem(r)); if (!ready.length) return;
   const f = bkFeeds(); f[A.id] = {loc:B.loc, dept:B.dept, sign:B.sign, map:B.map, sig:B.sig, mode:B.mode};
-  let posted = 0, receipts = 0, rulesAdded = 0; const problems = [];
+  let posted = 0, receipts = 0, rulesAdded = 0, linkedN = 0, deps = 0; const problems = [];
   for (const r of ready){
     const L = B.loc, D = B.dept, amt = r.amt;
+    if (r.action.startsWith("m:")){ bkLinks()[A.id + "|" + r.fp] = r.action.slice(2); r.posted = true; linkedN++; continue; }
+    if (r.action.startsWith("dep:")){
+      const ids = new Set(r.action.slice(4).split(",")), list = ufItems().filter(x => ids.has(x.e.id)), dl = depLines(A.id, list, L, D);
+      if (!dl){ problems.push(`${r.desc}: its receipts are in other locations and there are no intercompany accounts`); continue; }
+      books.entries.push({id:uid(), no:nextJeNo(), date:r.date, memo:r.desc || "Deposit", lines:dl, dpst:{no:nextDepNo()}, bank:{acct:A.id, fp:r.fp, file:B.source}});
+      r.posted = true; posted++; deps++; continue;
+    }
     const lines = [{a:A.id, d:amt > 0 ? amt : 0, c:amt < 0 ? -amt : 0, loc:L, dept:D}];
     let pay = null;
     if (r.action.startsWith("a:")){
@@ -274,13 +339,19 @@ function bkPost(){
         if (key && !bkRules().some(x => bkNorm(x.contains) === key)){ bkRules().push({id:"r" + uid(), contains:key, acct:o.id}); rulesAdded++; }
       }
     } else {
-      const [kind, rest] = [r.action.slice(0, 2), r.action.slice(3)], pid = rest.slice(0, rest.indexOf("|")), no = rest.slice(rest.indexOf("|") + 1);
+      const kind = r.action.slice(0, 2), parts = r.action.slice(3).split("|"), pid = parts[0], nos = parts.slice(1);
       const ar = kind === "ar", ctrl = sortedAccounts().find(a => a.sub === kind && !a.header), v = Math.abs(amt);
       lines[0].p = pid;
-      const cl = docCtrlLines(kind, no, pid).filter(l => (ar ? l.d - l.c : l.c - l.d) > 0), base = cl.reduce((x, l) => x + Math.abs(l.d - l.c), 0);
-      const side = (x, part) => ar ? {...x, d:0, c:part} : {...x, d:part, c:0};
-      if (!cl.length || !base) lines.push(side({a:ctrl.id, p:pid, inv:no, loc:L, dept:D}, v));
-      else { let left = v; cl.forEach((l, i) => { const part = i === cl.length - 1 ? left : Math.round(v * Math.abs(l.d - l.c) / base); left -= part; if (part) lines.push(side({a:l.a, p:pid, inv:no, loc:l.loc, dept:l.dept}, part)); }); }
+      // One invoice takes the whole amount; several each take what's open on them, the last one the rest.
+      const open = new Map(openInvoices(kind, pid).map(o => [keyOf(o.no), o.open]));
+      let rest = v;
+      nos.forEach((no, n) => {
+        const part = n === nos.length - 1 ? rest : Math.min(rest, open.get(keyOf(no)) || 0); rest -= part; if (!part) return;
+        const cl = docCtrlLines(kind, no, pid).filter(l => (ar ? l.d - l.c : l.c - l.d) > 0), base = cl.reduce((x, l) => x + Math.abs(l.d - l.c), 0);
+        const side = (x, p) => ar ? {...x, d:0, c:p} : {...x, d:p, c:0};
+        if (!cl.length || !base) lines.push(side({a:ctrl.id, p:pid, inv:no, loc:L, dept:D}, part));
+        else { let left = part; cl.forEach((l, i) => { const p = i === cl.length - 1 ? left : Math.round(part * Math.abs(l.d - l.c) / base); left -= p; if (p) lines.push(side({a:l.a, p:pid, inv:no, loc:l.loc, dept:l.dept}, p)); }); }
+      });
       pay = {kind, no:nextPayNo(kind)}; receipts++;
     }
     const pairs = icPairs(lines);
@@ -299,7 +370,7 @@ function bkPost(){
   bkMatch(); bkSuggest();
   const left = B.rows.filter(r => !r.dup).length;
   B.msg = problems.length ? `Not posted: ${problems.slice(0, 3).join("; ")}.` : "";
-  B.done = `Posted ${posted} ${posted === 1 ? "line" : "lines"} to ${acctLabel(A)}${receipts ? `, ${receipts} as ${receipts === 1 ? "a payment" : "payments"} against invoices or bills` : ""}${rulesAdded ? `, and added ${rulesAdded} ${rulesAdded === 1 ? "rule" : "rules"}` : ""}.${left ? ` ${left} ${left === 1 ? "line is" : "lines are"} left to review.` : ""}`;
+  B.done = (posted || !linkedN ? `Posted ${posted} ${posted === 1 ? "line" : "lines"} to ${acctLabel(A)}${receipts ? `, ${receipts} as ${receipts === 1 ? "a payment" : "payments"} against invoices or bills` : ""}${deps ? `, ${plural(deps, "deposit", "deposits")} of undeposited receipts` : ""}${rulesAdded ? `, and added ${rulesAdded} ${rulesAdded === 1 ? "rule" : "rules"}` : ""}.` : "") + `${linkedN ? ` Linked ${plural(linkedN, "line", "lines")} to entries already in your books.` : ""}${left ? ` ${left} ${left === 1 ? "line is" : "lines are"} left to review.` : ""}`;
   persist(); render();
 }
 function bankInput(t){
@@ -312,7 +383,7 @@ function bankInput(t){
   const tr = t.closest("tr[data-r]"); if (!tr) return false;
   const r = B.rows[+tr.dataset.r]; if (!r) return false;
   if (k === "inc"){ r.include = t.checked; }
-  else if (k === "act"){ r.action = t.value; r.manual = true; r.pid = ""; if (!t.value.startsWith("a:")) r.rule = false; }
+  else if (k === "act"){ r.action = t.value; r.manual = true; r.pid = ""; if (!t.value.startsWith("a:")) r.rule = false; if (!t.value.startsWith("m:") && r.dup === "match"){ r.dup = ""; r.matchNo = ""; } }
   else if (k === "pid"){ r.pid = t.value; r.manual = true; }
   else if (k === "rule"){ r.rule = t.checked; }
   render(); return true;

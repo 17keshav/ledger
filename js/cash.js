@@ -7,7 +7,7 @@ function nextPayNo(kind){
   while (payNoTaken(kind, n)) n = bumpNo(n);
   return n;
 }
-const bankAccounts = () => postable().filter(a => baseCat(a.cat) === "asset-cash");
+const bankAccounts = () => postable().filter(a => baseCat(a.cat) === "asset-cash" && !a.uf);
 function cashState(kind){
   const k = kind || (ui.cash && ui.cash.kind) || "ar";
   if (!ui.cash || ui.cash.kind !== k){
@@ -70,7 +70,7 @@ function renderCash(kind){
         <label><span class="lbl">${S.party}${REQ}</span><select data-c="pid">${opt(partiesOf(S.kind), c.pid, w, p => p.name)}</select></label>
         <label><span class="lbl">Payment date${REQ}</span>${dateBox(`data-c="date"`, c.date)}</label>
         <label><span class="lbl">${ar ? "Receipt no." : "Payment no."}${REQ}</span><input data-c="no" value="${esc(c.no)}" autocomplete="off"></label>
-        <label><span class="lbl">${ar ? "Deposit to" : "Pay from"}${REQ}</span><select data-c="bank">${opt(bankAccounts(), c.bank, "bank account", acctLabel)}</select></label>
+        <label><span class="lbl">${ar ? "Deposit to" : "Pay from"}${REQ}</span><select data-c="bank">${opt(bankAccounts(), c.bank, "bank account", acctLabel)}${ar ? `<option value="__uf" ${c.bank === "__uf" ? "selected" : ""}>Undeposited funds (deposit later with others)</option>` : ""}</select></label>
         <label><span class="lbl">Location${REQ}</span><select data-c="loc">${opt([...books.locations].sort(byCodeStr), c.loc, "location", dimLabel)}</select></label>
         <label><span class="lbl">Department${REQ}</span><select data-c="dept">${opt([...books.departments].sort(byCodeStr), c.dept, "department", dimLabel)}</select></label>
         <label>Reference<input data-c="ref" value="${esc(c.ref)}" placeholder="Check or transfer no." autocomplete="off"></label>
@@ -88,10 +88,10 @@ function renderCash(kind){
     </section>
     <section class="panel" style="margin-top:18px">
       <h2>${ar ? "Recent receipts" : "Recent payments"}</h2>
-      ${recent.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>${ar ? "Receipt" : "Payment"}</th><th>Date</th><th>${S.party}</th><th>Applied to</th><th class="amt">Amount</th><th>Entry</th></tr></thead><tbody>
+      ${recent.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>${ar ? "Receipt" : "Payment"}</th><th>Date</th><th>${S.party}</th><th>Applied to</th><th class="amt">Amount</th><th>Entry</th>${!ar && downloads ? "<th></th>" : ""}</tr></thead><tbody>
         ${recent.map(e => { const cl = e.lines.filter(l => subOf(l.a) === c.kind), p = partyById((cl.find(l => l.p) || {}).p), amt = cl.reduce((x, l) => x - SUBS[c.kind].sign*(l.d - l.c), 0);
           const docs = [...new Set(cl.filter(l => l.inv).map(l => l.inv))]; const un = cl.filter(l => !l.inv).reduce((x, l) => x - SUBS[c.kind].sign*(l.d - l.c), 0);
-          return `<tr><td>${esc(e.pay.no)}</td><td>${fmtDate(e.date,true)}</td><td>${esc(p ? p.name : "")}</td><td>${esc(docs.join(", ") || "–")}${un ? ` <span class="hint">(${NF.format(un/100)} on account)</span>` : ""}</td><td class="amt">${money(amt)}</td><td><button class="acct" data-act="edit" data-id="${e.id}">${esc(e.no)}</button></td></tr>`; }).join("")}
+          return `<tr><td>${esc(e.pay.no)}</td><td>${fmtDate(e.date,true)}</td><td>${esc(p ? p.name : "")}</td><td>${esc(docs.join(", ") || "–")}${un ? ` <span class="hint">(${NF.format(un/100)} on account)</span>` : ""}</td><td class="amt">${money(amt)}</td><td><button class="acct" data-act="edit" data-id="${e.id}">${esc(e.no)}</button></td>${!ar && downloads ? `<td><button class="btn mini-btn" data-act="remit-pdf" data-id="${e.id}" title="A PDF for the vendor listing the bills this pays">Remittance</button></td>` : ""}</tr>`; }).join("")}
       </tbody></table></div>` : `<p class="hint">Nothing recorded yet.</p>`}
     </section>
   </div>`;
@@ -102,7 +102,7 @@ function cashProblem(c, t){
   if (isLocked(c.date)) return lockErr(c.date);
   if (!c.no.trim()) return "Enter a payment number.";
   if (payNoTaken(c.kind, c.no)) return `${c.kind === "ar" ? "Receipt" : "Payment"} number ${c.no.trim()} is already used.`;
-  if (!acctById(c.bank)) return "Choose a bank account.";
+  if (!acctById(c.bank) && !(c.bank === "__uf" && c.kind === "ar")) return "Choose a bank account.";
   if (!locById(c.loc)) return "Choose a location.";
   if (!deptById(c.dept)) return "Choose a department.";
   if (t.bad) return t.bad;
@@ -126,8 +126,9 @@ function cashSave(){
   const c = ui.cash, t = cashTotals(c); if (cashProblem(c, t)) return;
   const kind = c.kind, ar = kind === "ar", p = partyById(c.pid), ctrlDefault = sortedAccounts().find(a => a.sub === kind && !a.header);
   if (!ctrlDefault) return;
+  const bankId = c.bank === "__uf" ? ufEnsure().id : c.bank;
   const lines = [], side = (amt, x) => ar ? {d:0, c:amt, ...x} : {d:amt, c:0, ...x};
-  lines.push(ar ? {a:c.bank, d:t.amount, c:0, p:p.id, loc:c.loc, dept:c.dept} : {a:c.bank, d:0, c:t.amount, p:p.id, loc:c.loc, dept:c.dept});
+  lines.push(ar ? {a:bankId, d:t.amount, c:0, p:p.id, loc:c.loc, dept:c.dept} : {a:bankId, d:0, c:t.amount, p:p.id, loc:c.loc, dept:c.dept});
   for (const [no, v] of Object.entries(c.apply)){
     const amt = parseAmt(v); if (!amt) continue;
     // spread the application over the document's own receivables or payables lines, in proportion
@@ -148,7 +149,8 @@ function cashSave(){
   books.entries.push(entry); sortEntries(books.entries);
   const docs = Object.keys(c.apply).filter(k => parseAmt(c.apply[k]));
   const done = `Recorded ${ar ? "receipt" : "payment"} ${entry.pay.no} of ${NF.format(t.amount/100)} ${ar ? "from" : "to"} ${p.name} as ${entry.no}${docs.length ? `, applied to ${docs.join(", ")}` : ""}${t.unapplied ? `, with ${NF.format(t.unapplied/100)} on account` : ""}${pairs.length ? ", with intercompany lines" : ""}.`;
-  ui.cash = null; cashState(kind); ui.cash.done = done;
+  const keepBank = c.bank === "__uf" ? "__uf" : "";
+  ui.cash = null; cashState(kind); ui.cash.done = done; if (keepBank) ui.cash.bank = keepBank;
   persist(); render();
 }
 

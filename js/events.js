@@ -36,6 +36,21 @@ document.addEventListener("click", ev => {
   if (act === "rec-from-import"){ const B = bkState(); ui.rec = {acct:B.acct, date:B.endDate || B.fileEnd || "", bal:B.endBal || "", ticked:[], msg:null}; ui.bankTab = "rec"; render(); scrollTo(0, 0); return; }
   if (act === "rec-all" || act === "rec-none"){ const F = recFigures(); if (F) F.R.ticked = act === "rec-all" ? F.cand.map(c => c.e.id) : []; render(); return; }
   if (act === "rec-finish"){ recFinish(); return; }
+  if (act === "rec-imported"){ const F = recFigures(); if (F){ const f = recImported(F.A); F.R.ticked = [...new Set([...F.R.ticked, ...F.cand.filter(c => f(c.e)).map(c => c.e.id)])]; } render(); return; }
+  if (act === "dep-all" || act === "dep-none"){ const D = depState(); D.ticked = act === "dep-all" ? ufItems().map(x => x.e.id) : []; D.done = ""; render(); return; }
+  if (act === "dep-save"){ depSave(); return; }
+  if (act === "go-pay-ar"){ ui.subView = {...(ui.subView || {}), ar:"pay"}; go("receivables"); return; }
+  if (act === "wo-open"){ closeDlg("#ledger"); woOpen(b.dataset.id); return; }
+  if (act === "wo-cancel"){ ui.wo = null; render(); return; }
+  if (act === "wo-save"){ woSave(); return; }
+  if (act === "bp-all"){ const P = bpState(); for (const x of bpBills()) if ((!P.due || x.o.due <= P.due) && P.picks[x.key] === undefined) P.picks[x.key] = centsToInput(x.o.open); P.done = null; render(); return; }
+  if (act === "bp-none"){ bpState().picks = {}; render(); return; }
+  if (act === "bp-due"){ bpState().due = b.dataset.v || ""; render(); return; }
+  if (act === "bp-save"){ bpSave(); return; }
+  if (act === "remit-pdf"){ remitPdf((b.dataset.ids || b.dataset.id || "").split(",").filter(Boolean)); return; }
+  if (act === "coll-all"){ ui.collAll = true; render(); return; }
+  if (act === "coll-aging"){ ui.to = b.dataset.to; ui.preset = ""; ui.subView = {...(ui.subView || {}), ar:"overview"}; render(); scrollTo(0, 0); return; }
+  if (act === "coll-stmt"){ stmtState().view = b.dataset.id; ui.subView = {...(ui.subView || {}), ar:"statements"}; render(); scrollTo(0, 0); return; }
   if (act === "rec-undo"){ if (!armed(b)) return; recUndo(b.dataset.id); return; }
   if (act === "hc-run"){ hcCache.key = ""; render(); setStatus("Checked the books"); return; }
   if (act === "hc-all"){ (ui.hc || (ui.hc = {all:{}})).all[b.dataset.id] = true; render(); return; }
@@ -252,7 +267,7 @@ document.addEventListener("click", ev => {
   else if (act === "bk-clear"){ const B = bkState(); B.rows = null; B.done = ""; B.msg = ""; render(); }
   else if (act === "bk-cols"){ const B = bkState(); B.mode = B.mode === "single" ? "split" : "single"; B.sign = ""; bkParse(); render(); }
   else if (act === "bk-flip"){ const B = bkState(); B.sign = B.sign === "out" ? "in" : "out"; bkParse(); render(); }
-  else if (act === "bk-all"){ const B = bkState(), on = b.dataset.v === "1"; for (const r of B.rows || []) r.include = on && !r.bad && !r.dup; render(); }
+  else if (act === "bk-all"){ const B = bkState(), on = b.dataset.v === "1"; for (const r of B.rows || []) r.include = on && !r.bad && r.dup !== "imported"; render(); }
   else if (act === "bk-more"){ ui.bankShown = (ui.bankShown || 300) + 300; render(); }
   else if (act === "bk-post") bkPost();
   else if (act === "bk-rule-del"){ if (!armed(b)) return; books.bankRules = bkRules().filter(r => r.id !== b.dataset.id); persist(); if (ui.bank && ui.bank.rows) bkSuggest(); render(); }
@@ -320,6 +335,9 @@ document.addEventListener("input", ev => {
   if (t.dataset.cl === "name" && ui.close){ ui.close.name = t.value; return; }
   if (t.dataset.rec === "bal" && ui.rec){ ui.rec.bal = t.value; ui.rec.msg = null; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-rec="bal"]', pos); }, 350); return; }
   if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
+  if (t.dataset.bpAmt){ bpInput(t); clearTimeout(filterTimer); const sel = `[data-bp-amt="${CSS.escape(t.dataset.bpAmt)}"]`; filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(sel, pos); }, 450); return; }
+  if (t.dataset.wo === "amt" || t.dataset.wo === "memo"){ woInput(t); return; }
+  if (t.dataset.dep === "memo"){ depInput(t); return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
@@ -406,6 +424,10 @@ document.addEventListener("change", ev => {
   if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
   if (t.dataset.recTick && ui.rec){ const s = new Set(ui.rec.ticked); if (t.checked) s.add(t.dataset.recTick); else s.delete(t.dataset.recTick); ui.rec.ticked = [...s]; ui.rec.msg = null; render(); return; }
   if (t.dataset.rec === "acct"){ ui.rec = {acct:t.value, date:"", bal:"", ticked:[], msg:null}; render(); return; }
+  if (t.dataset.depTick || (t.dataset.dep && t.dataset.dep !== "memo")){ depInput(t); return; }
+  if (t.dataset.bpPick || t.dataset.bp){ bpInput(t); return; }
+  if (t.dataset.wo && t.dataset.wo !== "amt" && t.dataset.wo !== "memo"){ woInput(t); return; }
+  if (t.dataset.p === "basis"){ ui.basis = t.value; render(); return; }
   if (t.dataset.rec === "date" && ui.rec){ ui.rec.date = t.value; ui.rec.msg = null; render(); return; }
   if (t.dataset.cl === "end" && ui.close){ ui.close.end = t.value; ui.close.msg = null; render(); return; }
   if (t.dataset.fa === "cat" && ui.faForm){ ui.faForm.cat = t.value; faApplyCat(); render(); return; }
