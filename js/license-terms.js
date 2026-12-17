@@ -53,6 +53,39 @@ function licDocHtml(D){
     <span class="hint">For example, the licensor agreed to it in writing. Change the dates, territory or channels under Inventory, Items, License terms.</span>` : ""}
   </div>`;
 }
+/* Buying licensed stock: a warning when the license has ended or is in its sell-off period, or when, at the last 90 days' sales rate,
+   stock on hand plus on order plus this quantity would last past the end of the sell-off period. Returns "" or the warning. */
+const LIC_RATE_DAYS = 90;
+function licSoldPerDay(id){
+  const from = addDays(TODAY, -LIC_RATE_DAYS); let q = 0;
+  for (let i = books.entries.length - 1; i >= 0; i--){ const e = books.entries[i]; if (e.date > TODAY) continue; if (e.date < from) break; for (const l of e.lines) if (l.item === id && l.sq) q += e.revOf ? -l.sq : l.sq; }
+  return Math.max(0, q) / LIC_RATE_DAYS;
+}
+function licBuyWarning(x, q, onHand, onOrder){
+  if (!x || x.lic !== "lic" || !x.licensor) return "";
+  const L = royLicRec(x.licensor), st = licStatus(L), name = `${x.code} (${L.name})`;
+  if (st.k === "ended") return `${name}: the license ended ${fmtDate(L.end)}${+L.selloff ? ` and the sell-off period ${fmtDate(licSellEnd(L))}` : ""}, so new stock can’t be sold.`;
+  if (!L.end) return "";
+  const se = licSellEnd(L), days = daysBetween(TODAY, se), rate = licSoldPerDay(x.id), total = Math.max(0, onHand) + Math.max(0, onOrder) + q;
+  if (st.k === "selloff" && !rate) return `${name}: the license has ended and is in its sell-off period until ${fmtDate(se)}, with no sales in the last ${LIC_RATE_DAYS} days.`;
+  if (!rate) return days <= LIC_SOON * 3 ? `${name}: no sales in the last ${LIC_RATE_DAYS} days, and selling under the license ends ${fmtDate(se)}.` : "";
+  const sellable = rate * Math.max(0, days), left = total - sellable;
+  if (left <= 1e-9) return "";
+  const out = addDays(TODAY, Math.ceil(total / rate));
+  return `${name}: at the recent rate of ${fmtQty(Math.round(rate * 30 * 10) / 10)} a month, ${fmtQty(Math.round(total * 10) / 10)} on hand and on order with this would last until about ${fmtDate(out)}, after selling under the license ends ${fmtDate(se)}. About ${fmtQty(Math.ceil(left))} may be left unsold.`;
+}
+// The purchase order form: a warning for each licensed item line.
+function licOrdHtml(f){
+  if (!f || f.kind !== "po") return "";
+  const stock = stockByItem(TODAY), on = ordOnOrder(), own = f.id ? ordById(f.id) : null, qs = new Map();
+  for (const r of f.lines){ const it = itemFromText(r.t), q = parseQty(r.q); if (it && q > 0) qs.set(it.id, (qs.get(it.id) || 0) + q); }
+  const warns = [];
+  for (const [id, q] of qs){
+    const mine = own && ordStatus(own) === "open" ? own.lines.filter(l => l.item === id).reduce((t, l) => t + l.q, 0) : 0;
+    const w = licBuyWarning(itemById(id), q, (stock.get(id) || {q:0}).q, (on.get(id) || 0) - mine); if (w) warns.push(w);
+  }
+  return warns.length ? `<div class="po-match bad"><strong>License terms</strong><ul>${warns.map(w => `<li>${esc(w)}</li>`).join("")}</ul><span class="hint">You can still save the order. License dates and sell-off periods are under Inventory, Items, License terms.</span></div>` : "";
+}
 // A short note for the items table.
 function licBadge(x){
   if (x.lic !== "lic" || !x.licensor) return "";

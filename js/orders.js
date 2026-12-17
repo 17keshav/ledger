@@ -126,6 +126,7 @@ function ordFormHtml(){
     <div class="st-wrap"><table class="ledger doc-lines"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th class="amt">Quantity</th><th class="amt">${K.price}</th><th class="amt">Amount</th><th></th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><td colspan="5" class="l"><button class="btn" data-act="ord-line-add">Add line</button></td><td class="amt"><strong data-ord-total>${money(tot, false)}</strong></td><td></td></tr></tfoot></table></div>
     ${itemList()}
+    <div id="ord-lic">${licOrdHtml(f)}</div>
     ${S.msg ? `<p class="msg bad" style="margin:0">${esc(S.msg)}</p>` : ""}
     ${done ? `<p class="hint" style="margin:0">This ${K.label.toLowerCase()} is ${K.done.toLowerCase()}, so it can’t be changed. Change the ${f.kind === "po" ? "bill" : "invoice"} instead.</p>` : ""}
     <div class="form-foot" style="margin:0"><button class="btn" data-act="ord-cancel">${done ? "Close" : "Cancel"}</button>${done ? "" : `<button class="btn primary" data-act="ord-save">${f.id ? "Save changes" : `Save ${K.label.toLowerCase()}`}</button>`}</div>
@@ -136,6 +137,7 @@ function ordRefreshTotals(){
   const f = ordState().form; if (!f) return; let tot = 0;
   f.lines.forEach((r, i) => { const a = Math.round((parseQty(r.q) || 0) * (parseAmt(r.p) || 0)); tot += a; const c = document.querySelector(`[data-oamt="${i}"]`); if (c) c.textContent = a ? money(a, false) : ""; });
   const t = document.querySelector("[data-ord-total]"); if (t) t.textContent = money(tot, false);
+  const w = document.querySelector("#ord-lic"); if (w) w.innerHTML = licOrdHtml(f);
 }
 // An item picked on a line: description and price from the item (a PO uses the latest cost on a bill).
 function ordPickItem(i){
@@ -191,7 +193,7 @@ function roRows(){
 function invReorderView(){
   const S = invState(), rows = roRows(), vens = partiesOf("vendor"), withPt = items().filter(x => x.reorder != null).length;
   const body = rows.map(r => `<tr><td><input type="checkbox" data-ro="on" data-id="${r.x.id}" ${r.on ? "checked" : ""} aria-label="Order ${esc(r.x.code)}"></td>
-    <td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l" style="white-space:normal">${esc(r.x.name)}</td>
+    <td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l" style="white-space:normal">${esc(r.x.name)}${(w => w ? `<div class="bad" style="font-size:.85em;max-width:34em">${esc(w)}</div>` : "")(licBuyWarning(r.x, parseQty(r.qty) > 0 ? parseQty(r.qty) : 0, r.have, r.ord))}</td>
     <td class="late">${fmtQty(r.have)}</td><td>${r.ord ? fmtQty(r.ord) : "–"}</td><td>${fmtQty(r.x.reorder)}</td>
     <td><input class="amt" data-ro="qty" data-id="${r.x.id}" value="${esc(r.qty)}" inputmode="decimal" style="width:6em" aria-label="Quantity to order of ${esc(r.x.code)}"></td>
     <td><select data-ro="ven" data-id="${r.x.id}" aria-label="Vendor for ${esc(r.x.code)}"><option value="">Choose vendor</option>${vens.map(p => `<option value="${p.id}" ${p.id === r.ven ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>

@@ -119,6 +119,7 @@ document.addEventListener("click", ev => {
   else if (act === "invl-dl") invlDownload(b.dataset.kind);
   else if (act === "roy-dl") royDownload(b.dataset.kind);
   else if (act === "sr-dl") srDownload(b.dataset.kind);
+  else if (act === "ival-dl") ivalDownload(b.dataset.kind);
   else if (act === "invl-more"){ invlState().shown += 1000; render(); }
   else if (act === "t99-csv") t99Download("csv");
   else if (act === "t99-xlsx") t99Download("xlsx");
@@ -375,6 +376,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
   if (t.dataset.royset){ const R = roySet(); R[t.dataset.royset] = t.value; royState().msg = null; persist(); render(); return; }
   if (t.dataset.sr){ srState()[t.dataset.sr] = t.value; render(); return; }
+  if (t.dataset.ival){ const S = ivalState(); if (t.dataset.ival === "only") S.only = t.checked; else S[t.dataset.ival] = t.value; render(); return; }
   if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
