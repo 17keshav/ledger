@@ -73,6 +73,7 @@ function render(){
   else if (v === "fixed-assets") main.innerHTML = renderFixedAssets();
   else if (v === "cash-forecast") main.innerHTML = renderForecast();
   else if (v === "inventory-ledger") main.innerHTML = renderInvLedger();
+  else if (v === "royalty-report") main.innerHTML = renderRoyalty();
   else if (v === "orders") main.innerHTML = renderOrders();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];

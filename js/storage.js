@@ -141,7 +141,7 @@ async function settleSaves(){
   for (let i = 0; ref && (dirty || writing) && i < 150; i++){ if (dirty && !writing) await flush(); else await new Promise(r => setTimeout(r, 100)); }
 }
 function resetCompanyUi(){
-  Object.assign(ui, {faTab:"register", faCatMsg:null, faRep:null, faForm:null, faMsg:null, faFormMsg:"", fc:null, t99:null, invl:null, ord:null, itemCatMsg:null, itemCatNew:false, itemUnitNew:false, itemCollNew:false, itemLicNew:false, itemCollMsg:null, licMsg:null, partyMsg:null, stmt:null, recForm:null, recMsg:null, audQ:"", audK:"", audShown:100, lockMsg:null, lockPick:"", budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
+  Object.assign(ui, {faTab:"register", faCatMsg:null, faRep:null, faForm:null, faMsg:null, faFormMsg:"", fc:null, t99:null, invl:null, roy:null, ord:null, itemCatMsg:null, itemCatNew:false, itemUnitNew:false, itemCollNew:false, itemLicNew:false, itemCollMsg:null, licMsg:null, partyMsg:null, stmt:null, recForm:null, recMsg:null, audQ:"", audK:"", audShown:100, lockMsg:null, lockPick:"", budEdit:null, budNew:null, budUp:null, budMsg:null, budId:"", draft:null, cash:null, bank:null, gl:null, sl:null, calDraft:null, restore:null, partyOpen:null, loc:"", dept:"", filter:"", shown:60, notice:"", accMsg:"", dimMsg:null, addingCompany:false, setup:null, inv:null, itemOpen:null, doc:null, docDone:"", docQ:"", docFilter:"", tax:null});
   imp = null; closeDlg("#ledger"); closeDlg("#import");
 }
 async function switchCompany(id){

@@ -117,6 +117,7 @@ document.addEventListener("click", ev => {
   else if (act === "fc-week"){ const S = fcState(), i = +b.dataset.i; S.week = S.week === i ? -1 : i; render(); }
   else if (act === "fc-csv") fcCsv();
   else if (act === "invl-dl") invlDownload(b.dataset.kind);
+  else if (act === "roy-dl") royDownload(b.dataset.kind);
   else if (act === "invl-more"){ invlState().shown += 1000; render(); }
   else if (act === "t99-csv") t99Download("csv");
   else if (act === "t99-xlsx") t99Download("xlsx");
@@ -368,6 +369,7 @@ document.addEventListener("change", ev => {
     if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else ordRefreshTotals(); return; }
   if (t.matches("[data-ordshow]")){ ordState().show = t.value; render(); return; }
   if (t.dataset.ro && t.dataset.ro !== "qty"){ const S = invState(), R = S.ro || (S.ro = {qty:{}, ven:{}, off:{}}); if (t.dataset.ro === "on"){ if (t.checked) delete R.off[t.dataset.id]; else R.off[t.dataset.id] = true; } else R.ven[t.dataset.id] = t.value; render(); return; }
+  if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; render(); return; }
   if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
   if (t.dataset.stmt){ const S = stmtState(), k = t.dataset.stmt; if (k === "note"){ books.stmtNote = t.value; persist(); return; } if ((k === "from" || k === "to") && !t.value) return; S[k] = t.value; render(); return; }
@@ -421,13 +423,13 @@ document.addEventListener("change", ev => {
     const lh = licItemChange(x, k, t);
     if (lh === "new"){ openItem(x.id); const n = document.querySelector(`[data-item="${k}New"]`); if (n) n.focus(); return; }
     if (lh){ persist(); render(); openItem(x.id); return; }
-    if (k === "wholesale"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Wholesale price must be a number."; else if (n) x.wholesale = n; else delete x.wholesale; persist(); render(); openItem(x.id); return; }
+    if (k === "wholesale"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "Wholesale price must be a number."; else if (n) x.wholesale = n; else ui.itemMsg = "Enter the wholesale price. The item keeps its old price until you do."; persist(); render(); openItem(x.id); return; }
     if (k === "code"){ const ex = itemByCode(v); if (!v) ui.itemMsg = "Enter a SKU. The item keeps its old SKU until you do."; else if (ex && ex !== x) ui.itemMsg = `SKU ${v} is already used by ${ex.name}. Enter a different SKU.`; else { x.code = v; itemIdx.len = -1; } }
     else if (k === "name"){ if (v) x.name = v; else ui.itemMsg = "Enter a name."; }
     else if (k === "cat"){ if (v) x.cat = v; else ui.itemMsg = "Choose a category. The item keeps its old category until you do."; }
     else if (k === "desc"){ if (v) x.desc = v; else ui.itemMsg = "Enter a description. The item keeps its old description until you do."; }
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
-    else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else x.price = n; }
+    else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n) x.reorderQty = n; else delete x.reorderQty; }
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else x.reorder = n; }
@@ -598,6 +600,7 @@ document.addEventListener("change", ev => {
     if (t.dataset.party === "name"){ p.name = t.value.trim() || p.name; t.value = p.name; }
     else if (t.dataset.party === "tax"){ if (t.value === "exempt"){ p.taxExempt = true; delete p.taxRate; } else { delete p.taxExempt; if (t.value) p.taxRate = t.value; else delete p.taxRate; } }
     else if (t.dataset.party === "cert"){ p.taxCert = t.value.trim(); }
+    else if (t.dataset.party === "channel"){ if (t.value === "retail") p.channel = "retail"; else delete p.channel; }
     else if (t.dataset.party === "email"){ const v = t.value.trim(); if (!emailOk(v)){ ui.partyMsg = {sub:p.kind === "customer" ? "ar" : "ap", bad:true, text:`“${v}” doesn’t look like an email address, so ${p.name}’s email wasn’t changed. Check it, or clear the box.`}; render(); return; } if (v) p.email = v; else delete p.email; ui.partyMsg = null; }
     else if (t.dataset.party === "t1099"){ if (t.checked){ p.t1099 = true; p.f1099 = p.f1099 || "nec"; } else { delete p.t1099; delete p.f1099; } }
     else if (t.dataset.party === "f1099"){ p.f1099 = t.value === "misc" ? "misc" : "nec"; }

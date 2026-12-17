@@ -193,8 +193,8 @@ function invItemsView(){
         ${licFieldsAdd()}
         <label>Unit<select id="ni-unit" data-catpick="ni-unit-new">${itemUnitOptions("each")}</select><input id="ni-unit-new" hidden placeholder="New unit, for example roll" aria-label="New unit"></label>
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
-        <label>Wholesale price<input id="ni-wholesale" inputmode="decimal" placeholder="0.00"></label>
-        <label>MSRP<input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
+        <label><span class="lbl">Wholesale price${REQ}</span><input id="ni-wholesale" inputmode="decimal" placeholder="0.00"></label>
+        <label><span class="lbl">MSRP${REQ}</span><input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
         <label>Reorder quantity<input id="ni-reorderqty" inputmode="decimal" placeholder="Optional"></label>
         <label>Inventory account${acctPick('id="ni-inv"', D.inv, isInvAcct)}</label>
@@ -409,8 +409,8 @@ function openItem(id){
         ${licFieldsDlg(x)}
         <label>Unit<select data-item="unit">${itemUnitOptions(x.unit || "")}</select>${ui.itemUnitNew ? `<input data-item="unitNew" placeholder="New unit" aria-label="New unit">` : ""}</label>
         <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
-        <label>Wholesale price<input data-item="wholesale" inputmode="decimal" value="${x.wholesale ? centsToInput(x.wholesale) : ""}"></label>
-        <label>MSRP<input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
+        <label><span class="lbl">Wholesale price${REQ}</span><input data-item="wholesale" inputmode="decimal" value="${x.wholesale ? centsToInput(x.wholesale) : ""}"></label>
+        <label><span class="lbl">MSRP${REQ}</span><input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
@@ -418,7 +418,7 @@ function openItem(id){
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
-      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : licMissing(x)))}</p>
+      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : licMissing(x) || (!x.wholesale || !x.price ? "Enter the wholesale price and MSRP for this item." : "")))}</p>
       <h3>On hand</h3>
       <p style="margin:4px 0">${fmtQty(s.q)} ${esc(x.unit || "")}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -441,6 +441,7 @@ function addItem(){
   const L = licFromAdd(); if (L.err){ msg.textContent = L.err; return; }
   const wholesale = parseAmt(v("#ni-wholesale"));
   if (isNaN(price) || isNaN(wholesale) || (reorder !== null && isNaN(reorder))){ msg.textContent = "Prices and reorder quantity must be numbers."; return; }
+  if (!wholesale || !price){ msg.textContent = !wholesale && !price ? "Enter the wholesale price and MSRP." : !wholesale ? "Enter the wholesale price." : "Enter the MSRP."; return; }
   if (v("#ni-unit") === "__new" && !v("#ni-unit-new")){ msg.textContent = "Enter the new unit, or choose one from the list."; return; }
   const unit = v("#ni-unit") === "__new" ? itemUnitAdd(v("#ni-unit-new")) : v("#ni-unit");
   const rq = v("#ni-reorderqty") === "" ? 0 : parseQty(v("#ni-reorderqty"));
@@ -544,6 +545,7 @@ function invImport(kind, rows, name){
         ...(g(r, "price") && !isNaN(price) ? {price:Math.abs(price)} : {}), ...(reorder !== null && !isNaN(reorder) ? {reorder} : {}), ...(parseQty(g(r, "reorderQty")) > 0 ? {reorderQty:parseQty(g(r, "reorderQty"))} : {}), ...(g(r, "taxable") ? {notTaxable:/^(n|no|false|0|exempt|non.?taxable)$/i.test(g(r, "taxable"))} : {}),
         ...(acc(g(r, "inv")) ? {inv:acc(g(r, "inv"))} : {}), ...(acc(g(r, "sales")) ? {sales:acc(g(r, "sales"))} : {}), ...(acc(g(r, "cogs")) ? {cogs:acc(g(r, "cogs"))} : {})};
       const ex = itemByCode(code);
+      if (!ex && (isNaN(ws) || !ws || !patch.price)){ bad.push(`row ${h + i + 2}: needs a wholesale price and MSRP`); return; }
       Object.assign(patch, licPatch);
       if (ex){ Object.assign(ex, patch); updated++; }
       else { items().push({id:"i" + uid(), code, unit:"", barcode:"", cat:"", price:0, reorder:null, inv:D.inv, sales:D.sales, cogs:D.cogs, ...patch}); itemIdx.len = -1; added++; }
