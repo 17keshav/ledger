@@ -198,6 +198,30 @@ body{font-variant-numeric:tabular-nums}
 .home-att .att-ico.warn{color:var(--warn)}
 .home-att .att-ico.info{color:var(--muted)}
 .home-att .att-t{flex:1;min-width:0}
+/* Bank reconciliation */
+.rec-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.rec-figs > div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--rule);border-radius:6px}
+.rec-figs span{font-size:.78rem;font-weight:600;color:var(--muted)}
+.rec-figs b{font-size:1.15rem}
+.rec-figs small{font-size:.75rem;color:var(--muted)}
+.rec-figs .ok{border-color:var(--accent)} .rec-figs .ok b{color:var(--accent)}
+.rec-figs .bad{border-color:var(--red)} .rec-figs .bad b{color:var(--red)}
+.rec-table tr.on td{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.rec-table input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+/* Books health check */
+.hc-sum{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hc-sum-t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hc-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.hc-head h2{margin:0;font-size:1.05rem}
+.hc-card .att-ico.bad{color:var(--red)} .hc-card .att-ico.warn{color:var(--warn)} .hc-card .att-ico{display:inline-flex}
+.hc-card.bad{border-left:3px solid var(--red)} .hc-card.warn{border-left:3px solid var(--warn)}
+.hc-list{list-style:none;margin:0;padding:0}
+.hc-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.hc-t{min-width:0}
+.hc-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+.hc-passed{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.hc-passed li{display:flex;align-items:center;gap:8px}
+.hc-passed .cl-mark{width:18px;height:18px;font-size:.7rem}
 /* Month-end close */
 .cl-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cl-title h2{margin:0;font-size:1.3rem}

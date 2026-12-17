@@ -6,7 +6,7 @@
    books.closeDone: {periodEnd: {stepId: "yyyy-mm-dd" ticked}}. ui.close: {end, adding, name, msg}. */
 const CLOSE_STEPS = [
   {id:"bank", name:"Import bank and card transactions", go:"bank-import", check:clBank},
-  {id:"recon", name:"Reconcile bank and card statements", go:"bank-import", hint:"Enter each statement’s ending balance under Bank import, Reconcile."},
+  {id:"recon", name:"Reconcile bank and card statements", go:"bank-import", check:m => clRecon(m), hint:"Tick each statement’s transactions under Bank import, Reconcile."},
   {id:"rec", name:"Create recurring entries", go:"recurring", check:clRecurring},
   {id:"dep", name:"Post depreciation", go:"fixed-assets", check:clDep},
   {id:"roy", name:"Book royalties", go:"royalty-report", check:clRoy},
@@ -14,6 +14,7 @@ const CLOSE_STEPS = [
   {id:"ar", name:"Review receivables aging", go:"receivables", hint:"Follow up overdue invoices and apply any unapplied payments."},
   {id:"ap", name:"Review payables aging", go:"payables", hint:"Check every bill for the period is entered and vendor credits are applied."},
   {id:"tax", name:"Review sales tax", go:"sales-tax"},
+  {id:"health", name:"Run the books health check", go:"health-check", check:() => clHealth()},
   {id:"pl", name:"Review the P&L and balance sheet", go:"profit-and-loss", hint:"Look for unusual amounts and compare with the budget."},
   {id:"backup", name:"Download a backup", check:clBackup},
   {id:"lock", name:"Close the books", check:clLock}
@@ -104,7 +105,7 @@ function clAttention(){
 }
 
 // The checklist in stages; your own steps go before locking the period.
-const CL_STAGES = [["Bring everything in", ["bank", "recon", "rec"]], ["Adjust", ["dep", "roy", "stock"]], ["Review", ["ar", "ap", "tax", "pl"]], ["Your steps", null], ["Lock the period", ["backup", "lock"]]];
+const CL_STAGES = [["Bring everything in", ["bank", "recon", "rec"]], ["Adjust", ["dep", "roy", "stock"]], ["Review", ["ar", "ap", "tax", "health", "pl"]], ["Your steps", null], ["Lock the period", ["backup", "lock"]]];
 // A period's state for the strip of recent periods: closed, not ended yet, started (something ticked by hand) or not started.
 function clState(m){
   if (m.end <= lockDate()) return "closed";
@@ -171,6 +172,7 @@ function clGo(id){
   const s = clSteps().find(x => x.id === id), m = clPeriod(); if (!s || !s.go) return;
   if (s.go === "profit-and-loss"){ reportDefaults(); ui.from = m.start; ui.to = m.end; ui.preset = ""; savePeriod(); }
   else if (s.go === "royalty-report"){ royState(); ui.roy.to = m.end; ui.roy.msg = null; }
+  else if (s.id === "recon"){ ui.bankTab = "rec"; }
   else if (s.go === "receivables" || s.go === "payables"){ const sub = s.go === "receivables" ? "ar" : "ap"; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; }
   go(s.go);
 }

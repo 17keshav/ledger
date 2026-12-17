@@ -132,7 +132,8 @@ function render(){
   else if (v === "calendar") main.innerHTML = renderCalendar();
   else if (v === "home") main.innerHTML = renderHome();
   else if (v === "general-ledger") main.innerHTML = renderGL();
-  else if (v === "bank-import") main.innerHTML = renderBank();
+  else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : renderBank()}</div>`;
+  else if (v === "health-check") main.innerHTML = renderHealth();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
   else if (v === "sales-tax") main.innerHTML = renderSalesTax();

@@ -63,7 +63,7 @@ function homeChart(per){
 
 // Needs attention: overdue and ended things are urgent (red), reminders like the backup are for information (grey), the rest
 // are to do soon (amber). Each gets an icon so the list doesn't rely on colour.
-const attSev = (v, text) => /overdue|ended|expired|below zero|isn’t closed/i.test(text) && v !== "close" ? "bad" : v === "backup" ? "info" : "warn";
+const attSev = (v, text) => v === "health" ? "bad" : /overdue|ended|expired|below zero|isn’t closed/i.test(text) && v !== "close" ? "bad" : v === "backup" ? "info" : "warn";
 const ATT_ICO = {bad:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>', warn:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.5h.01"/>'};
 function renderHome(){
   const bal = balancesAt(TODAY);
@@ -113,6 +113,7 @@ function renderHome(){
   const fd = faDueCount(); if (fd) att.push(["fa", `Depreciation is due for ${plural(fd, "period", "periods")}`, null]);
   const fp = faPurchases().length; if (fp) att.push(["fa-add", `${plural(fp, "asset purchase isn’t", "asset purchases aren’t")} in the fixed asset register yet`, null]);
   const rd = recDueCount(); if (rd) att.push(["recurring", `${recWord(rd)} ${rd === 1 ? "is" : "are"} due to be created`, null]);
+  const hc = hcData(); if (hc.bad) att.push(["health", `${plural(hc.bad, "problem", "problems")} found by the books health check`, null]);
   const cl = clAttention(); if (cl) att.push(["close", `${clPeriodName(cl.m)} isn’t closed: ${cl.left} of ${plural(cl.n, "step", "steps")} left on the month-end checklist`, null]);
   const bk = backupDue(); if (bk) att.push(["backup", bk.days == null ? "No backup downloaded yet. Your books are kept only in this browser" : `Last backup downloaded ${plural(bk.days, "day", "days")} ago. Download a new one`, null]);
   const attList = att.length
@@ -151,6 +152,7 @@ function homeGo(v){
   else if (v === "backup"){ doBackup(); return; }
   else if (v === "recurring") go("recurring");
   else if (v === "close"){ ui.close = null; go("month-end-close"); }
+  else if (v === "health") go("health-check");
   else if (v === "fa" || v === "fa-add"){ ui.faTab = "register"; go("fixed-assets"); }
   else if (v === "new-inv" || v === "new-bill"){ ui.doc = newDoc(v === "new-inv" ? "ar" : "ap"); ui.docDone = ""; go("documents"); }
   else if (v === "receive"){ sv("ar", "pay"); go("receivables"); }

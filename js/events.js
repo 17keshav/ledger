@@ -31,6 +31,16 @@ document.addEventListener("click", ev => {
   if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
   if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
   if (act === "cl-go"){ clGo(b.dataset.step); return; }
+  if (act === "bank-tab"){ ui.bankTab = b.dataset.v || ""; render(); return; }
+  if (act === "rec-open"){ ui.bankTab = "rec"; ui.rec = {acct:b.dataset.id, date:"", bal:"", ticked:[], msg:null}; go("bank-import"); return; }
+  if (act === "rec-from-import"){ const B = bkState(); ui.rec = {acct:B.acct, date:B.endDate || B.fileEnd || "", bal:B.endBal || "", ticked:[], msg:null}; ui.bankTab = "rec"; render(); scrollTo(0, 0); return; }
+  if (act === "rec-all" || act === "rec-none"){ const F = recFigures(); if (F) F.R.ticked = act === "rec-all" ? F.cand.map(c => c.e.id) : []; render(); return; }
+  if (act === "rec-finish"){ recFinish(); return; }
+  if (act === "rec-undo"){ if (!armed(b)) return; recUndo(b.dataset.id); return; }
+  if (act === "hc-run"){ hcCache.key = ""; render(); setStatus("Checked the books"); return; }
+  if (act === "hc-all"){ (ui.hc || (ui.hc = {all:{}})).all[b.dataset.id] = true; render(); return; }
+  if (act === "hc-ignore" || act === "hc-unignore"){ hcIgnore(b.dataset.k, act === "hc-ignore"); return; }
+  if (act === "hc-gl"){ const a = acctById(b.dataset.id); if (!a) return; ui.gl = {ids:[a.id], label:acctLabel(a), from:firstDate(), to:TODAY, q:"", back:""}; go("general-ledger"); return; }
   if (act === "cl-period"){ if (!b.dataset.end) return; clPeriod(); ui.close.end = b.dataset.end; ui.close.msg = null; render(); return; }
   if (act === "cl-edit"){ clPeriod(); ui.close.edit = !ui.close.edit; ui.close.adding = false; ui.close.msg = null; render(); return; }
   if (act === "cl-backup"){ doBackup(); return; }
@@ -308,6 +318,7 @@ document.addEventListener("input", ev => {
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.sv === "name" && ui.svNew){ ui.svNew.name = t.value; return; }
   if (t.dataset.cl === "name" && ui.close){ ui.close.name = t.value; return; }
+  if (t.dataset.rec === "bal" && ui.rec){ ui.rec.bal = t.value; ui.rec.msg = null; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-rec="bal"]', pos); }, 350); return; }
   if (t.dataset.rec === "name" && ui.recForm){ ui.recForm.name = t.value; return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
@@ -393,6 +404,9 @@ document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
   if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
+  if (t.dataset.recTick && ui.rec){ const s = new Set(ui.rec.ticked); if (t.checked) s.add(t.dataset.recTick); else s.delete(t.dataset.recTick); ui.rec.ticked = [...s]; ui.rec.msg = null; render(); return; }
+  if (t.dataset.rec === "acct"){ ui.rec = {acct:t.value, date:"", bal:"", ticked:[], msg:null}; render(); return; }
+  if (t.dataset.rec === "date" && ui.rec){ ui.rec.date = t.value; ui.rec.msg = null; render(); return; }
   if (t.dataset.cl === "end" && ui.close){ ui.close.end = t.value; ui.close.msg = null; render(); return; }
   if (t.dataset.fa === "cat" && ui.faForm){ ui.faForm.cat = t.value; faApplyCat(); render(); return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }

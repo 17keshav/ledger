@@ -224,7 +224,7 @@ function renderBank(){
         <button class="btn primary" data-act="bk-post" ${ready.length ? "" : "disabled"}>Post ${ready.length} ${ready.length === 1 ? "line" : "lines"}</button></div>
     </section>
     <section class="panel">
-      <h2>Reconcile</h2>
+      <div class="ent-head"><h2>Reconcile</h2><button class="btn" data-act="rec-from-import">Reconcile line by line</button></div>
       <p class="hint" style="margin:0 0 10px">After posting, enter the ending balance from the statement${card ? " (the amount owed)" : ""} to check it against your books.</p>
       <div class="fields hdr"><label><span class="lbl">Statement date${REQ}</span>${dateBox(`data-bk="endDate"`, esc(B.endDate || B.fileEnd || ""))}</label>
         <label><span class="lbl">Statement ending balance${REQ}</span><input data-bk="endBal" inputmode="decimal" value="${esc(B.endBal)}" placeholder="0.00"></label>
