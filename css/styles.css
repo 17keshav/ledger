@@ -86,7 +86,7 @@ input[type=date]{min-width:9.5em}
 .sheet{background:var(--sheet);border:1px solid var(--rule);max-width:780px;margin:0 auto;padding:38px clamp(18px,5vw,52px) 34px}
 .st-head{text-align:center;margin-bottom:26px}
 .st-head .co{font-weight:700;font-size:.95rem;color:var(--muted)}
-.st-head h1{font-size:clamp(1.5rem,3.4vw,1.95rem);line-height:1.15;margin:.12em 0 .18em;letter-spacing:-.02em;font-weight:800}
+.st-head h2{font-size:clamp(1.5rem,3.4vw,1.95rem);line-height:1.15;margin:.12em 0 .18em;letter-spacing:-.02em;font-weight:800}
 .st-head .per{color:var(--muted);font-size:.9rem}
 .st-wrap{overflow-x:auto}
 table.st{width:100%;border-collapse:collapse;min-width:360px}

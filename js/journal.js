@@ -266,6 +266,12 @@ function saveDraft(){
   ui.draft = newDraft(); ui.draft.date = keepDate; ui.draft.blank = true;
   persist(); render();
 }
+// Opens the Journal with its form showing: an unsaved entry in progress stays; otherwise a new one, dated like the last one saved.
+function jOpen(){
+  if (!ui.draft || ui.draft.blank){ const keep = ui.draft ? ui.draft.date : ""; ui.draft = newDraft(); if (keep) ui.draft.date = keep; }
+  if (ui.view === "journal") render(); else go("journal");
+  foFocus("#entry-form");
+}
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
     lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};

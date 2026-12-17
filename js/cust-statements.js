@@ -39,7 +39,7 @@ const stmtTerms = p => termsOk(p) ? `Net ${p.terms} days` : "Due on receipt";
 function stmtHtml(d){
   const rows = d.lines.map(l => `<tr><td>${fmtDate(l.date, true)}</td><td>${esc(l.what)}${l.memo ? `<span class="hint"> · ${esc(l.memo)}</span>` : ""}</td><td class="amt">${l.charge ? NF.format(l.charge/100) : ""}</td><td class="amt">${l.paid ? NF.format(l.paid/100) : ""}</td><td class="amt">${money(l.bal, false)}</td></tr>`).join("");
   const open = d.ag.open.map(o => `<tr><td>${esc(o.no || "–")}</td><td>${fmtDate(o.date, true)}</td><td>${fmtDate(o.due, true)}</td><td class="amt">${NF.format(o.amt/100)}</td><td class="amt">${NF.format(o.open/100)}</td><td class="amt">${o.late > 0 ? o.late : ""}</td></tr>`).join("");
-  return `<article class="sheet stmt"><header class="st-head"><div class="co">${esc(books.company)}</div><h1>Statement</h1>
+  return `<article class="sheet stmt"><header class="st-head"><div class="co">${esc(books.company)}</div><h2>Statement</h2>
       <div class="per"><strong>${esc(d.p.name)}</strong>${partyContact(d.p).map(l => `<br>${esc(l)}`).join("")}<br>${fmtDate(d.from)} to ${fmtDate(d.to)} · ${esc(stmtTerms(d.p))}</div></header>
     <div class="stmt-sum"><div><span>Balance forward</span><b>${money(d.fwd, false)}</b></div><div><span>Invoiced</span><b>${NF.format(d.charged/100)}</b></div><div><span>Payments and credits</span><b>${NF.format(d.paid/100)}</b></div><div class="due"><span>Balance due</span><b>${money(d.close, false)}</b></div></div>
     <h3>Activity</h3>

@@ -176,7 +176,7 @@ function stRead(){
     if (note) note.remove();
     rows.push({kind, child:tr.classList.contains("child"), empty:tr.classList.contains("empty"), label:tx(first), note:note ? tx(note) : "", vals:tds.slice(1).map(tx), negs:tds.slice(1).map(td => !!td.querySelector(".neg"))});
   }
-  const title = tx(art.querySelector("h1"));
+  const title = tx(art.querySelector(".st-head h2, h1"));
   // Footer notes keep their findings but drop hints about clicking, which mean nothing in a file.
   const foot = [...art.querySelectorAll(".st-foot")].map(f => tx(f).split(/(?<=\.)\s+/).filter(s => !/^(Select|Filter to)\b/.test(s)).join(" ")).filter(Boolean);
   return {co:tx(art.querySelector(".co")), title, per, cols, rows, foot,

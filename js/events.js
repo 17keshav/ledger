@@ -23,6 +23,7 @@ document.addEventListener("click", ev => {
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ svOpen(b.dataset.id); return; }
   if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
+  if (act === "j-open"){ closeTabMenus(); navOpen(false); jOpen(); return; }
   if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
   if (act === "item-cancel"){ foSet("item", false); render(); return; }
   if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }

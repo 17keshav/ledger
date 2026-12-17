@@ -215,7 +215,7 @@ async function createCompany(thenImport){
     ...(books && books.dateFormat ? {dateFormat:books.dateFormat} : {})};
   assignDimCodes(nb);
   await startNewCompany(nb);
-  ui.setup = null; ui.draft = null; setPreset("ytd"); persist(); go("journal"); render();
+  ui.setup = null; ui.draft = thenImport ? null : newDraft(); setPreset("ytd"); persist(); go("journal"); render();
   if (thenImport) openImport("je");
 }
 function presetRange(k){
@@ -235,8 +235,9 @@ const foOpen = k => !!(ui.fo && ui.fo[k]);
 function foSet(k, on){ ui.fo = {...(ui.fo || {}), [k]:on}; }
 function pageActions(v){
   const b = (act, label, primary, extra = "") => `<button class="btn${primary ? " primary" : ""}" data-act="${act}" ${extra}>${label}</button>`;
-  if (v === "journal") return ui.draft && !ui.draft.blank && !ui.draft.id ? "" : b("j-new", "New journal entry", true);
-  if (v === "documents") return b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"');
+  // While a form holds an entry in progress or an entry being changed, the header has no New buttons that would throw it away.
+  if (v === "journal") return ui.draft && !ui.draft.blank ? "" : b("j-new", "New journal entry", true);
+  if (v === "documents") return ui.doc && ui.doc.id ? "" : b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"');
   if (v === "receivables") return b("home", "New invoice", true, 'data-v="new-inv"') + b("party-new", "New customer", false, 'data-sub="ar"');
   if (v === "payables") return b("home", "New bill", true, 'data-v="new-bill"') + b("party-new", "New vendor", false, 'data-sub="ap"');
   if (v === "inventory") return foOpen("item") && invState().tab === "items" ? "" : b("item-new", "New item", true);

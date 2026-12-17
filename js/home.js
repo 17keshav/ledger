@@ -133,5 +133,5 @@ function homeGo(v){
   else if (v === "new-inv" || v === "new-bill"){ ui.doc = newDoc(v === "new-inv" ? "ar" : "ap"); ui.docDone = ""; go("documents"); }
   else if (v === "receive"){ sv("ar", "pay"); go("receivables"); }
   else if (v === "pay"){ sv("ap", "pay"); go("payables"); }
-  else if (v === "journal") go("journal");
+  else if (v === "journal") jOpen();
 }
