@@ -18,16 +18,15 @@ function navOpen(on){ document.body.classList.toggle("nav-open", on); const b = 
 // Menus inside a page, such as Download on the statements, open under their button too.
 for (const ev of ["beforetoggle", "toggle"]) document.addEventListener(ev, e => { if (e.newState === "open" && e.target.id === "dl-menu") placeTabMenu(e.target); }, true);
 window.addEventListener("scroll", () => { const m = $("#dl-menu"); if (m && m.matches(":popover-open")) m.hidePopover(); }, {passive:true});
-/* Menu items are listed A to Z. Reports can be favourites (books.favReports, view ids): they're listed first in the Reports menu
-   and shown on Home. The star beside each report adds or removes it. */
-const favReports = () => (books && Array.isArray(books.favReports) ? books.favReports : []).filter(v => isReport(v));
+/* Menu items are listed A to Z. Any page under Create, Reports or Settings can be a favourite (books.favReports, view ids; the
+   name is kept from when only reports could be): favourites have their own fly-out under Home and are shown on Home. The star
+   beside each page adds or removes it. */
+const favReports = () => (books && Array.isArray(books.favReports) ? books.favReports : []).filter(v => !!menuOf(v));
 function tabMenuHtml(m, here){
-  const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
-  if (m.id !== "reports") return az.map(k => `<button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button>`).join("");
-  const favs = favReports();
+  const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), favs = favReports();
   return az.map(k => favRow(k, here, favs.includes(k))).join("");
 }
-// A report with its star: in the Reports group and the Favourites group.
+// A page with its star: in its menu and in Favourites.
 const favRow = (k, here, on) => `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`;
 /* Sidebar groups (Favourites, then each menu in TAB_MENUS) open as fly-out menus beside the sidebar: popovers made once, whose
    contents are redrawn, so a redraw (such as starring a report) doesn't close the open one. */
@@ -56,14 +55,14 @@ $("#side-wrap").addEventListener("scroll", () => { const m = document.querySelec
 function sideMenuHtml(g, here){
   if (g.id !== "favs") return tabMenuHtml(g, here);
   const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
-  return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a report under Reports to add it here.</p>`;
+  return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a page under Create, Reports or Settings to add it here.</p>`;
 }
 function sideHeadHtml(g){
   const cur = g.views.includes(ui.view) && !!books, pop = $(`#side-${g.id}`), open = !!(pop && pop.matches(":popover-open"));
   return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
-  if (!books || !isReport(v)) return;
+  if (!books || !menuOf(v)) return;
   const f = favReports(), on = f.includes(v);
   books.favReports = on ? f.filter(x => x !== v) : [...f, v];
   if (!books.favReports.length) delete books.favReports;

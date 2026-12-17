@@ -108,7 +108,7 @@ function renderHome(){
     <div class="home-row">
       <section class="panel"><h2>Needs attention</h2>${attList}</section>
       <section class="panel"><h2>Quick actions</h2><div class="home-actions">${actions.map(([v, l]) => `<button class="btn" data-act="home" data-v="${v}">${l}</button>`).join("")}</div>
-        <h3 style="margin:16px 0 8px">Favourite reports</h3>${favReports().length ? `<div class="home-actions">${favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])).map(v => `<button class="btn" data-act="go" data-view="${v}">★ ${VIEWS[v]}</button>`).join("")}</div>` : `<p class="hint" style="margin:0">Star a report in the Reports menu to add it here.</p>`}</section>
+        <h3 style="margin:16px 0 8px">Favourites</h3>${favReports().length ? `<div class="home-actions">${favReports().sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])).map(v => `<button class="btn" data-act="go" data-view="${v}">★ ${VIEWS[v]}</button>`).join("")}</div>` : `<p class="hint" style="margin:0">Star a page under Create, Reports or Settings in the sidebar to add it here.</p>`}</section>
     </div>
     <section class="panel"><h2>Income and expenses, last ${per.length} fiscal periods</h2><p class="hint">Select a period to open its profit and loss.</p>${homeChart(per)}</section>
     <section class="panel"><h2>Recent entries</h2>${recent ? `<ul class="recent">${recent}</ul>` : `<p class="hint">No entries yet.</p>`}</section>
