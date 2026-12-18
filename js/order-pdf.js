@@ -23,6 +23,7 @@ async function ordPdfBlob(id){
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
   let cy = 137;
   for (const ln of partyContact(p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
+  if (!po) cy = pdfShipTo(doc, p, M, cy, muted, ink);
   if (po && loc){ cy += 8; doc.setTextColor(...muted); T("Deliver to", M, cy); cy += 13; doc.setTextColor(...ink); T(`${books.company}, ${loc.name}`, M, cy); cy += 13; }
   if (o.memo){ const ls = doc.splitTextToSize(pdfText(o.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + 6); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;

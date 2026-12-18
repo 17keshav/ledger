@@ -34,7 +34,7 @@ function t99Rows(){
   const vendors = partiesOf("vendor");
   const marked = vendors.filter(p => p.t1099).map(p => {
     const amt = paid.get(p.id) || 0, miss = [];
-    if (amt >= min){ if (!p.tin) miss.push("tax ID"); if (!p.address) miss.push("address"); }
+    if (amt >= min){ if (!p.tin) miss.push("tax ID"); if (!addrLines(p.bill).length) miss.push("address"); }
     return {p, amt, need:amt >= min && amt > 0, miss};
   });
   const others = vendors.filter(p => !p.t1099 && (paid.get(p.id) || 0) >= min && min > 0).map(p => ({p, amt:paid.get(p.id)}));
@@ -46,7 +46,7 @@ function renderT1099(){
   const need = R.marked.filter(r => r.need), total = need.reduce((t, r) => t + r.amt, 0);
   const rows = R.marked.sort((a, b) => b.amt - a.amt).map(r => `<tr class="${r.need ? "" : "zero"}"><td class="l"><button class="acct" data-act="party" data-sub="ap" data-id="${r.p.id}">${esc(r.p.name)}</button></td>
       <td>${T99_FORMS[r.p.f1099 || "nec"]}</td><td>${r.p.tin ? esc(tinMask(r.p.tin)) : `<span class="hint">None</span>`}</td>
-      <td class="l">${r.p.address ? esc(r.p.address.split(/\r?\n/).join(", ")) : `<span class="hint">None</span>`}</td><td class="amt">${money(r.amt, false)}</td>
+      <td class="l">${addrLines(r.p.bill).length ? esc(addrLines(r.p.bill).join(", ")) : `<span class="hint">None</span>`}</td><td class="amt">${money(r.amt, false)}</td>
       <td>${r.need ? (r.miss.length ? `<span class="neg">Needs a 1099. Missing ${r.miss.join(" and ")}</span>` : "Needs a 1099") : `<span class="hint">Below ${NF.format(R.min/100)}</span>`}</td></tr>`).join("");
   return `<div class="sub-wrap"><section class="panel stack">
     <div class="ent-head"><h2>1099s for ${esc(S.year)}</h2>
@@ -65,7 +65,7 @@ function renderT1099(){
 function t99Table(){
   const S = t99State(), R = t99Rows();
   return [["Vendor", "Form", "Tax ID", "Address", "Email", `Paid in ${S.year}`, "Needs a 1099", "Missing"],
-    ...R.marked.sort((a, b) => b.amt - a.amt).map(r => [r.p.name, T99_FORMS[r.p.f1099 || "nec"], r.p.tin || "", (r.p.address || "").split(/\r?\n/).join(", "), r.p.email || "", (r.amt/100).toFixed(2), r.need ? "Yes" : "No", r.miss.join(", ")])];
+    ...R.marked.sort((a, b) => b.amt - a.amt).map(r => [r.p.name, T99_FORMS[r.p.f1099 || "nec"], r.p.tin || "", addrLines(r.p.bill).join(", "), r.p.email || "", (r.amt/100).toFixed(2), r.need ? "Yes" : "No", r.miss.join(", ")])];
 }
 function t99Download(kind){
   const S = t99State(), rows = t99Table(), name = `1099-vendors-${S.year}`;

@@ -192,7 +192,7 @@ function mgDo(){
     for (const r of books.bankRules || []) sw(r, "p");
     for (const l of books.licensors || []) sw(l, "vendor");
     const a = partyById(from), b = partyById(into);
-    for (const k of ["email", "phone", "address", "tin", "terms", "limit"]) if (b[k] == null || b[k] === "") if (a[k] != null && a[k] !== "") b[k] = a[k];
+    for (const k of ["email", "phone", "bill", "ship", "tin", "terms", "limit"]) if (b[k] == null || b[k] === "") if (a[k] != null && a[k] !== "") b[k] = a[k];
     if (a.cf) b.cf = {...a.cf, ...(b.cf || {})};
     books.parties = books.parties.filter(p => p.id !== from);
   } else if (T === "item"){

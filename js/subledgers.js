@@ -130,7 +130,7 @@ function renderParties(sub){
       <td class="amt">${termsOk(p) ? p.terms : `<span class="hint">None</span>`}</td>
       ${sub === "ar" && taxRates().length ? `<td>${p.taxExempt ? `Exempt${p.taxCert ? ` <span class="hint">${esc(p.taxCert)}</span>` : ""}` : rateById(p.taxRate) ? esc(rateById(p.taxRate).name) : `<span class="hint">Location default</span>`}</td>` : ""}
       ${sub === "ar" ? `<td class="amt">${p.limit ? money(p.limit, false) : `<span class="hint">None</span>`}</td><td>${p.channel === "retail" ? "Retail" : "Wholesale"}</td>` : ""}
-      <td>${ro(p.email)}</td><td>${ro(p.phone)}</td><td class="pc-addr-ro">${p.address ? esc(p.address).replace(/\n/g, "<br>") : `<span class="hint">–</span>`}</td>
+      <td>${ro(p.email)}</td><td>${ro(p.phone)}</td><td class="pc-addr-ro">${addrLines(p.bill).length ? addrLines(p.bill).map(esc).join("<br>") : `<span class="hint">–</span>`}${p.ship ? `<div class="hint">Ship to: ${partyShipLines(p).length ? partyShipLines(p).map(esc).join(", ") : "not filled in"}</div>` : ""}</td>
       ${sub === "ap" ? `<td>${p.t1099 ? `${p.f1099 === "misc" ? "MISC" : "NEC"}${p.tin ? "" : ` <span class="hint">no tax ID</span>`}` : `<span class="hint">No</span>`}</td>` : ""}
       ${cfList(p.kind).map(f => `<td>${ro(cfVal(p, f))}</td>`).join("")}
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="party-edit" data-sub="${sub}" data-id="${p.id}">Edit</button>`, [
@@ -149,7 +149,12 @@ function renderParties(sub){
         <label>Channel<select data-party="channel" data-id="${ep.id}"><option value="">Wholesale</option><option value="retail" ${ep.channel === "retail" ? "selected" : ""}>Retail</option></select></label>` : ""}
       <label>Email<input type="email" data-party="email" data-id="${ep.id}" value="${esc(ep.email || "")}" placeholder="name@example.com"></label>
       <label>Phone<input type="tel" data-party="phone" data-id="${ep.id}" value="${esc(ep.phone || "")}" placeholder="None"></label>
-      <label class="wide">Address<textarea rows="2" data-party="address" data-id="${ep.id}" placeholder="Street, city, state and ZIP code, on one or more lines">${esc(ep.address || "")}</textarea></label>
+      <h3 class="wide addr-h">Bill to address</h3>
+      ${addrFields(k => `data-party="bill.${k}" data-id="${ep.id}"`, ep.bill)}
+      <h3 class="wide addr-h">Ship to address</h3>
+      <label class="inline wide addr-same"><input type="checkbox" data-party="shipSame" data-id="${ep.id}" ${ep.ship ? "" : "checked"}> Same as the bill to address</label>
+      ${ep.ship ? addrFields(k => `data-party="ship.${k}" data-id="${ep.id}"`, ep.ship) : ""}
+      ${sub === "ap" || cfList(ep.kind).length ? `<h3 class="wide addr-h">Other details</h3>` : ""}
       ${sub === "ap" ? `<label class="inline" style="align-self:end"><input type="checkbox" data-party="t1099" data-id="${ep.id}" ${ep.t1099 ? "checked" : ""}> Gets a 1099</label>
         ${ep.t1099 ? `<label>1099 form<select data-party="f1099" data-id="${ep.id}"><option value="nec" ${ep.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${ep.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select></label>
           <label>Tax ID<input data-party="tin" data-id="${ep.id}" value="${esc(ep.tin || "")}" placeholder="EIN or SSN" autocomplete="off"></label>` : ""}` : ""}
@@ -168,16 +173,22 @@ function renderParties(sub){
         <label>Email<input id="np-email" type="email" value="${esc(kp.email || "")}" placeholder="name@example.com"></label>
         <label>Phone<input id="np-phone" type="tel" value="${esc(kp.phone || "")}" placeholder="Optional"></label>
       </div>
+      <div class="fields hdr">
+        <h3 class="wide addr-h">Bill to address</h3>
+        ${addrFields(k => `id="np-b-${k}"`, kp.bill)}
+        <h3 class="wide addr-h">Ship to address</h3>
+        <label class="inline wide addr-same"><input type="checkbox" id="np-ship-same" ${kp.ship ? "" : "checked"}> Same as the bill to address</label>
+        <div class="wide fields hdr" id="np-ship" ${kp.ship ? "" : "hidden"}>${addrFields(k => `id="np-s-${k}"`, kp.ship)}</div>
+      </div>
       <div class="addrow party-add">
-        <label class="grow">Address<textarea id="np-address" rows="2" placeholder="Street, city, state and ZIP code, on one or more lines">${esc(kp.address || "")}</textarea></label>
-        <div class="row"><button class="btn" data-act="party-cancel" data-sub="${sub}">Cancel</button><button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button></div>
+        <div class="row" style="margin-left:auto"><button class="btn" data-act="party-cancel" data-sub="${sub}">Cancel</button><button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button></div>
       </div>
       ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
     </section>`}
     ${editPanel}
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
-      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
+      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted.</p>
       ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;
@@ -219,18 +230,56 @@ function ageDrill(sub, pid, b){
     </div>`;
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
 }
-// Contact details: an address (one or more lines), an email and a phone number, printed under the name on invoices,
+/* Addresses: a customer or vendor has a bill to address (p.bill) and, when it differs, a ship to address (p.ship; none means
+   the same as bill to). Each is {street, line2, city, state, zip, country}, all optional. */
+const ADDR_F = [["street", "Street"], ["line2", "Address line 2"], ["city", "City"], ["state", "State or province"], ["zip", "ZIP or postal code"], ["country", "Country"]];
+const addrLines = a => {
+  if (!a) return [];
+  const v = k => String(a[k] || "").trim(), place = [v("city"), [v("state"), v("zip")].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return [v("street"), v("line2"), place, v("country")].filter(Boolean);
+};
+const addrEmpty = a => !a || ADDR_F.every(([k]) => !String(a[k] || "").trim());
+const partyShipLines = p => p && p.ship ? addrLines(p.ship) : [];
+function addrFields(attr, a){
+  a = a || {};
+  const ph = {street:"For example, 120 Market Street", line2:"Suite, unit or floor", country:"For example, United States"};
+  return ADDR_F.map(([k, l]) => `<label>${l}<input ${attr(k)} value="${esc(a[k] || "")}" placeholder="${ph[k] || ""}" autocomplete="off"></label>`).join("");
+}
+// An address typed as text before addresses had their own fields: a "City, ST 12345" part is split out when it's there.
+function addrParse(text){
+  const parts = String(text || "").split(/\r?\n/).flatMap(l => l.split(",")).map(s => s.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const a = {}, i = parts.findIndex(x => /\d/.test(x) && /^[A-Za-z][A-Za-z .]*\s+[A-Za-z0-9]{3,5}(?:[- ][A-Za-z0-9]{3,4})?$/.test(x));
+  if (i > 0){
+    const m = parts[i].match(/^(.*?)\s+([A-Za-z0-9]{3,5}(?:[- ][A-Za-z0-9]{3,4})?)$/);
+    a.state = m[1].trim(); a.zip = m[2];
+    if (i >= 2) a.city = parts[i - 1];
+    const rest = parts.slice(0, i >= 2 ? i - 1 : i);
+    a.street = rest[0]; if (rest.length > 1) a.line2 = rest.slice(1).join(", ");
+    if (parts.length > i + 1) a.country = parts.slice(i + 1).join(", ");
+  } else { a.street = parts[0]; if (parts.length > 1) a.line2 = parts.slice(1).join(", "); }
+  for (const k of Object.keys(a)) if (!a[k]) delete a[k];
+  return a;
+}
+// Called by migrate(): moves the old one-box address into the bill to fields.
+function addrMigrate(b){
+  for (const p of b.parties || []) if (p.address != null){ if (!p.bill){ const a = addrParse(p.address); if (a) p.bill = a; } delete p.address; }
+}
+// Contact details: the bill to address, an email and a phone number, printed under the name on invoices,
 // bills and statements.
-const partyContact = p => p ? [...String(p.address || "").split(/\r?\n/), p.email || "", p.phone || ""].map(s => s.trim()).filter(Boolean) : [];
+const partyContact = p => p ? [...addrLines(p.bill), p.email || "", p.phone || ""].map(s => s.trim()).filter(Boolean) : [];
+// Reads the address fields of the add form (ids np-b-street …, np-s-street …).
+const addrRead = pre => { const a = {}; for (const [k] of ADDR_F){ const el = $("#" + pre + k), v = el ? el.value.trim() : ""; if (v) a[k] = v; } return a; };
 const emailOk = v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function addParty(sub){
   const S = SUBS[sub], w = S.party.toLowerCase(), f = id => ($("#" + id) || {value:""}).value.trim();
-  const name = f("np-name"), terms = parseInt(f("np-terms"), 10), email = f("np-email"), phone = f("np-phone"), address = f("np-address");
-  const bad = text => { ui.partyMsg = {sub, bad:true, text, keep:{name, terms:f("np-terms"), email, phone, address}}; render(); };
+  const name = f("np-name"), terms = parseInt(f("np-terms"), 10), email = f("np-email"), phone = f("np-phone");
+  const bill = addrRead("np-b-"), same = !$("#np-ship-same") || $("#np-ship-same").checked, ship = same ? null : addrRead("np-s-");
+  const bad = text => { ui.partyMsg = {sub, bad:true, text, keep:{name, terms:f("np-terms"), email, phone, bill, ship}}; render(); };
   if (!name) return bad(`Enter the ${w}’s name.`);
   if (books.parties.some(p => p.kind === S.kind && keyOf(p.name) === keyOf(name))) return bad(`There’s already a ${w} called ${name}. Use a different name.`);
   if (!emailOk(email)) return bad(`“${email}” doesn’t look like an email address. Check it, or leave it blank.`);
-  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null, ...(email ? {email} : {}), ...(phone ? {phone} : {}), ...(address ? {address} : {})});
+  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null, ...(email ? {email} : {}), ...(phone ? {phone} : {}), ...(addrEmpty(bill) ? {} : {bill}), ...(ship ? {ship} : {})});
   ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`}; foSet("party-" + sub, false);
   persist(); render();
 }

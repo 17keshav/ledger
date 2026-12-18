@@ -783,3 +783,9 @@ details.fold.stack[open] > :not(summary) + :not(summary){margin-top:10px}
 dialog:has(.age-drill){max-width:min(1000px,94vw)}
 .stack label.rem-every{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:.85rem;font-weight:600;color:var(--muted);white-space:nowrap}
 .stack label.rem-every input{width:4.5em}
+.fields h3.addr-h{margin:8px 0 -2px;font-size:.9rem;font-weight:700;color:var(--ink)}
+#party-add .fields{margin:4px 0 0}
+#np-ship{margin:0}
+#np-ship[hidden]{display:none}
+.fields label.addr-same{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-size:.88rem;font-weight:500;color:var(--ink);text-align:left}
+.fields label.addr-same input{width:auto;margin:0}

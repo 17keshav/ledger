@@ -507,6 +507,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("change", ev => {
   const t = ev.target;
+  if (t.id === "np-ship-same"){ const d = $("#np-ship"); if (d) d.hidden = t.checked; if (!t.checked){ const s = $("#np-s-street"); if (s) s.focus(); } return; }
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
   if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
   if (t.dataset.recTick && ui.rec){ const s = new Set(ui.rec.ticked); if (t.checked) s.add(t.dataset.recTick); else s.delete(t.dataset.recTick); ui.rec.ticked = [...s]; ui.rec.msg = null; render(); return; }
@@ -798,7 +799,14 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party === "f1099"){ p.f1099 = t.value === "misc" ? "misc" : "nec"; }
     else if (t.dataset.party.startsWith("cf:")) cfSet(p, t.dataset.party.slice(3), t.value);
     else if (t.dataset.party === "tin"){ const v = t.value.trim(); if (v) p.tin = v; else delete p.tin; }
-    else if (t.dataset.party === "phone" || t.dataset.party === "address"){ const v = t.value.trim(); if (v) p[t.dataset.party] = v; else delete p[t.dataset.party]; }
+    else if (t.dataset.party === "phone"){ const v = t.value.trim(); if (v) p.phone = v; else delete p.phone; }
+    else if (t.dataset.party === "shipSame"){ if (t.checked) delete p.ship; else p.ship = {...(p.bill || {})}; }
+    else if (/^(bill|ship)\./.test(t.dataset.party)){
+      // One field of the bill to or ship to address; an empty bill to address is removed, a ship to one stays until "Same" is ticked.
+      const [w, k] = t.dataset.party.split("."), v = t.value.trim(), a = p[w] || (p[w] = {});
+      if (v) a[k] = v; else delete a[k];
+      if (w === "bill" && addrEmpty(a)) delete p.bill;
+    }
     else { const v = t.value.trim(), n = parseInt(v,10); if (!v) p.terms = null; else if (isFinite(n) && n >= 0 && n <= 365) p.terms = n; t.value = termsOk(p) ? p.terms : ""; }
     persist(); render();
   }
