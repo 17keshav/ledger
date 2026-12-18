@@ -302,7 +302,9 @@ document.addEventListener("click", ev => {
   else if (act === "cash-save") cashSave();
   else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
   else if (act === "inv-more"){ invState().shown += 500; render(); }
-  else if (act === "item-open"){ ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; ui.itemCollNew = false; ui.itemLicNew = false; openItem(b.dataset.id); }
+  else if (act === "item-edit"){ ui.itemEdit = b.dataset.id; ui.itemMsg = ""; openItem(b.dataset.id); const f = document.querySelector('#ledger [data-item="code"]'); if (f) f.focus(); }
+  else if (act === "item-view"){ ui.itemEdit = null; ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; ui.itemCollNew = false; ui.itemLicNew = false; openItem(b.dataset.id); const f = document.querySelector('#ledger [data-act="item-edit"]'); if (f) f.focus(); }
+  else if (act === "item-open"){ ui.itemEdit = null; ui.itemMsg = ""; ui.itemCatNew = false; ui.itemUnitNew = false; ui.itemCollNew = false; ui.itemLicNew = false; openItem(b.dataset.id); }
   else if (act === "item-add") addItem();
   else if (act === "icoll-add"){ const v = ($("#icoll-new").value || "").trim(); if (!v) ui.itemCollMsg = {bad:true, text:"Enter a name for the new collection."};
     else if (itemColls().some(c => keyOf(c) === keyOf(v))) ui.itemCollMsg = {bad:true, text:`There’s already a collection called ${v}.`};
@@ -572,6 +574,7 @@ document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.id === "np-terms-sel"){ const w = $("#np-terms-wrap"); if (w) w.hidden = t.value !== "custom"; if (t.value === "custom"){ const c = $("#np-terms"); if (c) c.focus(); } return; }
   if (t.id === "np-ship-same"){ const d = $("#np-ship"); if (d) d.hidden = t.checked; if (!t.checked){ const s = $("#np-s-street"); if (s) s.focus(); } return; }
+  if (t.dataset.exbCmp){ ui.exbCmp = t.value; render(); const f = $("[data-exb-cmp]"); if (f) f.focus(); return; }
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
   if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
   if (t.dataset.recTick && ui.rec){ const s = new Set(ui.rec.ticked); if (t.checked) s.add(t.dataset.recTick); else s.delete(t.dataset.recTick); ui.rec.ticked = [...s]; ui.rec.msg = null; render(); return; }

@@ -409,8 +409,30 @@ function openItem(id){
   const kindOf = invKind;
   const D = invDefaults();
   const dlg = $("#ledger");
-  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(x.code)} — ${esc(x.name)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
+  // The window opens read-only (ui.itemEdit unset); Edit shows the fields, each saved as it changes, and Done goes back.
+  const edit = ui.itemEdit === id;
+  const missing = ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : licMissing(x) || (!x.wholesale || !x.price ? "Enter the wholesale price and MSRP for this item." : ""));
+  const vf = (label, v) => `<div class="iv-f"><dt>${esc(label)}</dt><dd>${v === "" || v == null ? `<span class="hint">None</span>` : esc(v)}</dd></div>`;
+  const amt = c => c ? NF.format(c / 100) : "";
+  const view = `<dl class="item-view">
+      ${vf("SKU", x.code)}${vf("Name", x.name)}${vf("Category", x.cat || "")}
+      <div class="iv-f wide"><dt>Description</dt><dd>${x.desc ? esc(x.desc) : `<span class="hint">None</span>`}</dd></div>
+      ${vf("Licensed", LIC[x.lic] || "")}${vf("Collection", x.coll || "")}
+      ${x.lic === "lic" ? vf("Licensor", x.licensor || "") + vf("Wholesale royalty rate", x.wr != null ? fmtPct(x.wr) + "%" : "") + vf("Retail royalty rate", x.rr != null ? fmtPct(x.rr) + "%" : "") : ""}
+      ${vf("Unit", x.unit || "")}${vf("Barcode", x.barcode || "")}
+      ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
+      ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}
+      ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}
+      ${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
+    </dl>
+    ${missing ? `<p class="msg bad" style="margin:0">${esc(missing)} Select Edit to fill it in.</p>` : ""}
+    ${(x.rh || []).length ? `<h3>Royalty history</h3><table class="ledger"><thead><tr><th class="l">Sales dated</th><th class="l">Terms</th></tr></thead><tbody>${x.rh.map(r => `<tr><td class="l">Before ${esc(fmtDate(r.until))}</td><td class="l">${esc(licTermsText(r))}</td></tr>`).join("")}<tr><td class="l">From ${esc(fmtDate(x.rh[x.rh.length - 1].until))}</td><td class="l">${esc(licTermsText(licTermsOf(x)))} <span class="hint">(now)</span></td></tr></tbody></table>` : ""}`;
+  const headBtns = edit
+    ? `<button class="btn primary" data-act="item-view" data-id="${x.id}">Done</button>`
+    : `<button class="btn primary" data-act="item-edit" data-id="${x.id}">Edit</button><button class="btn" data-act="close-ledger">Close</button>`;
+  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(x.code)} — ${esc(x.name)}</h2><div class="dlg-head-btns">${headBtns}</div></div>
     <div class="dlg-body">
+      ${edit ? `<p class="hint" style="margin:12px 0 0">Changes are saved as you make them. Select Done when you’re finished.</p>
       <div class="fields hdr" style="margin-top:12px">
         <label><span class="lbl">SKU${REQ}</span><input data-item="code" value="${esc(x.code)}"></label>
         <label><span class="lbl">Name${REQ}</span><input data-item="name" value="${esc(x.name)}"></label>
@@ -429,18 +451,18 @@ function openItem(id){
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
-      <p class="msg bad" id="item-msg" style="margin:0">${esc(ui.itemMsg || (!x.cat ? "Choose a category for this item." : !x.desc ? "Add a description for this item." : licMissing(x) || (!x.wholesale || !x.price ? "Enter the wholesale price and MSRP for this item." : "")))}</p>
-      ${licHistHtml(x)}
+      <p class="msg bad" id="item-msg" style="margin:0">${esc(missing)}</p>
+      ${licHistHtml(x)}` : view}
       ${itemMarginHtml(x, s)}
       <h3>On hand</h3>
-      <p style="margin:4px 0">${fmtQty(s.q)} ${esc(x.unit || "")}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
+      <p style="margin:4px 0">${fmtQty(s.q)}${x.unit ? " " + esc(x.unit) : ""}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
       <h3>History</h3>
       ${hist.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th>Location</th><th class="amt">In</th><th class="amt">Out</th><th class="amt">Value</th></tr></thead><tbody>
         ${hist.slice(-200).reverse().map(({e, l}) => { const q = l.sq ? -l.sq : l.qty; return `<tr><td>${fmtDate(e.date)}</td><td><button class="acct" data-act="edit" data-id="${e.id}">${esc(e.no)}</button></td><td>${kindOf(e, l)}</td><td>${esc((locById(l.loc) || {}).code || "")}</td>
           <td class="amt">${q > 0 ? fmtQty(q) : ""}</td><td class="amt">${q < 0 ? fmtQty(-q) : ""}</td><td class="amt">${l.sq ? `<span class="hint">sold for</span> ${money(l.c - l.d)}` : money(l.d - l.c)}</td></tr>`; }).join("")}</tbody></table></div>
         ${hist.length > 200 ? `<p class="hint">Showing the latest 200 of ${hist.length.toLocaleString()} movements.</p>` : ""}` : `<p class="hint">No movements yet.</p>`}
-      ${used ? "" : `<div class="dlg-actions" style="margin-top:14px"><button class="btn danger" data-act="item-del" data-id="${x.id}">Delete item</button></div>`}
+      ${used || !edit ? "" : `<div class="dlg-actions" style="margin-top:14px"><button class="btn danger" data-act="item-del" data-id="${x.id}">Delete item</button></div>`}
     </div>`;
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
 }

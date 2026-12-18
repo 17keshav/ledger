@@ -888,11 +888,25 @@ span.exb-row{cursor:default}
 .home-bar{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:-6px 0 2px}
 .home-priv{display:inline-flex;align-items:center;gap:6px}
 .home-priv[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
-.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p,.exb-cr){filter:blur(7px);user-select:none}
+.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p,.exb-c,.exb-cr){filter:blur(7px);user-select:none}
 .home.private :is(.hc-tip,.hc-table){display:none !important}
-@media print{.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p,.exb-cr){visibility:hidden}}
+@media print{.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p,.exb-c,.exb-cr){visibility:hidden}}
 /* Expense breakdown: legend under the donut when its column is narrow */
 .exb-chart{container-type:inline-size}
 @container (max-width:560px){.exb-body{flex-direction:column;align-items:stretch}.exb-donut{align-self:center}.exb-legend{min-width:0}}
 .exb-mid-n{display:block;width:100%}
 .exb-mid{inset:38px}
+.exb-ctl{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.exb-cmp{display:flex;align-items:center;gap:8px;margin:0;font-size:.86rem;color:var(--muted)}
+.exb-cmp select{width:auto}
+.exb-legend.cmp .exb-row,.exb-lh{grid-template-columns:12px minmax(0,1fr) auto 3.4em 4.6em}
+.exb-lh{display:grid;gap:8px;padding:0 6px 2px;font-size:.74rem;color:var(--muted)}
+.exb-lh span:nth-child(n+3){text-align:right}
+.exb-c{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;font-size:.86rem;white-space:nowrap}
+@container (max-width:380px){.exb-legend.cmp .exb-row,.exb-lh{grid-template-columns:12px minmax(0,1fr) auto 4.6em}.exb-legend.cmp .exb-p,.exb-lh span:nth-child(4){display:none}}
+@media (max-width:640px){.exb-ctl{align-items:flex-start}}
+.dlg-head-btns{display:flex;gap:8px;align-self:center}
+.item-view{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 20px;margin:14px 0 12px}
+.item-view .iv-f.wide{grid-column:1 / -1}
+.item-view dt{font-size:.8rem;color:var(--muted);margin:0 0 2px}
+.item-view dd{margin:0;overflow-wrap:anywhere}
