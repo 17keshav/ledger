@@ -108,11 +108,14 @@ function icPairs(lines){
 }
 const icLines = (pairs, recId, payId) => pairs.flatMap(p => [{a:payId, d:0, c:p.amt, loc:p.payLoc, dept:p.payDept, icl:p.recLoc}, {a:recId, d:p.amt, c:0, loc:p.recLoc, dept:p.recDept, icl:p.payLoc}]);
 // Addresses for the sample company's customers and vendors; Juniper Café ships to a second address.
+const SAMPLE_EMAIL = {c1:"accounts@junipercafe.example", c2:"office@harborstreetbakery.example", c3:"ap@oaklinegrocers.example", c4:"owner@copperkettlediner.example", v1:"billing@ridgewaycoffee.example", v2:"ar@pacificpackaging.example"};
 const SAMPLE_ADDR = {
   c1:{bill:{street:"418 Alder Street", city:"Portland", state:"OR", zip:"97205", country:"United States"}, ship:{street:"22 Pier Road", line2:"Kiosk 3", city:"Portland", state:"OR", zip:"97209", country:"United States"}},
   c2:{bill:{street:"75 Harbor Street", city:"Seattle", state:"WA", zip:"98101", country:"United States"}},
   c3:{bill:{street:"1200 Oakline Avenue", line2:"Receiving dock B", city:"Tacoma", state:"WA", zip:"98402", country:"United States"}},
   v1:{bill:{street:"9 Coffee Exchange Way", city:"Oakland", state:"CA", zip:"94607", country:"United States"}},
+  c4:{bill:{street:"301 Copper Lane", city:"Spokane", state:"WA", zip:"99201", country:"United States"}},
+  v2:{bill:{street:"88 Dock Street", line2:"Unit 4", city:"Everett", state:"WA", zip:"98201", country:"United States"}},
 };
 function sampleBooks(){
   const E = [], y = YEAR, L1 = "l1", L2 = "l2", OPS = "d1", SAL = "d2", FIN = "d3", HR = "d4", MKT = "d5";
@@ -120,7 +123,7 @@ function sampleBooks(){
     ["c1","Juniper Café","customer",30],["c2","Harbor Street Bakery","customer",30],
     ["c3","Oakline Grocers","customer",45],["c4","Copper Kettle Diner","customer",15],
     ["v1","Ridgeway Green Coffee Imports","vendor",30],["v2","Pacific Packaging Co.","vendor",30],
-  ].map(([id,name,kind,terms]) => ({id:"p"+id, name, kind, terms, ...(SAMPLE_ADDR[id] || {})}));
+  ].map(([id,name,kind,terms]) => ({id:"p"+id, name, kind, terms, email:SAMPLE_EMAIL[id], ...(SAMPLE_ADDR[id] || {})}));
   const P = id => parties.find(p => p.id === "p"+id);
   // line: [account, debit, credit, party, invoice, location, department]; dims default to the entry's
   const add = (date, memo, lines, dims, inv) => E.push({id:uid(), date, memo, ...(inv ? {inv} : {}),

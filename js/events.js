@@ -401,7 +401,9 @@ document.addEventListener("click", ev => {
   else if (act === "row-ed"){ rowEdStart(b.dataset.k, b.dataset.id); render(); const f = document.querySelector("tr.row-ed input:not([type=checkbox]), tr.row-ed select"); if (f) f.focus(); }
   else if (act === "row-ed-done"){ edFlush(); ui.rowEd = null; render(); }
   else if (act === "row-ed-cancel"){ rowEdCancel(); render(); setStatus("No changes kept."); }
-  else if (act === "party-done"){ edFlush(); const p = ui.pEdit && partyById(ui.pEdit.id); ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
+  else if (act === "party-done"){ edFlush(); const p = ui.pEdit && partyById(ui.pEdit.id), why = p ? partyProblem(p) : "";
+    if (why){ ui.pEdit.msg = why; render(); return; }
+    ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
   else if (act === "party-undo"){ const E = ui.pEdit, p = E && partyById(E.id); ui.pEdit = null; if (p){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`No changes kept for ${p.name}.`}; persist(); } render(); }
 });
 $("#ledger").addEventListener("click", e => { if (e.target.id === "ledger") e.target.close(); });
@@ -825,7 +827,7 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party.startsWith("cf:")) cfSet(p, t.dataset.party.slice(3), t.value);
     else if (t.dataset.party === "tin"){ const v = t.value.trim(); if (v) p.tin = v; else delete p.tin; }
     else if (t.dataset.party === "phone"){ const v = t.value.trim(); if (v) p.phone = v; else delete p.phone; }
-    else if (t.dataset.party === "termsSel"){ if (t.value === "custom"){ if (ui.pEdit) ui.pEdit.custom = true; render(); setTimeout(() => { const c = $('#party-edit [data-party="terms"]'); if (c) c.focus(); }, 0); return; } if (ui.pEdit) ui.pEdit.custom = false; p.terms = Number(t.value); }
+    else if (t.dataset.party === "termsSel"){ if (t.value === "custom"){ if (ui.pEdit) ui.pEdit.custom = true; render(); setTimeout(() => { const c = $('#party-edit [data-party="terms"]'); if (c) c.focus(); }, 0); return; } if (ui.pEdit) ui.pEdit.custom = false; p.terms = t.value === "" ? null : Number(t.value); }
     else if (t.dataset.party === "shipSame"){ if (t.checked) delete p.ship; else p.ship = {...(p.bill || {})}; }
     else if (/^(bill|ship)\./.test(t.dataset.party)){
       // One field of the bill to or ship to address; an empty bill to address is removed, a ship to one stays until "Same" is ticked.

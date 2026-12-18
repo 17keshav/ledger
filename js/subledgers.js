@@ -126,7 +126,7 @@ function renderParties(sub){
   const E = ui.pEdit && ui.pEdit.sub === sub && partyById(ui.pEdit.id) ? ui.pEdit : null;
   const ro = v => v ? esc(v) : `<span class="hint">–</span>`;
   const viewRow = (p, on) => `<tr class="${on ? "p-editing" : ""}">
-      <td class="l"><b>${esc(p.name)}</b></td>
+      <td class="l"><b>${esc(p.name)}</b>${partyGaps(p).length ? ` ${stPill("Missing details", "warn", "Missing: " + gapList(partyGaps(p)))}` : ""}</td>
       <td>${termsText(p)}</td>
       ${sub === "ar" && taxRates().length ? `<td>${p.taxExempt ? `Exempt${p.taxCert ? ` <span class="hint">${esc(p.taxCert)}</span>` : ""}` : rateById(p.taxRate) ? esc(rateById(p.taxRate).name) : `<span class="hint">Location default</span>`}</td>` : ""}
       ${sub === "ar" ? `<td class="amt">${p.limit ? money(p.limit, false) : `<span class="hint">None</span>`}</td><td>${p.channel === "retail" ? "Retail" : "Wholesale"}</td>` : ""}
@@ -139,31 +139,33 @@ function renderParties(sub){
   const ep = E ? partyById(E.id) : null;
   const editPanel = !ep ? "" : `<section class="panel stack" id="party-edit">
     <div class="ent-head"><h2>Edit ${esc(ep.name)}</h2></div>
-    <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit.</p>
+    <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit. Done needs every field marked with an asterisk.</p>
     <div class="fields hdr">
       <label><span class="lbl">Name${REQ}</span><input data-party="name" data-id="${ep.id}" value="${esc(ep.name)}"></label>
-      ${(() => { const custom = E.custom || (termsOk(ep) && !termsPreset(ep.terms)); return `<label>Terms${termsSelect(`data-party="termsSel" data-id="${ep.id}"`, custom ? "custom" : termsOk(ep) ? ep.terms : 0)}</label>
-        ${custom ? `<label>Custom days<input inputmode="numeric" data-party="terms" data-id="${ep.id}" value="${termsOk(ep) ? ep.terms : ""}" placeholder="Days, such as 21"></label>` : ""}`; })()}
+      ${(() => { const custom = E.custom || (termsOk(ep) && !termsPreset(ep.terms)); return `<label><span class="lbl">Terms${REQ}</span>${termsSelect(`data-party="termsSel" data-id="${ep.id}"`, custom ? "custom" : termsOk(ep) ? ep.terms : "", !termsOk(ep) && !custom)}</label>
+        ${custom ? `<label><span class="lbl">Custom days${REQ}</span><input inputmode="numeric" data-party="terms" data-id="${ep.id}" value="${termsOk(ep) ? ep.terms : ""}" placeholder="Days, such as 21"></label>` : ""}`; })()}
       ${sub === "ar" && taxRates().length ? `<label>Sales tax<select data-party="tax" data-id="${ep.id}"><option value="">Location default</option>${sortByName(taxRates()).map(r => `<option value="${r.id}" ${ep.taxRate === r.id && !ep.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${ep.taxExempt ? "selected" : ""}>Exempt</option></select></label>
         ${ep.taxExempt ? `<label>Exemption certificate<input data-party="cert" data-id="${ep.id}" value="${esc(ep.taxCert || "")}" placeholder="Certificate no."></label>` : ""}` : ""}
       ${sub === "ar" ? `<label>Credit limit<input inputmode="decimal" data-party="limit" data-id="${ep.id}" value="${ep.limit ? centsToInput(ep.limit) : ""}" placeholder="None"></label>
         <label>Channel<select data-party="channel" data-id="${ep.id}"><option value="">Wholesale</option><option value="retail" ${ep.channel === "retail" ? "selected" : ""}>Retail</option></select></label>` : ""}
-      <label>Email<input type="email" data-party="email" data-id="${ep.id}" value="${esc(ep.email || "")}" placeholder="name@example.com"></label>
+      <label><span class="lbl">Email${REQ}</span><input type="email" data-party="email" data-id="${ep.id}" value="${esc(ep.email || "")}" placeholder="name@example.com"></label>
       <label>Phone<input type="tel" data-party="phone" data-id="${ep.id}" value="${esc(ep.phone || "")}" placeholder="None"></label>
       <h3 class="wide addr-h">Bill to address</h3>
-      ${addrFields(k => `data-party="bill.${k}" data-id="${ep.id}"`, ep.bill)}
+      ${addrFields(k => `data-party="bill.${k}" data-id="${ep.id}"`, ep.bill, true)}
       <h3 class="wide addr-h">Ship to address</h3>
       <label class="inline wide addr-same"><input type="checkbox" data-party="shipSame" data-id="${ep.id}" ${ep.ship ? "" : "checked"}> Same as the bill to address</label>
-      ${ep.ship ? addrFields(k => `data-party="ship.${k}" data-id="${ep.id}"`, ep.ship) : ""}
+      ${ep.ship ? addrFields(k => `data-party="ship.${k}" data-id="${ep.id}"`, ep.ship, true) : ""}
       ${sub === "ap" || cfList(ep.kind).length ? `<h3 class="wide addr-h">Other details</h3>` : ""}
       ${sub === "ap" ? `<label class="inline" style="align-self:end"><input type="checkbox" data-party="t1099" data-id="${ep.id}" ${ep.t1099 ? "checked" : ""}> Gets a 1099</label>
         ${ep.t1099 ? `<label>1099 form<select data-party="f1099" data-id="${ep.id}"><option value="nec" ${ep.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${ep.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select></label>
           <label>Tax ID<input data-party="tin" data-id="${ep.id}" value="${esc(ep.tin || "")}" placeholder="EIN or SSN" autocomplete="off"></label>` : ""}` : ""}
       ${cfList(ep.kind).map(f => `<label>${esc(f.name)}<input data-party="cf:${f.id}" data-id="${ep.id}" value="${esc(cfVal(ep, f))}" placeholder="None"></label>`).join("")}
     </div>
+    ${E.msg && partyProblem(ep) ? `<p class="msg bad" style="margin:0" role="alert">${esc(partyProblem(ep))}</p>` : ""}
     <div class="form-foot"><button class="btn" data-act="party-undo">Cancel</button><button class="btn primary" data-act="party-done">Done</button></div>
   </section>`;
   const manage = parties.map(p => viewRow(p, E && E.id === p.id)).join("");
+  const gaps = parties.filter(p => partyGaps(p).length);
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
@@ -191,6 +193,7 @@ function renderParties(sub){
     ${editPanel}
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
+      ${gaps.length ? `<p class="msg warn" style="margin:0 0 8px">${gaps.length === 1 ? `1 ${w} is` : `${gaps.length} ${S.parties.toLowerCase()} are`} missing required details: ${esc(gaps.slice(0, 5).map(p => p.name).join(", "))}${gaps.length > 5 ? ` and ${gaps.length - 5} more` : ""}. Choose Edit on ${gaps.length === 1 ? "the row" : "each row"} marked Missing details to fill them in.</p>` : ""}
       <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted.</p>
       ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th>Terms</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
@@ -283,6 +286,28 @@ const partyContact = p => p ? [...addrLines(p.bill), p.email || "", p.phone || "
 // Reads the address fields of the add form (ids np-b-street …, np-s-street …).
 const addrRead = pre => { const a = {}; for (const [k] of ADDR_F){ const el = $("#" + pre + k), v = el ? el.value.trim() : ""; if (v) a[k] = v; } return a; };
 const emailOk = v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+// The details every customer and vendor must have (the same as the New customer and New vendor form asks for).
+// Channel isn't listed: blank already means Wholesale.
+function partyGaps(p){
+  const g = [];
+  if (!String(p.name || "").trim()) g.push("name");
+  if (!termsOk(p)) g.push("terms");
+  if (!String(p.email || "").trim() || !emailOk(p.email)) g.push("email");
+  if (addrMissing(p.bill)) g.push("bill to address");
+  if (p.ship && addrMissing(p.ship)) g.push("ship to address");
+  return g;
+}
+function partyProblem(p){
+  const w = p.kind === "vendor" ? "vendor" : "customer";
+  if (!String(p.name || "").trim()) return `Enter the ${w}’s name.`;
+  if (!termsOk(p)) return "Choose the payment terms.";
+  if (!String(p.email || "").trim()) return `Enter the ${w}’s email address.`;
+  if (!emailOk(p.email)) return `“${p.email}” doesn’t look like an email address. Check it and try again.`;
+  if (addrMissing(p.bill)) return `Fill in the bill to address: the ${addrMissing(p.bill)} ${addrMissing(p.bill).includes(" and ") ? "are" : "is"} missing.`;
+  if (p.ship && addrMissing(p.ship)) return `Fill in the ship to address, or tick Same as the bill to address: the ${addrMissing(p.ship)} ${addrMissing(p.ship).includes(" and ") ? "are" : "is"} missing.`;
+  return "";
+}
+const gapList = g => g.length < 2 ? g.join("") : g.slice(0, -1).join(", ") + " and " + g[g.length - 1];
 function addParty(sub){
   const S = SUBS[sub], w = S.party.toLowerCase(), f = id => ($("#" + id) || {value:""}).value.trim();
   const name = f("np-name"), termsSel = f("np-terms-sel"), tt = termsSel === "custom" ? f("np-terms") : termsSel, terms = Number(tt), email = f("np-email"), phone = f("np-phone"), channel = sub === "ar" ? f("np-channel") : "";

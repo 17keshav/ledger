@@ -146,7 +146,7 @@ table.lines td.amt{text-align:right;white-space:nowrap}
 .x:hover{color:var(--red)}
 .form-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
 .form-foot .msg{margin-right:auto;font-size:.87rem;font-weight:600}
-.msg.ok{color:var(--accent)} .msg.bad{color:var(--red)}
+.msg.ok{color:var(--accent)} .msg.bad{color:var(--red)} .msg.warn{color:var(--warn)}
 .ent-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
 .ent-head input{flex:1;min-width:160px;max-width:300px}
 .entry{border-top:1px solid var(--rule);padding:12px 0}
@@ -830,3 +830,5 @@ dialog:has(.doc-view){max-width:min(940px,96vw);width:940px}
   body.print-doc .doc-paper{border:0;box-shadow:none;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 #np-terms-wrap[hidden]{display:none}
+.imp-reject{border:1px solid var(--red);border-left-width:4px;background:color-mix(in srgb,var(--red) 7%,transparent);border-radius:8px;padding:10px 12px;margin:8px 0}
+.imp-reject strong{color:var(--red)} .imp-reject ul{margin:6px 0 0;padding-left:20px}

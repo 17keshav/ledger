@@ -253,7 +253,8 @@ function buildJournal(){
   for (const g of groups) if (g.status === "ok"){
     for (const l of g.lines){
       const sub = l.acct && l.acct.sub;
-      if (!sub || !l.party) continue;
+      if (!l.party) continue;
+      if (!sub){ if (!books.parties.some(p => keyOf(p.name) === keyOf(l.party))) g.probs.push(`There’s no customer or vendor named ${l.party}. Add them on the Receivables or Payables page first, or clear the name`); continue; }
       const f = partyFor(SUBS[sub].kind, l.party);
       if (f) Object.assign(l, f); else g.probs.push(partyMissing(SUBS[sub].kind, l.party).replace(/\.$/, ""));
     }
@@ -402,7 +403,7 @@ function renderImport(){
   const unk = Object.entries(imp.unknown).filter(([k]) => imp.lines.some(l => l.key === k)), np = Object.values(r.newParties);
   const shown = [...bad, ...ok, ...dup], LIMIT = 200;
   const noun = n => isJ ? (n === 1 ? "entry" : "entries") : type === "ar" ? (n === 1 ? "invoice" : "invoices") : (n === 1 ? "bill" : "bills");
-  const pill = g => g.status === "ok" ? `<span class="pill">Ready</span>` : g.status === "dup" ? `<span class="pill dup">Already imported</span>` : `<span class="pill bad">Skipped</span>`;
+  const pill = g => g.status === "ok" ? `<span class="pill">Ready</span>` : g.status === "dup" ? `<span class="pill dup">Already imported</span>` : `<span class="pill bad">Problem</span>`;
   const probs = g => g.probs.length ? `<div class="prob">${esc(g.probs.join(". "))}</div>` : "";
   const rows = shown.slice(0, LIMIT).map(g => isJ
     ? `<tr><td>${pill(g)}</td><td>${esc(g.no || "Auto")}</td><td>${g.date ? fmtDate(g.date,true) : esc(g.rawDate || "–")}</td><td>${esc(g.memo || "No description")}${probs(g)}</td><td class="amt">${g.lines.length}</td><td class="amt">${money(g.total)}</td></tr>`
@@ -411,15 +412,17 @@ function renderImport(){
   const npC = np.filter(p => p.kind === "customer"), npV = np.filter(p => p.kind === "vendor");
   dlg.innerHTML = head(`Review ${IMP_TYPES[type].toLowerCase()}`) + `<div class="dlg-body" data-step="2">
     <p class="imp-summary">${esc(imp.source)}: ${G.length} ${noun(G.length)} from ${imp.lines.length} rows</p>
-    <p class="hint" style="margin:0">${ok.length} ready to import${dates.length ? `, dated ${fmtDate(dates[0],true)} to ${fmtDate(dates[dates.length-1],true)}` : ""}.
-      ${dup.length ? `${dup.length} ${dup.length === 1 ? "is" : "are"} already in your books and will be skipped. ` : ""}${bad.length ? `${bad.length} ${bad.length === 1 ? "has a problem" : "have problems"} and will be skipped; they’re listed first below.` : ""}</p>
+    ${bad.length ? `<div class="imp-reject" role="alert"><strong>This file can’t be imported.</strong> ${bad.length} ${bad.length === 1 ? noun(1) + " has a problem" : noun(2) + " have problems"}, and nothing is imported until every one is fixed. Correct the file, then choose it again with “Choose a different file”.
+      <ul>${bad.slice(0, 5).map(g => `<li>${esc([isJ ? (g.no ? `Entry ${g.no}` : g.memo || "An entry") : `${type === "ar" ? "Invoice" : "Bill"} ${g.no || "with no number"}`, g.probs.join(". ")].join(": "))}.</li>`).join("")}</ul>${bad.length > 5 ? `<p style="margin:0">And ${bad.length - 5} more, listed first below.</p>` : ""}</div>` : ""}
+    <p class="hint" style="margin:0">${bad.length ? "" : `${ok.length} ready to import${dates.length ? `, dated ${fmtDate(dates[0],true)} to ${fmtDate(dates[dates.length-1],true)}` : ""}. `}
+      ${dup.length ? `${dup.length} ${dup.length === 1 ? "is" : "are"} already in your books and will be skipped.` : ""}</p>
     <div class="opts">
       ${imp.ambiguous ? `<label>Dates like 03/04 mean <select data-imp="order"><option value="mdy" ${imp.order==="mdy"?"selected":""}>March 4 (month first)</option><option value="dmy" ${imp.order==="dmy"?"selected":""}>3 April (day first)</option></select></label>` : ""}
       ${isJ ? `<label><input type="radio" name="imp-mode" data-imp="mode" value="add" ${imp.mode==="add"?"checked":""}> Add to existing entries</label>
       <label><input type="radio" name="imp-mode" data-imp="mode" value="replace" ${imp.mode==="replace"?"checked":""}> Replace all ${books.entries.length} existing entries</label>` : ""}
     </div>
     ${unk.length ? `<h3>Accounts not in your chart of accounts</h3>
-      <p class="hint" style="margin:2px 0 6px">These will be created with the details below. Untick any you don’t want; ${noun(2)} that use them will be skipped.</p>
+      <p class="hint" style="margin:2px 0 6px">These will be created with the details below. If you untick one, the ${noun(2)} that use it have a problem and the file can’t be imported.</p>
       <div class="st-wrap"><table class="ledger"><thead><tr><th>Create</th><th>In file</th><th class="amt">Lines</th><th>Code</th><th>Name</th><th>Category</th></tr></thead><tbody>
       ${unk.map(([k,u]) => `<tr><td>${u.bad ? "" : `<input type="checkbox" data-imp="create" data-key="${esc(k)}" ${u.create?"checked":""} aria-label="Create ${esc(u.label)}">`}</td><td>${esc(u.label)}${u.bad ? `<div class="prob">Not a 5-digit code</div>` : ""}</td><td class="amt">${u.count}</td>
         <td>${esc(u.code)}</td>
@@ -429,8 +432,6 @@ function renderImport(){
     ${Object.keys(r.newLocs).length ? `<p class="hint">New locations to add: ${esc(Object.values(r.newLocs).map(dimLabel).join(", "))}.</p>` : ""}
     ${Object.keys(r.newDepts).length ? `<p class="hint">New departments to add: ${esc(Object.values(r.newDepts).map(dimLabel).join(", "))}.</p>` : ""}
     ${isJ && G.some(g => g.status === "ok" && g.icAdded) ? `<p class="hint">${G.filter(g => g.status === "ok" && g.icAdded).length} entries move amounts between locations, so intercompany receivable and payable lines will be added to keep each location in balance.</p>` : ""}
-    ${r.missingNames.size ? `<p class="hint">These names aren’t customers or vendors, so those lines will have no name: ${esc([...r.missingNames].slice(0,12).join(", "))}${r.missingNames.size > 12 ? "…" : ""}.</p>` : ""}
-    ${np.length ? `<p class="hint">${npC.length ? `New customers to add: ${esc(names(npC))}. ` : ""}${npV.length ? `New vendors to add: ${esc(names(npV))}. ` : ""}You can change their payment terms on the Receivables and Payables tabs.</p>` : ""}
     ${r.unassigned ? `<p class="hint">${r.unassigned} receivables or payables ${r.unassigned === 1 ? "line has" : "lines have"} no customer or vendor and will show as not assigned in the subledger.</p>` : ""}
     <h3>${isJ ? "Entries" : type === "ar" ? "Invoices" : "Bills"}</h3>
     <div class="st-wrap"><table class="ledger"><thead><tr>${isJ
@@ -439,7 +440,7 @@ function renderImport(){
     ${shown.length > LIMIT ? `<p class="hint">Showing the first ${LIMIT} of ${shown.length}.</p>` : ""}
   </div>
   <div class="dlg-foot"><button class="btn" data-act="imp-back">Choose a different file</button>
-    <button class="btn primary" data-act="imp-go" ${ok.length ? "" : "disabled"}>${imp.mode === "replace" && isJ ? `Replace with ${ok.length} ${noun(ok.length)}` : `Import ${ok.length} ${noun(ok.length)}`}</button></div>`;
+    <button class="btn primary" data-act="imp-go" ${ok.length && !bad.length ? "" : "disabled"}>${bad.length ? "Fix the file to import" : imp.mode === "replace" && isJ ? `Replace with ${ok.length} ${noun(ok.length)}` : `Import ${ok.length} ${noun(ok.length)}`}</button></div>`;
   const nb = dlg.querySelector(".dlg-body"); if (nb) nb.scrollTop = keep;
 }
 async function readFile(file){
@@ -464,7 +465,8 @@ async function readFile(file){
 }
 function doImport(btn){
   const type = imp.type, r = buildImport(), okG = r.groups.filter(g => g.status === "ok");
-  if (!okG.length) return;
+  // All or nothing: one row with a problem stops the whole file.
+  if (!okG.length || r.groups.some(g => g.status === "bad")) return;
   const replaced = type === "je" && imp.mode === "replace";
   if (replaced && !armed(btn)) return;
   const created = {};
