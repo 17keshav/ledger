@@ -365,6 +365,25 @@ const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).vi
 // Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
 // the custom report builder keeps what's being built.
 function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy"]) ui[k] = null; setPreset("month"); }
+/* Moving to another page from the sidebar leaves every page to open fresh next time: forms and changes not yet saved
+   are dropped (a customer, vendor or settings row being edited goes back to how it was when Edit was chosen), and each
+   page lands on its default tab. Reports reset through reportDefaults. Saved work is untouched. */
+const LEAVE_KEYS = ["draft", "doc", "docDone", "docView", "docShown", "docQ", "docFilter", "subView", "partyMsg", "partyOpen", "pEdit", "pInact", "rowEd", "cash", "pp", "ppMsg", "wo",
+  "fo", "folds", "itemOpen", "itemMsg", "itemCatNew", "itemUnitNew", "itemCollNew", "itemLicNew", "itemCatMsg", "itemCollMsg", "licMsg", "licTermMsg", "unitMsg", "dimMsg", "accMsg",
+  "faForm", "faFormMsg", "faMsg", "faCatMsg", "faTab", "recForm", "recMsg", "rec", "bank", "bankTab", "bankShown", "budEdit", "budId", "budNew", "budMsg", "budUp", "tax", "cf",
+  "brandMsg", "lockMsg", "lockPick", "restore", "rcptMsg", "svMsg", "svNew", "mg", "rc", "ver", "dep", "bp", "tm", "prj", "pay", "ord", "inv", "invShown", "close", "rem", "stmt",
+  "sl", "audShown", "audQ", "audK", "collAll", "notice", "calDraft", "hc", "docQ"];
+function leaveModule(){
+  let changed = false;
+  const E = ui.pEdit, p = E && partyById(E.id);
+  if (p && E.snap && JSON.stringify(p) !== JSON.stringify(E.snap)){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); changed = true; }
+  if (ui.rowEd){ rowEdCancel(); changed = true; }
+  dropCash(); dropDraft();
+  if (ui.doc && ui.doc.att) dropAtts(ui.doc.att, (savedEntry({id:ui.doc.id}) || {}).att);
+  for (const k of LEAVE_KEYS) delete ui[k];
+  ui.filter = ""; ui.shown = 60; ui.flashId = null; ui.draft = null;
+  if (changed) persist();
+}
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets

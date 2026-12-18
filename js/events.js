@@ -27,7 +27,7 @@ document.addEventListener("click", ev => {
   if (b.closest("#dv-acts") && ["rec-new", "rev-open"].includes(act)) closeDlg("#ledger");
   const rp = b.closest(".row-pop"); if (rp) setTimeout(() => { if (!b.dataset.armed && rp.isConnected && rp.matches(":popover-open")) rp.hidePopover(); }, 0);
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
-  if (act === "sv-open"){ svOpen(b.dataset.id); return; }
+  if (act === "sv-open"){ const sv = (books.savedViews || []).find(x => x.id === b.dataset.id); if (sv && sv.view !== ui.view) leaveModule(); svOpen(b.dataset.id); return; }
   if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
   if (act === "j-open"){ closeTabMenus(); navOpen(false); jOpen(); return; }
   if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
@@ -152,7 +152,7 @@ document.addEventListener("click", ev => {
 
   if (act === "side-collapse"){ setSideMini(!sideMini()); return; }
   if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
-  if (act === "go"){ closeTabMenus(); navOpen(false); ui.addingCompany = false; if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
+  if (act === "go"){ closeTabMenus(); navOpen(false); ui.addingCompany = false; if (books && b.dataset.view !== ui.view) leaveModule(); if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }

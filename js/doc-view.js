@@ -71,8 +71,8 @@ function docView(id){
   const V = docViewData(id); if (!V) return;
   ui.docView = id;
   const {e, DD, p} = V, B = brand(), acc = brandAcc(), pays = docPayments(V);
-  // SKU, Qty and Unit price always show; lines without an item leave them blank.
-  const extra = [["sku", "SKU", ""], ["qty", "Qty", "amt"], ["price", "Unit price", "amt"]];
+  // SKU (first), Qty and Unit price always show; lines without an item leave them blank.
+  const extra = [["qty", "Qty", "amt"], ["price", "Unit price", "amt"]];
   const ship = V.ar && !V.credit ? partyShipLines(p) : [];
   const sum = (k, v, cls = "") => `<tr class="${cls}"><td>${esc(k)}</td><td class="amt">${curFmt(v)}</td></tr>`;
   const totals = [
@@ -87,8 +87,8 @@ function docView(id){
         ${e.memo ? `<div class="dp-memo">${esc(e.memo)}</div>` : ""}</div>
       <table class="dp-meta"><tbody>${V.meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="amt">${esc(v)}</td></tr>`).join("")}</tbody></table>
     </div>
-    <table class="dp-lines"><thead><tr><th>Description</th>${extra.map(c => `<th class="${c[2]}">${c[1]}</th>`).join("")}<th class="amt">Amount</th></tr></thead>
-      <tbody>${V.lines.map(l => `<tr><td>${esc(l.desc)}</td>${extra.map(c => `<td class="${c[2]}${c[0] === "sku" ? " dp-m" : ""}">${esc(l[c[0]])}</td>`).join("")}<td class="amt">${NF.format(l.amt / 100)}</td></tr>`).join("") || `<tr><td colspan="${extra.length + 2}" class="dp-m">No lines</td></tr>`}</tbody></table>
+    <table class="dp-lines"><thead><tr><th>SKU</th><th>Description</th>${extra.map(c => `<th class="${c[2]}">${c[1]}</th>`).join("")}<th class="amt">Amount</th></tr></thead>
+      <tbody>${V.lines.map(l => `<tr><td class="dp-m">${esc(l.sku)}</td><td>${esc(l.desc)}</td>${extra.map(c => `<td class="${c[2]}">${esc(l[c[0]])}</td>`).join("")}<td class="amt">${NF.format(l.amt / 100)}</td></tr>`).join("") || `<tr><td colspan="${extra.length + 3}" class="dp-m">No lines</td></tr>`}</tbody></table>
     <table class="dp-tot"><tbody>${totals}</tbody></table>
     ${String(B.note || "").trim() ? `<p class="dp-note">${esc(B.note)}</p>` : ""}
   </div>`;
