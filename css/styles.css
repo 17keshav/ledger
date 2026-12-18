@@ -853,3 +853,46 @@ tr.p-inactive td{color:var(--muted)}
 .rep-card button.fav.on{color:var(--accent)}
 .side-pop{max-width:calc(100vw - 16px)}
 .page-crumb{flex-basis:100%;text-align:left;font-size:.87rem;margin-bottom:-8px;width:auto}
+/* Home: expense breakdown donuts. Slice colours are the validated categorical palette in fixed order (light and dark steps),
+   then grey for Other; text stays in the text colours. */
+.exb{--ex1:#257de0;--ex2:#f47230;--ex3:#00b894;--ex4:#f2a600;--ex5:#ee7fac;--ex6:#008a17;--exo:#8c9590}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .exb{--ex1:#338ced;--ex2:#e76624;--ex3:#00a888;--ex4:#d28e05;--ex5:#e24d8b;--ex6:#0aac23;--exo:#6f7c76}}
+:root[data-theme="dark"] .exb{--ex1:#338ced;--ex2:#e76624;--ex3:#00a888;--ex4:#d28e05;--ex5:#e24d8b;--ex6:#0aac23;--exo:#6f7c76}
+.exb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.exb-head h2{margin:0}
+.exb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
+@media (max-width:900px){.exb-grid{grid-template-columns:1fr}}
+.exb-chart h3{margin:0 0 8px;font-size:.95rem}
+.exb-body{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.exb-donut{position:relative;width:170px;height:170px;flex:none}
+.exb-donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.exb-arc{fill:none;stroke-width:24;cursor:pointer;transition:opacity .12s}
+.exb-arc.s1,.exb-sw.s1{stroke:var(--ex1);background:var(--ex1)} .exb-arc.s2,.exb-sw.s2{stroke:var(--ex2);background:var(--ex2)}
+.exb-arc.s3,.exb-sw.s3{stroke:var(--ex3);background:var(--ex3)} .exb-arc.s4,.exb-sw.s4{stroke:var(--ex4);background:var(--ex4)}
+.exb-arc.s5,.exb-sw.s5{stroke:var(--ex5);background:var(--ex5)} .exb-arc.s6,.exb-sw.s6{stroke:var(--ex6);background:var(--ex6)}
+.exb-arc.oth,.exb-sw.oth{stroke:var(--exo);background:var(--exo)}
+.exb-hl .exb-arc:not(.on){opacity:.3}
+.exb-mid{position:absolute;inset:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;line-height:1.2}
+.exb-mid-n{font-size:.72rem;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exb-mid-v{font-size:.98rem;font-variant-numeric:tabular-nums}
+.exb-mid-p{font-size:.75rem;color:var(--muted)}
+.exb-legend{list-style:none;margin:0;padding:0;flex:1;min-width:220px}
+.exb-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto 3.4em;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:6px;padding:5px 6px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+span.exb-row{cursor:default}
+.exb-row:hover,.exb-row.on,.exb-row:focus-visible{background:var(--hl)}
+.exb-sw{width:12px;height:12px;border-radius:3px}
+.exb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.exb-v{font-variant-numeric:tabular-nums}
+.exb-p{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:.86rem}
+/* Home: hide amounts for screen sharing */
+.home-bar{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:-6px 0 2px}
+.home-priv{display:inline-flex;align-items:center;gap:6px}
+.home-priv[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p){filter:blur(7px);user-select:none}
+.home.private :is(.hc-tip,.hc-table){display:none !important}
+@media print{.home.private :is(.kpi-v,.kpi-d,.kpi-s,.kpi-spark,.home-att b,.hc-y,.hc-bars,.recent b,.exb-head .hint,.exb-donut,.exb-v,.exb-p){visibility:hidden}}
+/* Expense breakdown: legend under the donut when its column is narrow */
+.exb-chart{container-type:inline-size}
+@container (max-width:560px){.exb-body{flex-direction:column;align-items:stretch}.exb-donut{align-self:center}.exb-legend{min-width:0}}
+.exb-mid-n{display:block;width:100%}
+.exb-mid{inset:38px}

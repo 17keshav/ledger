@@ -34,6 +34,10 @@ function homePeriods(){
 const homeShortLabel = (m) => cal().type === "retail" ? `P${m.n}` : new Date(utc(m.start)).toLocaleDateString("en-US", {month:"short", timeZone:"UTC"});
 const homeNum = c => c < 0 ? `(${NF.format(-c/100)})` : NF.format(c/100);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// Hide amounts: a choice for this browser that blurs every figure and chart on Home, for sharing a screen.
+const HOME_PRIV_KEY = "ledger-hide-amounts";
+function homePrivate(){ try { return localStorage.getItem(HOME_PRIV_KEY) === "1"; } catch (e){ return false; } }
+function homePrivSet(on){ try { if (on) localStorage.setItem(HOME_PRIV_KEY, "1"); else localStorage.removeItem(HOME_PRIV_KEY); } catch (e){} }
 
 function homeChart(per){
   const top = Math.max(1, ...per.map(p => Math.max(p.inc, p.exp, 0)));
@@ -132,7 +136,12 @@ function renderHome(){
     return `<li><button data-act="edit" data-id="${e.id}" aria-label="Open ${esc(e.no)} in the journal"><span class="d">${fmtDate(e.date, true)}</span><span class="no">${esc(e.no)}</span><span class="m">${esc(e.memo || "")}</span><b>${cur(amt)}</b></button></li>`;
   }).join("");
 
-  return `<div class="home">
+  const priv = homePrivate();
+  return `<div class="home${priv ? " private" : ""}">
+    <div class="home-bar"><button class="btn home-priv" data-act="home-priv" aria-pressed="${priv}" title="${priv ? "Show the amounts and charts again" : "Blur every amount and chart on Home, for when your screen is shared"}">${priv
+      ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Show amounts`
+      : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>Hide amounts`}</button>
+      ${priv ? `<span class="hint">Amounts are hidden on Home, in this browser.</span>` : ""}</div>
     <div class="home-kpis">${kpis}</div>
     <div class="home-row">
       <section class="panel"><h2>Needs attention</h2>${attList}</section>
@@ -140,7 +149,8 @@ function renderHome(){
         <h3 style="margin:16px 0 8px">Favourites</h3>${favReports().length + svList().length ? `<div class="home-actions">${favReports().sort((a, b) => nameCmp(pageName(a), pageName(b))).map(v => `<button class="btn" data-act="go" data-view="${v}">★ ${esc(pageName(v))}</button>`).join("")}${svSorted().map(s => `<button class="btn" data-act="sv-open" data-id="${s.id}" title="${esc(VIEWS[s.view])}">▤ ${esc(s.name)}</button>`).join("")}</div>` : `<p class="hint" style="margin:0">Star a page under Create, Reports or Settings in the sidebar, or save a report view, to add it here.</p>`}</section>
     </div>
     <section class="panel"><h2>Income and expenses, last ${per.length} fiscal periods</h2><p class="hint">Select a period to open its profit and loss.</p>${homeChart(per)}</section>
-    <section class="panel"><h2>Recent entries</h2>${recent ? `<ul class="recent">${recent}</ul>` : emptyState("No entries yet", "Your latest entries, invoices and bills will show here.", `<button class="btn primary" data-act="home" data-v="journal">New journal entry</button><button class="btn" data-act="home" data-v="new-inv">New invoice</button>`)}</section>
+    ${homeExpenses()}
+    <details class="panel fold" data-fold="home-recent" ${foldOpen("home-recent") ? "open" : ""}><summary><h2>Recent entries</h2><span class="hint">The latest ${Math.min(8, books.entries.length)} by date</span></summary>${recent ? `<ul class="recent">${recent}</ul>` : emptyState("No entries yet", "Your latest entries, invoices and bills will show here.", `<button class="btn primary" data-act="home" data-v="journal">New journal entry</button><button class="btn" data-act="home" data-v="new-inv">New invoice</button>`)}</details>
   </div>`;
 }
 

@@ -165,6 +165,10 @@ document.addEventListener("click", ev => {
     ui.addingCompany = false; if (books && gv !== ui.view) leaveModule();
     if (gsub){ if (books && isReport(gv)) reportDefaults(); pageSub(gv, gsub); go(gv); return; } if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
+  else if (act === "home-priv"){ const on = !homePrivate(); homePrivSet(on); render(); const f = document.querySelector('[data-act="home-priv"]'); if (f) f.focus(); setStatus(on ? "Amounts are hidden on Home." : "Amounts are showing on Home."); }
+  else if (act === "exb-per"){ ui.exbPer = b.dataset.v; render(); const f = document.querySelector(`[data-act="exb-per"][data-v="${b.dataset.v}"]`); if (f) f.focus(); }
+  else if (act === "exb-gl"){ const a = acctById(b.dataset.id); if (!a) return; ui.gl = {ids:[a.id], label:acctLabel(a), from:b.dataset.from, to:b.dataset.to, q:"", back:"home", restore:{loc:ui.loc, dept:ui.dept, cmp:ui.cmp}}; ui.loc = ""; ui.dept = ""; ui.cmp = ""; go("general-ledger"); }
+  else if (act === "exb-dept"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; ui.loc = ""; ui.cmp = ""; ui.dept = b.dataset.id || ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
   else if (act === "co-cancel"){ ui.addingCompany = false; ui.setup = null; render(); }
