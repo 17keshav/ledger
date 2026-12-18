@@ -90,9 +90,10 @@ function cfPanel(){
   const C = ui.cf || {}, list = cfAll();
   return `<section class="panel stack" id="cf-panel"><h2>Custom fields</h2>
     <p class="hint" style="margin:0">Extra fields, such as a PO number or a sales rep, on invoices and bills, customers, vendors or items. They show on their forms, on PDFs when ticked, and as columns and filters in custom reports.</p>
-    ${list.length ? `<table class="rat-acct"><tbody>${list.map(f => `<tr><td class="l"><input data-cfd="name" data-id="${f.id}" value="${esc(f.name)}" aria-label="Field name"></td><td>${esc(CF_ON[f.on])}</td>
+    ${list.length ? `<table class="rat-acct"><tbody>${list.map(f => rowEdOn("cfd", f.id) ? `<tr class="row-ed"><td class="l"><input data-cfd="name" data-id="${f.id}" value="${esc(f.name)}" aria-label="Field name"></td><td>${esc(CF_ON[f.on])}</td>
       <td>${f.on === "item" ? "" : `<label class="inline check" style="white-space:nowrap"><input type="checkbox" data-cfd="pdf" data-id="${f.id}" ${f.pdf ? "checked" : ""}> On PDFs</label>`}</td>
-      <td class="amt"><button class="x" data-act="cf-del" data-id="${f.id}" aria-label="Delete ${esc(f.name)}" title="Deletes the field and its values">×</button></td></tr>`).join("")}</tbody></table>` : ""}
+      ${rowEdCell("cfd", f.id, f.name)}</tr>` : `<tr><td class="l">${esc(f.name)}</td><td>${esc(CF_ON[f.on])}</td><td>${f.on === "item" ? "" : f.pdf ? "On PDFs" : `<span class="hint">Not on PDFs</span>`}</td>
+      ${rowEdCell("cfd", f.id, f.name, [rmItem("cf-del", f.id, "Delete", `title="Deletes the field and its values"`, "danger")])}</tr>`).join("")}</tbody></table>` : ""}
     <div class="row"><input data-cfn="name" value="${esc(C.name || "")}" placeholder="New field, such as PO number" aria-label="New field name" style="flex:1;min-width:160px">
       <select data-cfn="on" aria-label="Field is on">${Object.entries(CF_ON).map(([k, v]) => `<option value="${k}" ${(C.on || "doc") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       <button class="btn" data-act="cf-add">Add field</button></div>

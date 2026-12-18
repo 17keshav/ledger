@@ -529,11 +529,11 @@ function itemCatsPanel(){
   const m = ui.itemCatMsg;
   return `<section class="panel stack">
     <h2>Item categories <span class="hint">(${cats.length})</span></h2>
-    <p class="hint" style="margin:0">Every item belongs to a category. Rename a category here to change it on all its items. A category can be deleted once no item uses it.</p>
+    <p class="hint" style="margin:0">Every item belongs to a category. Rename a category here to change it on all its items; Cancel puts the old name back. A category can be deleted once no item uses it.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New category${REQ}</span><input id="icat-new" placeholder="For example, Coffee"></label><button class="btn primary" data-act="icat-add">Add category</button></div>
-    ${cats.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${cats.map(c => `<tr><td><input class="nm" data-icat="${esc(c)}" value="${esc(c)}" aria-label="Category name"></td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      <td>${used.get(keyOf(c)) ? "" : `<button class="x" data-act="icat-del" data-name="${esc(c)}" aria-label="Delete ${esc(c)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
+    ${cats.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${cats.map(c => `${rowEdTr("icat", c)}<td>${rowEdOn("icat", c) ? `<input class="nm" data-icat="${esc(c)}" value="${esc(c)}" aria-label="Category name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
+      ${rowEdCell("icat", c, c, [used.get(keyOf(c)) ? "" : rmItem("icat-del", "", "Delete", `data-name="${esc(c)}"`, "danger")], "Rename")}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
   </section>`;
 }
 function itemCatRename(old, v){
@@ -542,6 +542,7 @@ function itemCatRename(old, v){
   const other = itemCats().find(c => keyOf(c) === keyOf(v) && keyOf(c) !== keyOf(old));
   if (other){ ui.itemCatMsg = {bad:true, text:`There’s already a category called ${other}. Use a different name.`}; render(); return; }
   for (const x of items()) if (keyOf(x.cat) === keyOf(old)) x.cat = v;
+  rowEdRename("icat", old, v);
   books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(old)); books.itemCats.push(v);
   ui.itemCatMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
 }

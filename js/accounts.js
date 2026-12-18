@@ -18,6 +18,8 @@ function balancesAt(date){
   return bal;
 }
 const headersFor = cat => sortedAccounts().filter(h => h.header && secOf(h.cat) === secOf(cat));
+// What the Tracking column says for an account: its subledger, intercompany side or EBITDA add-back.
+const acctTrack = a => a.header ? "" : a.sub === "ar" ? "Customers" : a.sub === "ap" ? "Vendors" : a.ic ? `Intercompany ${CATS[a.cat].t === "asset" ? "receivable" : "payable"}` : a.ebitda && EBITDA_ROLES[a.ebitda] ? `EBITDA: ${EBITDA_ROLES[a.ebitda]}` : "";
 function renderAccounts(){
   const bal = balancesAt(TODAY);
   const used = new Set(); for (const e of books.entries) for (const l of e.lines) used.add(l.a);
@@ -32,7 +34,15 @@ function renderAccounts(){
   const rows = TYPES.map(([t,label]) => {
     const list = order.filter(x => CATS[x.a.cat].t === t);
     if (!list.length) return "";
-    return `<tr class="typehead"><td colspan="7">${label}</td></tr>` + list.map(({a, depth}) => `<tr class="${a.header ? "hrow" : ""}">
+    return `<tr class="typehead"><td colspan="7">${label}</td></tr>` + list.map(({a, depth}) => !rowEdOn("acc", a.id) ? `${rowEdTr("acc", a.id, a.header ? "hrow" : "")}
+      <td>${esc(a.code)}</td>
+      <td class="nm-ro" style="padding-left:${6 + depth*18}px" title="${esc(a.name)}">${a.header ? `<b>${esc(a.name)}</b>` : esc(a.name)}</td>
+      <td>${esc(CATS[a.cat].label)}</td>
+      <td>${a.header ? "Header account" : a.parent && acctById(a.parent) ? esc(acctLabel(acctById(a.parent))) : `<span class="hint">None</span>`}</td>
+      <td>${esc(acctTrack(a))}</td>
+      <td class="amt">${a.header ? `<strong>${money(bal[a.id]||0)}</strong>` : money(bal[a.id]||0)}</td>
+      ${rowEdCell("acc", a.id, `${a.code} ${a.name}`, [used.has(a.id) || hasKids.has(a.id) ? "" : rmItem("delacc", a.id, "Delete", "", "danger")])}
+    </tr>` : `<tr class="row-ed${a.header ? " hrow" : ""}">
       <td><input class="code" data-acc="code" data-id="${a.id}" value="${esc(a.code)}" inputmode="numeric" maxlength="5" aria-label="Code of ${esc(a.name)}" title="Edit the 5-digit code"></td>
       <td style="padding-left:${6 + depth*18}px"><input class="nm" data-acc="name" data-id="${a.id}" value="${esc(a.name)}" title="${esc(a.name)}" aria-label="Name of account ${esc(a.code)}"></td>
       <td><select data-acc="cat" data-id="${a.id}" aria-label="Category of account ${esc(a.code)}">${catOpts(a.cat)}</select></td>
@@ -42,14 +52,14 @@ function renderAccounts(){
       <td>${!a.header && subOk(a.cat) ? `<select data-acc="sub" data-id="${a.id}" aria-label="Subledger for account ${esc(a.code)}"><option value="">No subledger</option><option value="ar" ${a.sub==="ar"?"selected":""}>Customers</option><option value="ap" ${a.sub==="ap"?"selected":""}>Vendors</option><option value="ic" ${a.ic?"selected":""}>Intercompany ${CATS[a.cat].t === "asset" ? "receivable" : "payable"}</option></select>`
         : !a.header && CATS[a.cat].pl ? `<select data-acc="ebitda" data-id="${a.id}" aria-label="EBITDA add-back for account ${esc(a.code)}"><option value="">Not added back</option>${Object.entries(EBITDA_ROLES).map(([k,v]) => `<option value="${k}" ${a.ebitda===k?"selected":""}>EBITDA: ${v}</option>`).join("")}</select>` : ""}</td>
       <td class="amt">${a.header ? `<strong>${money(bal[a.id]||0)}</strong>` : money(bal[a.id]||0)}</td>
-      <td>${used.has(a.id) || hasKids.has(a.id) ? "" : `<button class="x" data-act="delacc" data-id="${a.id}" aria-label="Delete account ${esc(a.code)}">×</button>`}</td>
+      ${rowEdCell("acc", a.id, a.name)}
     </tr>`).join("");
   }).join("");
   const allHeaders = sortedAccounts().filter(h => h.header);
   return `<div class="acc-grid${accFull() ? " full" : ""}">
     <section class="panel">
       <div class="ent-head"><h2>Chart of accounts</h2>${downloads ? `<div class="row"><button class="btn" data-act="coa-xlsx">Download all (Excel)</button><button class="btn" data-act="coa-csv">Download CSV</button></div>` : ""}</div>
-      <p class="hint">Codes are 5 digits and editable: click a code to change it. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
+      <p class="hint">Choose Edit on a row to change its code, name, category, header or tracking; each change saves as you make it, and Cancel puts the account back as it was. Codes are 5 digits. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
       ${ui.accMsg ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.accMsg)}</p>` : ""}
       <div class="row" style="justify-content:flex-end;margin:0 0 6px"><span class="hint" style="margin-right:auto">Drag the edge of a column heading to make it wider or narrower.</span>${acctColsCustom() ? `<button class="linkish" data-act="acct-cols-reset">Reset column widths</button>` : ""}<button class="btn mini-btn" data-act="acct-full" aria-pressed="${accFull()}">${accFull() ? "Show side panels" : "Full-width table"}</button></div>
       <div class="st-wrap"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
@@ -72,7 +82,7 @@ function renderAccounts(){
 }
 // Column widths for the chart of accounts, in pixels, remembered in this browser.
 const ACCT_COL_NAMES = ["Code","Name","Category","Header","Tracking","Balance",""];
-const ACCT_COL_DEFAULT = [88, 240, 200, 240, 250, 120, 40], ACCT_COL_MIN = [64, 90, 90, 90, 90, 80, 40], ACCT_COL_KEY = "ledger-acct-cols";
+const ACCT_COL_DEFAULT = [88, 240, 200, 240, 250, 120, 150], ACCT_COL_MIN = [64, 90, 90, 90, 90, 80, 150], ACCT_COL_KEY = "ledger-acct-cols";
 let acctColsCache = null;
 function acctCols(){
   if (acctColsCache) return acctColsCache;
@@ -119,9 +129,10 @@ function categoriesPanel(){
     <h2>Categories</h2>
     <p class="hint" style="margin:0">A category decides where an account appears on the statements and cash flow. Add your own: each works like the built-in category you pick, and shows as its own group with a subtotal.</p>
     <table class="accts parties"><thead><tr><th>Category</th><th>Works like</th><th></th></tr></thead><tbody>
-      ${(books.categories || []).map(c => `<tr><td><input class="nm" data-catname="${c.id}" value="${esc(c.name)}" aria-label="Name of category ${esc(c.name)}"></td>
+      ${(books.categories || []).map(c => rowEdOn("cat", c.id) ? `<tr class="row-ed"><td><input class="nm" data-catname="${c.id}" value="${esc(c.name)}" aria-label="Name of category ${esc(c.name)}"></td>
         <td><select data-catbase="${c.id}" aria-label="What ${esc(c.name)} works like">${baseOpts(c.base)}</select></td>
-        <td>${used.has(c.id) ? "" : `<button class="x" data-act="delcat" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">×</button>`}</td></tr>`).join("")}
+        ${rowEdCell("cat", c.id, c.name)}</tr>` : `<tr><td>${esc(c.name)}</td><td>${esc(CATS[c.base] ? CATS[c.base].label : "")}</td>
+        ${rowEdCell("cat", c.id, c.name, [used.has(c.id) ? "" : rmItem("delcat", c.id, "Delete", "", "danger")])}</tr>`).join("")}
       ${BUILTIN.map(k => `<tr><td>${CATS[k].label}</td><td class="hint">${CAT_DESC[k]}</td><td></td></tr>`).join("")}
     </tbody></table>
     <div class="addrow" style="margin-top:4px"><label class="grow"><span class="lbl">New category${REQ}</span><input id="nc-name" placeholder="For example, Research and development"></label>

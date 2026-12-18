@@ -1,6 +1,15 @@
 "use strict";
 /* ---------- Basics ---------- */
 const $ = s => document.querySelector(s);
+/* Theme (Settings, Appearance): light, dark, or the device's setting, kept per browser in localStorage "ledger-theme".
+   The CSS follows data-theme on <html>; with none it follows prefers-color-scheme. index.html applies it before the page draws. */
+const THEMES = [["system", "Match this device"], ["light", "Light"], ["dark", "Dark"]];
+function themeGet(){ try { const t = localStorage.getItem("ledger-theme"); return t === "light" || t === "dark" ? t : "system"; } catch(e){ return "system"; } }
+function themeSet(t){
+  try { if (t === "light" || t === "dark") localStorage.setItem("ledger-theme", t); else localStorage.removeItem("ledger-theme"); } catch(e){}
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+}
+themeSet(themeGet());
 // Marks a field that must be filled in: a red asterisk, read out as "required".
 const REQ = `<span class="req" title="Required"><span aria-hidden="true">*</span><span class="sr-only"> (required)</span></span>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

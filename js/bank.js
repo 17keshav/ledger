@@ -299,9 +299,10 @@ function rulesPanel(){
     <h2>Rules</h2>
     <p class="hint" style="margin:0 0 10px">A line whose description contains the text is suggested for the account. Rules are checked before earlier lines are. Matching ignores capitals, numbers and punctuation.</p>
     ${rules.length ? `<div class="st-wrap"><table class="accts parties" style="min-width:520px"><thead><tr><th>Description contains</th><th>Post to</th><th></th></tr></thead><tbody>
-      ${rules.map(r => `<tr><td><input class="nm" data-rule="contains" data-id="${r.id}" value="${esc(r.contains)}" aria-label="Rule text"></td>
+      ${rules.map(r => rowEdOn("rule", r.id) ? `<tr class="row-ed"><td><input class="nm" data-rule="contains" data-id="${r.id}" value="${esc(r.contains)}" aria-label="Rule text"></td>
         <td><select data-rule="acct" data-id="${r.id}" style="width:100%" aria-label="Rule account">${accountOptions(r.acct)}</select></td>
-        <td><button class="x" data-act="bk-rule-del" data-id="${r.id}" aria-label="Delete rule ${esc(r.contains)}">×</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">No rules yet. Tick Remember on a line when you post it, or add one here.</p>`}
+        ${rowEdCell("rule", r.id, r.contains)}</tr>` : `<tr><td>${esc(r.contains)}</td><td>${acctById(r.acct) ? esc(acctLabel(acctById(r.acct))) : `<span class="hint">None</span>`}</td>
+        ${rowEdCell("rule", r.id, r.contains, [rmItem("bk-rule-del", r.id, "Delete", "", "danger")])}</tr>`).join("")}</tbody></table></div>` : `<p class="hint">No rules yet. Tick Remember on a line when you post it, or add one here.</p>`}
     <div class="addrow"><label class="grow"><span class="lbl">Description contains${REQ}</span><input id="bk-rule-text" placeholder="For example, TXU ENERGY"></label>
       <label><span class="lbl">Post to${REQ}</span><select id="bk-rule-acct">${accountOptions("")}</select></label><button class="btn" data-act="bk-rule-add">Add rule</button></div>
   </section>`;

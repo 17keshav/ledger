@@ -40,11 +40,14 @@ function faApplyCat(){
 function renderFaCats(){
   const used = new Set(faList().map(a => a.cat));
   const sel = (c, k) => `<select data-facat="${k}" data-id="${c.id}" aria-label="${esc(c.name)}: ${k}">${accountOptions(c[k])}</select>`;
-  const rows = faCats().map(c => `<tr><td><input class="nm" data-facat="name" data-id="${c.id}" value="${esc(c.name)}" aria-label="Category name"></td>
+  const ro = id => acctById(id) ? esc(acctLabel(acctById(id))) : `<span class="hint">None</span>`;
+  const rows = faCats().map(c => !rowEdOn("facat", c.id) ? `<tr><td>${esc(c.name)}</td><td class="amt">${c.life}</td><td>${ro(c.acct)}</td><td>${ro(c.accum)}</td><td>${ro(c.exp)}</td>
+      <td class="amt">${faList().filter(a => a.cat === c.id).length || ""}</td>
+      ${rowEdCell("facat", c.id, c.name, [used.has(c.id) ? "" : rmItem("fa-cat-del", c.id, "Delete", "", "danger")])}</tr>` : `<tr class="row-ed"><td><input class="nm" data-facat="name" data-id="${c.id}" value="${esc(c.name)}" aria-label="Category name"></td>
       <td class="amt"><input class="terms" inputmode="numeric" data-facat="life" data-id="${c.id}" value="${c.life}" aria-label="Useful life of ${esc(c.name)}, in months"></td>
       <td>${sel(c, "acct")}</td><td>${sel(c, "accum")}</td><td>${sel(c, "exp")}</td>
       <td class="amt">${faList().filter(a => a.cat === c.id).length || ""}</td>
-      <td>${used.has(c.id) ? "" : `<button class="x" data-act="fa-cat-del" data-id="${c.id}" aria-label="Delete ${esc(c.name)}">×</button>`}</td></tr>`).join("");
+      ${rowEdCell("facat", c.id, c.name)}</tr>`).join("");
   const m = ui.faCatMsg, kp = (m && m.keep) || {};
   return `<section class="panel stack">
     <h2>Asset categories</h2>

@@ -142,8 +142,8 @@ function itemCollsPanel(){
     <p class="hint" style="margin:0">An optional way to group items, such as a season or a product line. Rename one here to change it on all its items.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New collection${REQ}</span><input id="icoll-new" placeholder="For example, Holiday 2026"></label><button class="btn primary" data-act="icoll-add">Add collection</button></div>
-    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(c => `<tr><td><input class="nm" data-icoll="${esc(c)}" value="${esc(c)}" aria-label="Collection name"></td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      <td>${used.get(keyOf(c)) ? "" : `<button class="x" data-act="icoll-del" data-name="${esc(c)}" aria-label="Delete ${esc(c)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
+    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(c => `${rowEdTr("coll", c)}<td>${rowEdOn("coll", c) ? `<input class="nm" data-icoll="${esc(c)}" value="${esc(c)}" aria-label="Collection name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
+      ${rowEdCell("coll", c, c, [used.get(keyOf(c)) ? "" : rmItem("icoll-del", "", "Delete", `data-name="${esc(c)}"`, "danger")], "Rename")}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
   </section>`;
 }
 function itemCollRename(old, v){
@@ -152,6 +152,7 @@ function itemCollRename(old, v){
   const other = itemColls().find(c => keyOf(c) === keyOf(v) && keyOf(c) !== keyOf(old));
   if (other){ ui.itemCollMsg = {bad:true, text:`There’s already a collection called ${other}. Use a different name.`}; render(); return; }
   for (const x of items()) if (keyOf(x.coll) === keyOf(old)) x.coll = v;
+  rowEdRename("coll", old, v);
   books.itemColls = (books.itemColls || []).filter(c => keyOf(c) !== keyOf(old)); books.itemColls.push(v);
   ui.itemCollMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
 }
@@ -166,7 +167,12 @@ function licensorsPanel(){
       <label><span class="lbl">Wholesale royalty (%)</span><input id="lic-new-wr" inputmode="decimal" style="width:130px" placeholder="12"></label>
       <label><span class="lbl">Retail royalty (%)</span><input id="lic-new-rr" inputmode="decimal" style="width:130px" placeholder="8"></label>
       <button class="btn primary" data-act="lic-add">Add licensor</button></div>
-    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Wholesale royalty (%)</th><th class="amt">Retail royalty (%)</th><th class="amt">Advance paid</th><th class="amt">Yearly minimum</th><th>Vendor for bills</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(L => `<tr>
+    ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Wholesale royalty (%)</th><th class="amt">Retail royalty (%)</th><th class="amt">Advance paid</th><th class="amt">Yearly minimum</th><th>Vendor for bills</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(L => !rowEdOn("lic", L.name) ? `<tr>
+      <td><b>${esc(L.name)}</b></td><td class="amt">${roNone(fmtPct(L.wr))}</td><td class="amt">${roNone(fmtPct(L.rr))}</td>
+      <td class="amt">${L.adv ? money(L.adv, false) : `<span class="hint">None</span>`}</td><td class="amt">${L.mg ? money(L.mg, false) : `<span class="hint">None</span>`}</td>
+      <td>${esc(partyById(L.vendor) ? partyById(L.vendor).name : royVendorFor(L.name, true) ? royVendorFor(L.name, true).name : "New vendor, " + L.name)}</td>
+      <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
+      ${rowEdCell("lic", L.name, L.name, [used.get(keyOf(L.name)) ? "" : rmItem("lic-del", "", "Delete", `data-name="${esc(L.name)}"`, "danger")])}</tr>` : `<tr class="row-ed">
       <td><input class="nm" data-licname="${esc(L.name)}" value="${esc(L.name)}" aria-label="Licensor name"></td>
       <td class="amt"><input class="terms" data-licrate="wr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.wr))}" inputmode="decimal" aria-label="Wholesale royalty rate for ${esc(L.name)}"></td>
       <td class="amt"><input class="terms" data-licrate="rr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.rr))}" inputmode="decimal" aria-label="Retail royalty rate for ${esc(L.name)}"></td>
@@ -174,7 +180,7 @@ function licensorsPanel(){
       <td class="amt"><input class="terms" style="width:7em" data-licmoney="mg" data-name="${esc(L.name)}" value="${L.mg ? centsToInput(L.mg) : ""}" placeholder="None" inputmode="decimal" aria-label="Yearly minimum royalty for ${esc(L.name)}"></td>
       <td><select data-licvendor="${esc(L.name)}" aria-label="Vendor for ${esc(L.name)}’s royalty bills"><option value="">${esc(royVendorFor(L.name, true) ? royVendorFor(L.name, true).name + " (same name)" : "New vendor, " + L.name)}</option>${partiesOf("vendor").map(p => `<option value="${p.id}" ${p.id === L.vendor ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>
       <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
-      <td>${used.get(keyOf(L.name)) ? "" : `<button class="x" data-act="lic-del" data-name="${esc(L.name)}" aria-label="Delete ${esc(L.name)}">×</button>`}</td></tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
+      ${rowEdCell("lic", L.name, L.name)}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
   </section>`;
 }
 function licensorAddFromPanel(){
@@ -195,6 +201,7 @@ function licensorRename(old, v){
   const L = licRecord(old); L.name = v;
   for (const x of items()){ if (keyOf(x.licensor) === keyOf(old)) x.licensor = v; for (const h of x.rh || []) if (keyOf(h.licensor) === keyOf(old)) h.licensor = v; }
   for (const e of books.entries) if (e.roy && keyOf(e.roy.lic) === keyOf(old)) e.roy.lic = v;
+  rowEdRename("lic", old, v); rowEdRename("lterm", old, v);
   ui.licMsg = {text:`Renamed ${old} to ${v}.`}; persist(); render();
 }
 function licensorRate(name, k, val){

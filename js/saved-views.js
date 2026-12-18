@@ -108,14 +108,14 @@ function svRename(id, name){
 function renderSavedReports(){
   const list = svSorted(), R = ui.svr || {}, q = keyOf(R.q);
   const shown = list.filter(s => !q || keyOf(s.name).includes(q) || keyOf(VIEWS[s.view]).includes(q));
-  const rows = shown.map(s => `<tr><td class="l"><input class="nm" data-svr="name" data-id="${s.id}" value="${esc(s.name)}" aria-label="Name of the custom report ${esc(s.name)}"></td>
+  const rows = shown.map(s => `${rowEdTr("svr", s.id)}<td class="l">${rowEdOn("svr", s.id) ? `<input class="nm" data-svr="name" data-id="${s.id}" value="${esc(s.name)}" aria-label="Name of the custom report ${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
       <td class="l">${esc(VIEWS[s.view])}</td><td class="l">${esc(svDescribe(s))}</td><td>${s.at ? fmtDate(s.at, true) : "–"}</td>
-      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn primary" data-act="sv-open" data-id="${s.id}">Open</button>`, [...svExports(s.view).map((x, i) => rmItem("sv-exp", s.id, `Export to ${x[0]}`, `data-i="${i}"`)), rmItem("svr-del", s.id, "Delete", "", "danger")], `More actions for ${s.name}`)}</td></tr>`).join("");
+      ${rowEdOn("svr", s.id) ? rowEdCell("svr", s.id, s.name) : `<td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn primary" data-act="sv-open" data-id="${s.id}">Open</button>`, [rmItem("row-ed", s.id, "Rename", `data-k="svr"`), ...svExports(s.view).map((x, i) => rmItem("sv-exp", s.id, `Export to ${x[0]}`, `data-i="${i}"`)), rmItem("svr-del", s.id, "Delete", "", "danger")], `More actions for ${s.name}`)}</td>`}</tr>`).join("");
   const can = TAB_MENUS.find(m => m.id === "reports").views.filter(svCan);
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
     <section class="panel stack">
       <div class="ent-head"><h2>Custom reports <span class="hint">(${list.length})</span></h2></div>
-      <p class="hint" style="margin:0">Every report opens on its default view. To keep a set of dates and filters, open the report, set it up, and choose Save as custom report. A period such as This quarter stays current. Rename a report by typing over its name. Export one from its ⋯ menu, as Excel, CSV or PDF where its report offers them; the download uses today’s figures.</p>
+      <p class="hint" style="margin:0">Every report opens on its default view. To keep a set of dates and filters, open the report, set it up, and choose Save as custom report. A period such as This quarter stays current. Rename a report from its ⋯ menu. Export one from its ⋯ menu, as Excel, CSV or PDF where its report offers them; the download uses today’s figures.</p>
       ${R.msg ? `<p class="msg${R.msg.bad ? " bad" : " ok"}" style="margin:0">${esc(R.msg.text)}</p>` : ""}
       ${list.length ? shown.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">Name</th><th class="l">Based on</th><th class="l">Filters</th><th>Saved</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="hint">No custom reports match.</p>`
         : emptyState("No custom reports yet", "Open a report, choose its dates and filters, then Save as custom report. It will be listed here.", "")}

@@ -390,7 +390,11 @@ document.addEventListener("click", ev => {
   else if (act === "addparty") addParty(b.dataset.sub);
   else if (act === "delparty"){ if (!armed(b)) return; books.parties = books.parties.filter(p => p.id !== b.dataset.id); if (ui.pEdit && ui.pEdit.id === b.dataset.id) ui.pEdit = null; persist(); render(); }
   else if (act === "party-edit"){ const p = partyById(b.dataset.id); if (!p) return; ui.partyMsg = null; ui.pEdit = {sub:b.dataset.sub, id:p.id, snap:JSON.parse(JSON.stringify(p))}; render(); const n = document.querySelector(`#party-edit [data-party="name"]`); if (n){ n.focus(); n.scrollIntoView({block:"nearest"}); } }
-  else if (act === "party-done"){ const p = ui.pEdit && partyById(ui.pEdit.id); ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
+  else if (act === "theme-set"){ themeSet(b.dataset.v); render(); setStatus(`Theme: ${(THEMES.find(t => t[0] === themeGet()) || THEMES[0])[1].toLowerCase()}.`); }
+  else if (act === "row-ed"){ rowEdStart(b.dataset.k, b.dataset.id); render(); const f = document.querySelector("tr.row-ed input:not([type=checkbox]), tr.row-ed select"); if (f) f.focus(); }
+  else if (act === "row-ed-done"){ edFlush(); ui.rowEd = null; render(); }
+  else if (act === "row-ed-cancel"){ rowEdCancel(); render(); setStatus("No changes kept."); }
+  else if (act === "party-done"){ edFlush(); const p = ui.pEdit && partyById(ui.pEdit.id); ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
   else if (act === "party-undo"){ const E = ui.pEdit, p = E && partyById(E.id); ui.pEdit = null; if (p){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`No changes kept for ${p.name}.`}; persist(); } render(); }
   else if (act === "addparty-inline"){
     const i = +b.dataset.i, line = ui.draft.lines[i], name = (line.np || "").trim(), sub = subOf(line.a);
@@ -505,6 +509,15 @@ document.addEventListener("input", ev => {
   else if (t.dataset.s === "company" || t.dataset.s === "locs" || t.dataset.s === "depts"){ ui.setup[t.dataset.s] = t.value; }
   else if (t.hasAttribute("data-company")){ books.company = t.value || "My Company"; renameInReg(); renderTabs(); persist(); }
 });
+/* Done and Cancel on a row or panel being edited: pressing them mustn't move focus first, or the field's change event
+   would redraw the page before the click lands. Done saves the field still being typed in (edFlush). */
+document.addEventListener("mousedown", ev => {
+  if (ev.target.closest && ev.target.closest('[data-act="row-ed-done"],[data-act="row-ed-cancel"],[data-act="party-done"],[data-act="party-undo"]')) ev.preventDefault();
+});
+function edFlush(){
+  const a = document.activeElement;
+  if (a && a.matches("input:not([type=checkbox]),select,textarea") && a.closest("tr.row-ed,#party-edit")) a.dispatchEvent(new Event("change", {bubbles:true}));
+}
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.id === "np-ship-same"){ const d = $("#np-ship"); if (d) d.hidden = t.checked; if (!t.checked){ const s = $("#np-s-street"); if (s) s.focus(); } return; }

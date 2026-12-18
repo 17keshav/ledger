@@ -46,10 +46,12 @@ function renderSalesTax(){
   const used = new Set(); for (const e of books.entries) for (const l of e.lines){ if (l.tx) used.add(l.tx.r); if (l.txr) used.add(l.txr); }
   for (const x of [...books.locations, ...books.parties]) if (x.taxRate) used.add(x.taxRate);
   const liab = postable().filter(a => CATS[a.cat].t === "liability" && !a.sub && !a.ic);
-  const rows = taxRates().map(r => `<tr><td><input class="nm" data-taxr="name" data-id="${r.id}" value="${esc(r.name)}" aria-label="Name of ${esc(r.name)}"></td>
+  const rows = taxRates().map(r => !rowEdOn("tax", r.id) ? `<tr><td>${esc(r.name)}</td><td>${esc(partsText(r))}</td><td class="amt">${rateTotal(r)}%</td>
+    <td>${acctById(r.acct) ? esc(acctLabel(acctById(r.acct))) : `<span class="hint">None</span>`}</td>
+    ${rowEdCell("tax", r.id, r.name, [used.has(r.id) ? "" : rmItem("tax-del", r.id, "Delete", "", "danger")])}</tr>` : `<tr class="row-ed"><td><input class="nm" data-taxr="name" data-id="${r.id}" value="${esc(r.name)}" aria-label="Name of ${esc(r.name)}"></td>
     <td><input class="nm" data-taxr="parts" data-id="${r.id}" value="${esc(partsText(r))}" aria-label="Parts of ${esc(r.name)}"></td><td class="amt">${rateTotal(r)}%</td>
     <td><select data-taxr="acct" data-id="${r.id}" aria-label="Account for ${esc(r.name)}">${liab.map(a => `<option value="${a.id}" ${a.id === r.acct ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select></td>
-    <td>${used.has(r.id) ? "" : `<button class="x" data-act="tax-del" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>`}</td></tr>`).join("");
+    ${rowEdCell("tax", r.id, r.name)}</tr>`).join("");
   // Report
   const g = new Map(); let exempt = 0, taxedSales = 0;
   for (const e of books.entries){

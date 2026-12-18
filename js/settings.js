@@ -16,16 +16,16 @@ function renderDims(kind){
   const isLoc = kind === "loc", list = isLoc ? books.locations : books.departments;
   const word = isLoc ? "location" : "department", title = isLoc ? "Locations" : "Departments";
   const {st, fy} = dimStats(kind);
-  const rows = [...list].sort(byCodeStr).map(x => { const s = st[x.id] || {lines:0, last:"", rev:0, ni:0}; return `<tr>
-      <td><input class="terms" data-dimcode="${kind}" data-id="${x.id}" value="${esc(x.code)}" inputmode="numeric" maxlength="3" aria-label="Code of ${esc(x.name)}"></td>
-      <td><input class="nm" data-dim="${kind}" data-id="${x.id}" value="${esc(x.name)}" aria-label="Name of ${esc(x.name)}"></td>
+  const rows = [...list].sort(byCodeStr).map(x => { const s = st[x.id] || {lines:0, last:"", rev:0, ni:0}, on = rowEdOn(kind, x.id); return `${rowEdTr(kind, x.id)}
+      <td>${on ? `<input class="terms" data-dimcode="${kind}" data-id="${x.id}" value="${esc(x.code)}" inputmode="numeric" maxlength="3" aria-label="Code of ${esc(x.name)}">` : esc(x.code)}</td>
+      <td>${on ? `<input class="nm" data-dim="${kind}" data-id="${x.id}" value="${esc(x.name)}" aria-label="Name of ${esc(x.name)}">` : esc(x.name)}</td>
       <td class="amt">${s.lines.toLocaleString()}</td><td>${s.last ? fmtDate(s.last, true) : "–"}</td>
       <td class="amt">${money(s.rev)}</td><td class="amt">${money(s.ni)}</td>
-      <td>${s.lines || list.length === 1 || budUsesDim(x.id) ? "" : `<button class="x" data-act="deldim" data-kind="${kind}" data-id="${x.id}" aria-label="Delete ${esc(x.name)}">×</button>`}</td></tr>`; }).join("");
+      ${rowEdCell(kind, x.id, x.name, [s.lines || list.length === 1 || budUsesDim(x.id) ? "" : rmItem("deldim", x.id, "Delete", `data-kind="${kind}"`, "danger")])}</tr>`; }).join("");
   return `<div class="acc-grid">
     <section class="panel">
       <div class="ent-head"><h2>${title}</h2>${downloads ? `<div class="row"><button class="btn" data-act="dims-xlsx" data-kind="${kind}">Download (Excel)</button><button class="btn" data-act="dims-csv" data-kind="${kind}">Download CSV</button></div>` : ""}</div>
-      <p class="hint">Every journal line is tagged with a ${word}. Codes are 3 digits and editable, and no two locations or departments can share one. ${title} that have been used, in entries or in a budget, can’t be deleted. Revenue and net income are for ${fy.label} to date.</p>
+      <p class="hint">Every journal line is tagged with a ${word}. Choose Edit on a row to change its code or name; Cancel puts it back as it was. Codes are 3 digits, and no two locations or departments can share one. ${title} that have been used, in entries or in a budget, can’t be deleted. Revenue and net income are for ${fy.label} to date.</p>
       ${ui.dimMsg && ui.dimMsg.kind === kind ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.dimMsg.text)}</p>` : ""}
       <div class="st-wrap"><table class="accts"><thead><tr><th>Code</th><th>Name</th><th class="amt">Lines</th><th>Last used</th><th class="amt">Revenue, ${fy.label}</th><th class="amt">Net income, ${fy.label}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>
@@ -108,6 +108,10 @@ function renderSetup(){
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
         <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
         <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>
+      <section class="panel stack" id="theme-panel"><h2>Appearance</h2>
+        <div class="seg-ctl" role="group" aria-label="Theme">${THEMES.map(([k, l]) => `<button class="btn ${themeGet() === k ? "on" : ""}" data-act="theme-set" data-v="${k}" aria-pressed="${themeGet() === k}">${l}</button>`).join("")}</div>
+        <p class="hint" style="margin:0">Match this device follows your computer’s or phone’s light or dark setting, and changes when it does. The theme is kept in this browser, for every company.</p>
+      </section>
       ${brandPanel()}
       ${cfPanel()}
       <section class="panel stack">

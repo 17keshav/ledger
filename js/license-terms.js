@@ -112,20 +112,27 @@ function licTermsPanel(){
   const locs = [...books.locations].sort(byCodeStr), m = ui.licTermMsg;
   const rows = list.map(L0 => {
     const L = royLicRec(L0.name), st = licStatus(L), n = esc(L.name), sl = L.locs || [], sc = L.chs || [];
-    return `<tr><td class="l"><b>${n}</b><div class="${st.k === "ended" ? "bad" : "hint"}">${esc(st.text)}</div></td>
+    if (!rowEdOn("lterm", L.name)) return `<tr><td class="l"><b>${n}</b><div class="${st.k === "ended" ? "bad" : "hint"}">${esc(st.text)}</div></td>
+      <td>${L.start ? fmtDate(L.start) : `<span class="hint">None</span>`}</td><td>${L.end ? fmtDate(L.end) : `<span class="hint">None</span>`}</td>
+      <td class="amt">${+L.selloff || `<span class="hint">0</span>`}</td>
+      <td>${sl.length ? esc(sl.map(id => (locById(id) || {}).code || "").filter(Boolean).sort().join(", ")) : "All locations"}</td>
+      <td>${!sc.length || sc.length === 2 ? "Wholesale and retail" : sc.includes("ws") ? "Wholesale" : "Retail"}</td>
+      ${rowEdCell("lterm", L.name, L.name)}</tr>`;
+    return `<tr class="row-ed"><td class="l"><b>${n}</b><div class="${st.k === "ended" ? "bad" : "hint"}">${esc(st.text)}</div></td>
       <td>${dateBox(`data-licterm="start" data-name="${n}" aria-label="License start for ${n}"`, L.start || "")}</td>
       <td>${dateBox(`data-licterm="end" data-name="${n}" aria-label="License end for ${n}"`, L.end || "")}</td>
       <td class="amt"><input class="terms" inputmode="numeric" data-licterm="selloff" data-name="${n}" value="${+L.selloff || ""}" placeholder="0" aria-label="Sell-off days for ${n}"></td>
       <td><details><summary>${sl.length ? esc(sl.map(id => (locById(id) || {}).code || "").filter(Boolean).sort().join(", ")) : "All locations"}</summary>
         ${locs.map(x => `<label class="inline"><input type="checkbox" data-licloc="${x.id}" data-name="${n}" ${sl.includes(x.id) ? "checked" : ""}> ${esc(dimLabel(x))}</label>`).join("")}</details></td>
       <td><label class="inline"><input type="checkbox" data-licch="ws" data-name="${n}" ${!sc.length || sc.includes("ws") ? "checked" : ""}> Wholesale</label>
-        <label class="inline"><input type="checkbox" data-licch="rt" data-name="${n}" ${!sc.length || sc.includes("rt") ? "checked" : ""}> Retail</label></td></tr>`;
+        <label class="inline"><input type="checkbox" data-licch="rt" data-name="${n}" ${!sc.length || sc.includes("rt") ? "checked" : ""}> Retail</label></td>
+      ${rowEdCell("lterm", L.name, L.name)}</tr>`;
   }).join("");
   return `<section class="panel stack" id="lic-terms">
     <h2>License terms</h2>
     <p class="hint" style="margin:0">When each license runs, how many days after it ends existing stock may still be sold, and where and to whom. Customer invoices check licensed items against these and won’t save a sale outside them unless you tick Sell anyway. Leave the locations unticked to allow all of them.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
-    <div class="st-wrap"><table class="accts"><thead><tr><th>Licensor</th><th>Start</th><th>End</th><th class="amt">Sell-off (days)</th><th>Territory</th><th>Channels</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="st-wrap"><table class="accts"><thead><tr><th>Licensor</th><th>Start</th><th>End</th><th class="amt">Sell-off (days)</th><th>Territory</th><th>Channels</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
   </section>`;
 }
 function licTermChange(name, k, v){

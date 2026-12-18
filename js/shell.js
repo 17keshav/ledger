@@ -258,6 +258,33 @@ function presetRange(k){
    (st-pill: ok, warn, bad, muted). */
 let rmSeq = 0;
 const rmItem = (act, id, label, extra = "", cls = "") => `<button ${cls ? `class="${cls}" ` : ""}data-act="${act}" data-id="${id}" ${extra}>${label}</button>`;
+/* Read-only rows with an Edit button (accounts, locations, departments, categories, licensors, tax rates, rules and more):
+   ui.rowEd {k, id, view, snap} is the one row being edited. It shows the fields, saved as each changes; Done closes it and
+   Cancel puts back the lists in ROW_ED[k] as they were when Edit was chosen. Name-keyed rows follow a rename (rowEdRename). */
+const ROW_ED = {acc:["accounts"], cat:["categories"], loc:["locations"], dept:["departments"], icat:["itemCats", "items"], coll:["itemColls", "items"],
+  lic:["licensors", "items"], lterm:["licensors"], tax:["taxRates"], rule:["bankRules"], facat:["faCats"], cfd:["customFields"], svr:["savedViews"]};
+const rowEdOn = (k, id) => !!(ui.rowEd && ui.rowEd.view === ui.view && ui.rowEd.k === k && keyOf(String(ui.rowEd.id)) === keyOf(String(id)));
+function rowEdStart(k, id){
+  const snap = {}; for (const key of ROW_ED[k] || []) snap[key] = books[key] === undefined ? undefined : JSON.parse(JSON.stringify(books[key]));
+  // Renaming a licensor also renames it on royalty bills.
+  if (k === "lic") snap.roy = Object.fromEntries(books.entries.filter(e => e.roy).map(e => [e.id, e.roy.lic]));
+  ui.rowEd = {k, id, view:ui.view, snap};
+}
+function rowEdCancel(){
+  const R = ui.rowEd; ui.rowEd = null; if (!R) return;
+  for (const [key, v] of Object.entries(R.snap)) if (key !== "roy"){ if (v === undefined) delete books[key]; else books[key] = v; }
+  if (R.snap.roy) for (const e of books.entries) if (e.roy && R.snap.roy[e.id] != null) e.roy.lic = R.snap.roy[e.id];
+  if (R.k === "cat") applyCats();
+  persist();
+}
+const rowEdRename = (k, old, v) => { if (ui.rowEd && ui.rowEd.k === k && keyOf(String(ui.rowEd.id)) === keyOf(String(old))) ui.rowEd.id = v; };
+const rowEdTr = (k, id, cls = "") => `<tr class="${[cls, rowEdOn(k, id) ? "row-ed" : ""].filter(Boolean).join(" ")}">`;
+// The last cell: Edit (and a ⋯ menu for the rest), or Cancel and Done on the row being edited.
+function rowEdCell(k, id, name, more = [], editLabel = "Edit"){
+  if (rowEdOn(k, id)) return `<td class="amt row-ed-acts"><span class="row-acts"><button class="btn mini-btn" data-act="row-ed-cancel">Cancel</button><button class="btn mini-btn primary" data-act="row-ed-done">Done</button></span></td>`;
+  return `<td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="row-ed" data-k="${k}" data-id="${esc(id)}" aria-label="${editLabel} ${esc(name)}">${editLabel}</button>`, more, `More actions for ${name}`)}</td>`;
+}
+const roNone = (v, none = "None") => v || v === 0 ? esc(String(v)) : `<span class="hint">${none}</span>`;
 function rowMenu(main, more, label = "More actions"){
   const items = more.filter(Boolean); if (!items.length) return main || "";
   const id = "rm" + (++rmSeq);
