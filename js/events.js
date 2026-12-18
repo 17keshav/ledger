@@ -392,6 +392,7 @@ document.addEventListener("click", ev => {
   else if (act === "imp-back"){ imp = {type: imp ? imp.type : "je"}; renderImport(); }
   else if (act === "imp-go") doImport(b);
   else if (act === "imp-template") downloadTemplate();
+  else if (act === "imp-probs") impProbsCsv();
   else if (act === "party") openParty(b.dataset.sub, b.dataset.id);
   else if (act === "prefill") prefill(b.dataset.sub, b.dataset.id, b.dataset.kind);
   else if (act === "addparty") addParty(b.dataset.sub);
@@ -401,6 +402,27 @@ document.addEventListener("click", ev => {
   else if (act === "row-ed"){ rowEdStart(b.dataset.k, b.dataset.id); render(); const f = document.querySelector("tr.row-ed input:not([type=checkbox]), tr.row-ed select"); if (f) f.focus(); }
   else if (act === "row-ed-done"){ edFlush(); ui.rowEd = null; render(); }
   else if (act === "row-ed-cancel"){ rowEdCancel(); render(); setStatus("No changes kept."); }
+  else if (act === "party-act"){
+    const p = partyById(b.dataset.id); if (!p) return; const sub = p.kind === "vendor" ? "ap" : "ar";
+    if (p.inactive) delete p.inactive; else { p.inactive = true; if (ui.pEdit && ui.pEdit.id === p.id) ui.pEdit = null; }
+    ui.partyMsg = {sub, text:p.inactive ? `${p.name} is inactive. They’re off the lists you pick from on new work; choose Show inactive to see them.` : `${p.name} is active again.`};
+    persist(); render();
+  }
+  else if (act === "party-fix"){
+    // From a form's "Missing details" note: open the edit panel, and come back to the form after Done or Cancel.
+    const p = partyById(b.dataset.id); if (!p) return; const sub = p.kind === "vendor" ? "ap" : "ar", v = sub === "ar" ? "receivables" : "payables";
+    ui.partyMsg = null; ui.pEdit = {sub, id:p.id, snap:JSON.parse(JSON.stringify(p)), back:{view:ui.view, sv:(ui.subView || {})[sub]}};
+    ui.subView = {...(ui.subView || {}), [sub]:"parties"}; if (ui.view === v) render(); else go(v);
+    setTimeout(() => { const n = document.querySelector("#party-edit"); if (n) n.scrollIntoView({block:"start"}); }, 150);
+  }
+  else if ((act === "party-done" || act === "party-undo") && ui.pEdit && ui.pEdit.back && (act === "party-undo" || !partyProblem(partyById(ui.pEdit.id) || {}))){
+    edFlush(); const E = ui.pEdit, p = partyById(E.id), sub = E.sub;
+    if (act === "party-undo" && p){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); }
+    ui.pEdit = null; persist();
+    ui.subView = {...(ui.subView || {}), [sub]:E.back.sv}; if (!E.back.sv) delete ui.subView[sub];
+    if (ui.view === E.back.view) render(); else go(E.back.view);
+    setStatus(p ? (act === "party-undo" ? `No changes kept for ${p.name}.` : `Saved ${p.name}.`) : "");
+  }
   else if (act === "party-done"){ edFlush(); const p = ui.pEdit && partyById(ui.pEdit.id), why = p ? partyProblem(p) : "";
     if (why){ ui.pEdit.msg = why; render(); return; }
     ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
@@ -814,6 +836,7 @@ document.addEventListener("change", ev => {
     if (k !== "name") render();
     return;
   }
+  if (t.dataset.pinact){ ui.pInact = {...(ui.pInact || {}), [t.dataset.pinact]:t.checked}; render(); return; }
   if (t.dataset.party){
     const p = partyById(t.dataset.id); if (!p) return;
     if (t.dataset.party === "name"){ p.name = t.value.trim() || p.name; t.value = p.name; }

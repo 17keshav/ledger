@@ -118,6 +118,7 @@ function nextCode(cat){
 }
 function loadRows(rows, source){
   const type = (imp && imp.type) || "je";
+  if (PI_TYPES[type]) return piLoad(rows, source);
   const hm = mapHeader(rows, type);
   if (!hm){
     imp = {type, error: type === "je"
@@ -192,7 +193,7 @@ function lineProblems(l, cur){
 // Customers and vendors are never added by an import: a name that isn't in the books is a problem on that row.
 function partyFor(kind, name){
   const ex = books.parties.find(p => p.kind === kind && keyOf(p.name) === keyOf(name));
-  return ex ? {pid:ex.id} : null;
+  return ex ? {pid:ex.id, ...(ex.inactive ? {inactive:ex.name} : {})} : null;
 }
 function buildJournal(){
   const groups = [], byRef = new Map(), hasRef = imp.cols.ref !== undefined; let cur = null;
@@ -205,6 +206,7 @@ function buildJournal(){
       if (hasRef && k && byRef.has(k)) cur = byRef.get(k);
       else { cur = {ref:l.ref, rawDate:l.date, memo:l.memo, lines:[], sum:0, probs:[]}; groups.push(cur); if (hasRef && k) byRef.set(k, cur); }
     }
+    (cur.rows || (cur.rows = [])).push(l.row);
     if (!cur.rawDate && l.date) cur.rawDate = l.date;
     if (!cur.memo && l.memo) cur.memo = l.memo;
     if (l.badAmt){ cur.probs.push(`Amount on row ${l.row} isn’t a number`); continue; }
@@ -256,7 +258,8 @@ function buildJournal(){
       if (!l.party) continue;
       if (!sub){ if (!books.parties.some(p => keyOf(p.name) === keyOf(l.party))) g.probs.push(`There’s no customer or vendor named ${l.party}. Add them on the Receivables or Payables page first, or clear the name`); continue; }
       const f = partyFor(SUBS[sub].kind, l.party);
-      if (f) Object.assign(l, f); else g.probs.push(partyMissing(SUBS[sub].kind, l.party).replace(/\.$/, ""));
+      if (f && f.inactive) g.probs.push(`${f.inactive} is inactive. Make them active on the ${sub === "ar" ? "Receivables" : "Payables"} page first`);
+      else if (f) l.pid = f.pid; else g.probs.push(partyMissing(SUBS[sub].kind, l.party).replace(/\.$/, ""));
     }
     if (g.probs.length){ g.status = "bad"; continue; }
     for (const l of g.lines){
@@ -280,6 +283,7 @@ function buildInvoices(){
     const k = !keyOf(l.inv) ? "" : kind === "ap" ? keyOf(l.party || (cur && keyOf(cur.no) === keyOf(l.inv) ? cur.party : "")) + "|" + keyOf(l.inv) : keyOf(l.inv);
     if (k){ cur = byNo.get(k); if (!cur){ cur = {no:l.inv.trim(), party:"", rawDate:"", rawDue:"", memo:"", terms:"", lines:[], probs:[]}; groups.push(cur); byNo.set(k, cur); } }
     else if (!cur){ cur = {no:"", party:"", rawDate:"", rawDue:"", memo:"", terms:"", lines:[], probs:[]}; groups.push(cur); }
+    (cur.rows || (cur.rows = [])).push(l.row);
     if (l.party){ if (!cur.party) cur.party = l.party; else if (keyOf(l.party) !== keyOf(cur.party) && !cur.mixed){ cur.mixed = true; cur.probs.push(`Rows name more than one ${w}`); } }
     if (!cur.rawDate && l.date) cur.rawDate = l.date;
     if (!cur.rawDue && l.due) cur.rawDue = l.due;
@@ -326,10 +330,11 @@ function buildInvoices(){
     if (isLocked(g.date)) g.probs.push(`It’s dated in a closed period: the books are closed through ${fmtDate(lockDate())}`);
     const f = g.party ? partyFor(S.kind, g.party) : null;
     if (g.party && !f && g.status !== "dup") g.probs.push(partyMissing(S.kind, g.party).replace(/\.$/, ""));
+    if (f && f.inactive && g.status !== "dup") g.probs.push(`${f.inactive} is inactive. Make them active on the ${kind === "ar" ? "Receivables" : "Payables"} page first`);
     if (g.probs.length) g.status = "bad"; else if (!g.status) g.status = "ok";
     if (g.status === "ok"){
       for (const l of g.lines) if (l.key) usedUnknown.add(l.key);
-      Object.assign(g, f);
+      g.pid = f.pid;
     }
   }
   return {groups, newParties, unassigned:0, usedUnknown, ctrl, missingNames:new Set(), ...newDims(groups)};
@@ -371,17 +376,18 @@ function templateCols(type){
     ["SKU",`Optional. An item’s SKU or barcode. The line then ${ar ? "credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales" : "adds the stock to the item’s inventory account"}; Account code and name can be left blank.`],
     ["Quantity","Required with SKU. Amount is the line total, so the unit price is Amount divided by Quantity."]];
 }
-const columnsHelp = type => templateCols(type).map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("");
+const columnsHelp = type => (PI_TYPES[type] ? piCols(type) : templateCols(type)).map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("");
 function renderImport(){
   const dlg = $("#import"), prev = dlg.querySelector(".dlg-body"), keep = prev && prev.dataset.step === "2" ? prev.scrollTop : 0;
   const type = imp.type || "je";
+  if (imp.prows){ piRender(); return; }
   const head = t => `<div class="dlg-head"><h2>${t}</h2><button class="btn" data-act="imp-close">Close</button></div>`;
   if (!imp.lines){
     dlg.innerHTML = head("Import") + `<div class="dlg-body" data-step="1">
       <div class="opts" role="radiogroup" aria-label="What are you importing?" style="margin-top:4px">
         ${Object.entries(IMP_TYPES).map(([k,v]) => `<label><input type="radio" name="imp-type" data-imp="type" value="${k}" ${k===type?"checked":""}> ${v}</label>`).join("")}
       </div>
-      <p class="hint">${type === "je"
+      <p class="hint">${PI_TYPES[type] ? `Upload a CSV or Excel file with one row per ${PI_TYPES[type].one}. Every ${PI_TYPES[type].one} needs the same details as the New ${PI_TYPES[type].one} form, and one row with a problem stops the whole file. Names already in your books are skipped.` : type === "je"
         ? "Upload a CSV or Excel file with one row per journal line. Rows that share an entry number become one entry."
         : `Upload a CSV or Excel file with one row per ${type === "ar" ? "invoice" : "bill"} line. Each ${type === "ar" ? "invoice" : "bill"} is posted as a journal entry with its own entry number, ${type === "ar" ? "debiting receivables and crediting the income accounts" : "debiting the expense accounts and crediting payables"}.`}</p>
       ${imp.error ? `<p class="msg bad">${esc(imp.error)}</p>` : ""}
@@ -391,7 +397,7 @@ function renderImport(){
       <h3>Or paste rows from a spreadsheet</h3>
       <textarea id="imp-text" placeholder="Include the header row"></textarea>
       <div class="dlg-actions"><button class="btn" data-act="imp-paste">Read pasted rows</button></div>
-      <h3>Columns</h3><p class="hint" style="margin:2px 0 6px">Columns starting with * are required, and required columns need a value on every row. Codes decide which account, location and department a line posts to.</p>
+      <h3>Columns</h3><p class="hint" style="margin:2px 0 6px">Columns starting with * are required, and required columns need a value on every row.${PI_TYPES[type] ? "" : " Codes decide which account, location and department a line posts to."}</p>
       <div class="st-wrap"><table class="ledger"><thead><tr><th>Column</th><th>What it accepts</th></tr></thead><tbody>${columnsHelp(type)}</tbody></table></div>
       ${downloads ? `<div class="dlg-actions" style="margin-top:12px"><button class="btn" data-act="imp-template">Download a template</button></div>` : ""}
     </div>`;
@@ -413,7 +419,7 @@ function renderImport(){
   dlg.innerHTML = head(`Review ${IMP_TYPES[type].toLowerCase()}`) + `<div class="dlg-body" data-step="2">
     <p class="imp-summary">${esc(imp.source)}: ${G.length} ${noun(G.length)} from ${imp.lines.length} rows</p>
     ${bad.length ? `<div class="imp-reject" role="alert"><strong>This file can’t be imported.</strong> ${bad.length} ${bad.length === 1 ? noun(1) + " has a problem" : noun(2) + " have problems"}, and nothing is imported until every one is fixed. Correct the file, then choose it again with “Choose a different file”.
-      <ul>${bad.slice(0, 5).map(g => `<li>${esc([isJ ? (g.no ? `Entry ${g.no}` : g.memo || "An entry") : `${type === "ar" ? "Invoice" : "Bill"} ${g.no || "with no number"}`, g.probs.join(". ")].join(": "))}.</li>`).join("")}</ul>${bad.length > 5 ? `<p style="margin:0">And ${bad.length - 5} more, listed first below.</p>` : ""}</div>` : ""}
+      <ul>${bad.slice(0, 5).map(g => `<li>${esc([isJ ? (g.no ? `Entry ${g.no}` : g.memo || "An entry") : `${type === "ar" ? "Invoice" : "Bill"} ${g.no || "with no number"}`, g.probs.join(". ")].join(": "))}.</li>`).join("")}</ul>${bad.length > 5 ? `<p style="margin:0">And ${bad.length - 5} more, listed first below.</p>` : ""}${downloads ? `<div class="dlg-actions" style="margin-top:8px"><button class="btn" data-act="imp-probs">Download the problems as CSV</button></div>` : ""}</div>` : ""}
     <p class="hint" style="margin:0">${bad.length ? "" : `${ok.length} ready to import${dates.length ? `, dated ${fmtDate(dates[0],true)} to ${fmtDate(dates[dates.length-1],true)}` : ""}. `}
       ${dup.length ? `${dup.length} ${dup.length === 1 ? "is" : "are"} already in your books and will be skipped.` : ""}</p>
     <div class="opts">
@@ -464,6 +470,7 @@ async function readFile(file){
   }
 }
 function doImport(btn){
+  if (imp && imp.prows) return piDo();
   const type = imp.type, r = buildImport(), okG = r.groups.filter(g => g.status === "ok");
   // All or nothing: one row with a problem stops the whole file.
   if (!okG.length || r.groups.some(g => g.status === "bad")) return;
@@ -535,6 +542,7 @@ function doImport(btn){
   else { const v = type === "ar" ? "receivables" : "payables"; if (ui.view === v) render(); else go(v); }
 }
 async function downloadTemplate(){
+  if (PI_TYPES[imp.type]) return piTemplate(imp.type);
   const y = YEAR, type = imp.type || "je", head = templateCols(type).map(c => c[0]);
   const loc = [...books.locations].sort(byCodeStr)[0], dep = [...books.departments].sort(byCodeStr)[0];
   const a = id => acctById(id) || {code:"", name:""}, L = [loc.code, loc.name], Dp = [dep.code, dep.name];
@@ -555,3 +563,17 @@ async function downloadTemplate(){
   saveFile(name, csvBlob([head, ...rows.map(r => r.concat(Array(Math.max(0, head.length - r.length)).fill("")))]));
 }
 
+// The problems that stop an import, one per line, to fix the file against: the file's row numbers, the entry, document or name, and the problem.
+const rowSpan = rows => { const r = [...new Set(rows || [])].sort((a, b) => a - b), out = []; for (let i = 0; i < r.length; i++){ let j = i; while (j + 1 < r.length && r[j + 1] === r[j] + 1) j++; out.push(j > i ? `${r[i]}-${r[j]}` : String(r[i])); i = j; } return out.join(", "); };
+function impProbsCsv(){
+  if (!imp) return;
+  const type = imp.type, base = String(imp.source || "import").replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-");
+  let head, rows;
+  if (imp.prows){ head = ["Row", PI_TYPES[type].one === "customer" ? "Customer" : "Vendor", "Problem"]; rows = piBuild().filter(x => x.status === "bad").flatMap(x => x.probs.map(p => [x.row, x.name, p])); }
+  else {
+    const lbl = type === "je" ? "Entry" : type === "ar" ? "Invoice" : "Bill";
+    head = ["Rows", lbl, "Problem"];
+    rows = buildImport().groups.filter(g => g.status === "bad").flatMap(g => g.probs.map(p => [rowSpan(g.rows), g.no || g.ref || g.memo || "", p]));
+  }
+  saveFile(`${base}-problems.csv`, csvBlob([head, ...rows]));
+}

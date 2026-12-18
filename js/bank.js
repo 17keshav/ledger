@@ -136,7 +136,7 @@ function bkMatch(){
 // in the description, or else every open one of the only customer or vendor whose open total is exactly the amount.
 function bkMultiDoc(r, n, card, used, openBy){
   const k = r.amt > 0 ? (card ? "" : "ar") : "ap"; if (!k) return null;
-  const v = Math.abs(r.amt), parties = partiesOf(SUBS[k].kind);
+  const v = Math.abs(r.amt), parties = pickParties(SUBS[k].kind);
   const docsOf = p => (openBy[k].get(p.id) || []).filter(o => !used.has(`${k}:${p.id}|${o.no}`));
   const mk = (p, docs) => { docs = [...docs].sort((a, b) => a.date.localeCompare(b.date) || nameCmp(a.no, b.no));
     return {action:`${k}:${p.id}|${docs.map(o => o.no).join("|")}`, keys:docs.map(o => `${k}:${p.id}|${o.no}`), label:`${p.name}: ${docs.map(o => o.no).join(", ")}`,
@@ -255,7 +255,7 @@ function renderBank(){
       <td class="l" style="white-space:normal;min-width:16em">${esc(r.desc || "No description")}${status ? ` ${status}` : ""}${r.why && !r.manual ? `<div class="hint">${esc(r.why)}</div>` : ""}${r.bad ? `<div class="prob">${esc(r.bad)}</div>` : ""}</td>
       <td>${r.amt > 0 ? money(r.amt) : ""}</td><td>${r.amt < 0 ? money(-r.amt) : ""}</td>
       <td class="l" style="min-width:15em">${r.bad ? "" : `<select data-bk="act" style="width:100%" aria-label="Account for line ${idx+1}">${bkActionOptions(r)}</select>`}
-        ${a && a.sub ? `<select data-bk="pid" style="width:100%;margin-top:5px" aria-label="Customer or vendor, line ${idx+1}"><option value="">Choose ${SUBS[a.sub].party.toLowerCase()}</option>${partiesOf(SUBS[a.sub].kind).map(x => `<option value="${x.id}" ${x.id === r.pid ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : ""}
+        ${a && a.sub ? `<select data-bk="pid" style="width:100%;margin-top:5px" aria-label="Customer or vendor, line ${idx+1}"><option value="">Choose ${SUBS[a.sub].party.toLowerCase()}</option>${pickParties(SUBS[a.sub].kind, r.pid).map(x => `<option value="${x.id}" ${x.id === r.pid ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : ""}
         ${r.include && p && !r.bad ? `<div class="prob">${esc(p)}</div>` : ""}</td>
       <td class="l">${a && !r.bad ? `<label class="inline" title="Post future lines like this one to the same account"><input type="checkbox" data-bk="rule" ${r.rule ? "checked" : ""}> Remember</label>` : ""}</td></tr>`;
   }).join("");

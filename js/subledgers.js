@@ -125,8 +125,8 @@ function renderParties(sub){
   // Rows are read-only; Edit opens that one in a panel above the list (ui.pEdit {sub, id, snap}), saved as each field changes, and Cancel puts back the snapshot.
   const E = ui.pEdit && ui.pEdit.sub === sub && partyById(ui.pEdit.id) ? ui.pEdit : null;
   const ro = v => v ? esc(v) : `<span class="hint">–</span>`;
-  const viewRow = (p, on) => `<tr class="${on ? "p-editing" : ""}">
-      <td class="l"><b>${esc(p.name)}</b>${partyGaps(p).length ? ` ${stPill("Missing details", "warn", "Missing: " + gapList(partyGaps(p)))}` : ""}</td>
+  const viewRow = (p, on) => `<tr class="${on ? "p-editing" : ""}${p.inactive ? " p-inactive" : ""}">
+      <td class="l"><b>${esc(p.name)}</b>${p.inactive ? ` ${stPill("Inactive", "muted")}` : ""}${!p.inactive && partyGaps(p).length ? ` ${stPill("Missing details", "warn", "Missing: " + gapList(partyGaps(p)))}` : ""}</td>
       <td>${termsText(p)}</td>
       ${sub === "ar" && taxRates().length ? `<td>${p.taxExempt ? `Exempt${p.taxCert ? ` <span class="hint">${esc(p.taxCert)}</span>` : ""}` : rateById(p.taxRate) ? esc(rateById(p.taxRate).name) : `<span class="hint">Location default</span>`}</td>` : ""}
       ${sub === "ar" ? `<td class="amt">${p.limit ? money(p.limit, false) : `<span class="hint">None</span>`}</td><td>${p.channel === "retail" ? "Retail" : "Wholesale"}</td>` : ""}
@@ -134,12 +134,12 @@ function renderParties(sub){
       ${sub === "ap" ? `<td>${p.t1099 ? `${p.f1099 === "misc" ? "MISC" : "NEC"}${p.tin ? "" : ` <span class="hint">no tax ID</span>`}` : `<span class="hint">No</span>`}</td>` : ""}
       ${cfList(p.kind).map(f => `<td>${ro(cfVal(p, f))}</td>`).join("")}
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="party-edit" data-sub="${sub}" data-id="${p.id}">Edit</button>`, [
-        rmItem("party", p.id, "Open ledger", `data-sub="${sub}"`), used.has(p.id) ? "" : rmItem("delparty", p.id, "Delete", "", "danger")], `More actions for ${p.name}`)}</td></tr>`;
+        rmItem("party", p.id, "Open ledger", `data-sub="${sub}"`), rmItem("party-act", p.id, p.inactive ? "Make active" : "Make inactive", `data-sub="${sub}"`), used.has(p.id) ? "" : rmItem("delparty", p.id, "Delete", "", "danger")], `More actions for ${p.name}`)}</td></tr>`;
   // The one being edited opens in a panel above the list, so the table stays narrow and read-only.
   const ep = E ? partyById(E.id) : null;
   const editPanel = !ep ? "" : `<section class="panel stack" id="party-edit">
     <div class="ent-head"><h2>Edit ${esc(ep.name)}</h2></div>
-    <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit. Done needs every field marked with an asterisk.</p>
+    <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit. Done needs every field marked with an asterisk.${E.back ? ` Done or Cancel takes you back to the form you came from.` : ""}</p>
     <div class="fields hdr">
       <label><span class="lbl">Name${REQ}</span><input data-party="name" data-id="${ep.id}" value="${esc(ep.name)}"></label>
       ${(() => { const custom = E.custom || (termsOk(ep) && !termsPreset(ep.terms)); return `<label><span class="lbl">Terms${REQ}</span>${termsSelect(`data-party="termsSel" data-id="${ep.id}"`, custom ? "custom" : termsOk(ep) ? ep.terms : "", !termsOk(ep) && !custom)}</label>
@@ -164,8 +164,9 @@ function renderParties(sub){
     ${E.msg && partyProblem(ep) ? `<p class="msg bad" style="margin:0" role="alert">${esc(partyProblem(ep))}</p>` : ""}
     <div class="form-foot"><button class="btn" data-act="party-undo">Cancel</button><button class="btn primary" data-act="party-done">Done</button></div>
   </section>`;
-  const manage = parties.map(p => viewRow(p, E && E.id === p.id)).join("");
-  const gaps = parties.filter(p => partyGaps(p).length);
+  const nInact = parties.filter(p => p.inactive).length, showInact = !!(ui.pInact || {})[sub];
+  const manage = parties.filter(p => showInact || !p.inactive || (E && E.id === p.id)).map(p => viewRow(p, E && E.id === p.id)).join("");
+  const gaps = parties.filter(p => !p.inactive && partyGaps(p).length);
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
@@ -192,10 +193,10 @@ function renderParties(sub){
     </section>`}
     ${editPanel}
     <section class="panel" id="party-list">
-      <h2>${S.parties}</h2>
+      <div class="ent-head"><h2>${S.parties}</h2>${nInact ? `<label class="inline" style="margin-left:auto"><input type="checkbox" data-pinact="${sub}" ${showInact ? "checked" : ""}> Show inactive (${nInact})</label>` : ""}<button class="btn" data-act="imp-open" data-type="${sub === "ar" ? "cust" : "vend"}">Import ${S.parties.toLowerCase()}</button></div>
       ${gaps.length ? `<p class="msg warn" style="margin:0 0 8px">${gaps.length === 1 ? `1 ${w} is` : `${gaps.length} ${S.parties.toLowerCase()} are`} missing required details: ${esc(gaps.slice(0, 5).map(p => p.name).join(", "))}${gaps.length > 5 ? ` and ${gaps.length - 5} more` : ""}. Choose Edit on ${gaps.length === 1 ? "the row" : "each row"} marked Missing details to fill them in.</p>` : ""}
-      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted.</p>
-      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th>Terms</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
+      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted; make them inactive instead, which takes them off the lists you pick from on new work and keeps their history and reports.</p>
+      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th>Terms</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page, or import a list with Import ${S.parties.toLowerCase()}.</p>`}
     </section>
   </div>`;
 }
@@ -306,6 +307,11 @@ function partyProblem(p){
   if (addrMissing(p.bill)) return `Fill in the bill to address: the ${addrMissing(p.bill)} ${addrMissing(p.bill).includes(" and ") ? "are" : "is"} missing.`;
   if (p.ship && addrMissing(p.ship)) return `Fill in the ship to address, or tick Same as the bill to address: the ${addrMissing(p.ship)} ${addrMissing(p.ship).includes(" and ") ? "are" : "is"} missing.`;
   return "";
+}
+// On a form: a note that the chosen customer or vendor is missing required details, with a way to fill them in and come back.
+function partyGapNote(pid){
+  const p = partyById(pid), g = p ? partyGaps(p) : []; if (!g.length) return "";
+  return `<div class="wide gap-note" role="status">${stPill("Missing details", "warn")} ${esc(p.name)} has no ${esc(gapList(g))} on file${g.includes("email") ? ", so documents can’t be emailed to them" : ""}. <button class="linkish" data-act="party-fix" data-id="${p.id}">Fill ${g.length === 1 ? "it" : "them"} in</button></div>`;
 }
 const gapList = g => g.length < 2 ? g.join("") : g.slice(0, -1).join(", ") + " and " + g[g.length - 1];
 function addParty(sub){

@@ -99,7 +99,7 @@ function ordMarkDone(id, e){
   o.conv = e.id; o.status = "open"; persist(); return o;
 }
 function ordFormHtml(){
-  const S = ordState(), f = S.form, K = ORD[f.kind], parties = partiesOf(K.party), done = !!(f.id && ordById(f.id) && ordStatus(ordById(f.id)) === "done");
+  const S = ordState(), f = S.form, K = ORD[f.kind], parties = pickParties(K.party, f.party), done = !!(f.id && ordById(f.id) && ordStatus(ordById(f.id)) === "done");
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const rows = f.lines.map((r, i) => { const it = itemFromText(r.t), amt = Math.round((parseQty(r.q) || 0) * (parseAmt(r.p) || 0));
     return `<tr data-oi="${i}">

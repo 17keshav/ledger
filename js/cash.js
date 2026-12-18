@@ -67,7 +67,8 @@ function renderCash(kind){
       <p class="hint">${ar ? "Record money received and apply it to open invoices. It posts a debit to the bank and credits receivables for each invoice, so the customer’s balance and aging update."
         : "Record a payment and apply it to open bills. It posts debits to payables for each bill and a credit to the bank, so the vendor’s balance and aging update."} Anything not applied stays on the ${w}’s account as a credit.</p>
       <div class="fields hdr">
-        <label><span class="lbl">${S.party}${REQ}</span><select data-c="pid">${opt(partiesOf(S.kind), c.pid, w, p => p.name)}</select></label>
+        <label><span class="lbl">${S.party}${REQ}</span><select data-c="pid">${opt(pickParties(S.kind, c.pid), c.pid, w, p => p.name)}</select></label>
+        ${partyGapNote(c.pid)}
         <label><span class="lbl">Payment date${REQ}</span>${dateBox(`data-c="date"`, c.date)}</label>
         <label><span class="lbl">${ar ? "Receipt no." : "Payment no."}${REQ}</span><input data-c="no" value="${esc(c.no)}" autocomplete="off"></label>
         <label><span class="lbl">${ar ? "Deposit to" : "Pay from"}${REQ}</span><select data-c="bank">${opt(bankAccounts(), c.bank, "bank account", acctLabel)}${ar ? `<option value="__uf" ${c.bank === "__uf" ? "selected" : ""}>Undeposited funds (deposit later with others)</option>` : ""}</select></label>

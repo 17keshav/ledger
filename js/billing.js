@@ -76,7 +76,7 @@ function bxBillCell(D, r, i, billed){
   if (itemFromText(r.t)) return `<td><span class="hint">–</span></td>`;
   const on = r.bid && billed.get(r.bid);
   if (on) return `<td><span class="hint">${esc((partyById(r.bc) || {}).name || "")}, on ${esc(on.inv.no)}</span></td>`;
-  return `<td style="min-width:19em"><div class="bx-cell"><select data-dl="bc" aria-label="Billable to a customer, line ${i+1}"><option value="">Not billable</option>${partiesOf("customer").map(x => `<option value="${x.id}" ${x.id === r.bc ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+  return `<td style="min-width:19em"><div class="bx-cell"><select data-dl="bc" aria-label="Billable to a customer, line ${i+1}"><option value="">Not billable</option>${pickParties("customer", r.bc).map(x => `<option value="${x.id}" ${x.id === r.bc ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
     ${r.bc ? `<label class="inline bx-mk">Markup <input class="amt" data-dl="bm" inputmode="decimal" value="${esc(r.bm ?? "")}" placeholder="0" aria-label="Markup percent, line ${i+1}">%</label>` : ""}</div></td>`;
 }
 

@@ -162,7 +162,7 @@ function renderPpForm(){
   const intro = P.mode === "rec" ? (P.kind === "ar" ? "Money a customer pays before you invoice them. It’s held as a liability, Customer deposits, until you apply it to their invoice." : "Money paid to a vendor before their bill arrives. It’s held as an asset, Vendor prepayments, until you apply it to their bill.")
     : P.mode === "refund" ? (P.kind === "ar" ? "Money paid back to a customer out of their deposit." : "Money a vendor pays back out of a prepayment.")
     : `Takes what’s held off the ${W.doc}s ticked, so they show as paid. No money moves: it was ${P.kind === "ar" ? "received" : "paid"} when the ${W.one} was recorded.`;
-  const parties = partiesOf(W.kind), held = P.mode === "rec" ? {} : ppHeld(P.kind);
+  const parties = pickParties(W.kind, P.pid), held = P.mode === "rec" ? {} : ppHeld(P.kind);
   const list = P.mode === "rec" ? parties : parties.filter(x => (held[x.id] || 0) > 0 || x.id === P.pid);
   const bankLbl = P.mode === "rec" ? (P.kind === "ar" ? "Deposit to" : "Pay from") : (P.kind === "ar" ? "Refund from" : "Deposit to");
   const docs = P.mode === "apply" && P.pid ? openInvoices(P.kind, P.pid) : [];

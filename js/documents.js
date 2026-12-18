@@ -128,7 +128,7 @@ function docAcctOptions(sel, kind){
 function docLineAmount(r){ const it = itemFromText(r.t), q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p); return q > 0 && String(r.p).trim() && !isNaN(p) ? Math.round(q * p) : null; }
 function renderDocs(){
   const D = docState(), K = DOC_KINDS[D.kind], sub = docSide(D.kind), S = SUBS[sub], pw = K.party, cap = pw[0].toUpperCase() + pw.slice(1);
-  const chk = docCheck(D), parties = partiesOf(S.kind), p = partyById(D.party);
+  const chk = docCheck(D), parties = pickParties(S.kind, D.party), p = partyById(D.party);
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const openDocs = p ? openInvoices(sub, p.id, D.id) : [];
   const priceLabel = D.kind === "ap" ? "Unit cost" : D.kind === "dn" ? "Credit per unit" : "Unit price";
@@ -151,6 +151,7 @@ function renderDocs(){
     <div class="ent-head"><h2>${D.id ? "Edit" : "New"} ${K.label.toLowerCase()}</h2>${D.id ? `<span class="hint">${esc(D.jeNo)}</span>` : ""}</div>
     <div class="fields hdr">
       <label><span class="lbl">${cap}${D.kind === "sr" ? "" : REQ}</span><select data-doc="party"><option value="">${D.kind === "sr" ? "No customer (walk-in sale)" : `Choose ${pw}`}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      ${partyGapNote(D.party)}
       <label><span class="lbl">${K.noLabel}${REQ}</span><input data-doc="no" value="${esc(D.no)}" autocomplete="off" placeholder="${D.kind === "ap" ? "As on the vendor’s bill" : ""}"></label>
       <label>PO number<input data-doc="po" value="${esc(D.po || "")}" autocomplete="off" placeholder="${docSide(D.kind) === "ar" ? "The customer’s purchase order" : "Your purchase order"}"></label>
       <label><span class="lbl">Date${REQ}</span>${dateBox(`data-doc="date"`, D.date)}</label>

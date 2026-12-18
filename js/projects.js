@@ -85,7 +85,7 @@ function prjForm(F){
     <div class="fields hdr">
       <label><span class="lbl">Code${REQ}</span><input data-pj="code" value="${esc(F.code)}"></label>
       <label class="wide"><span class="lbl">Name${REQ}</span><input data-pj="name" value="${esc(F.name)}" placeholder="For example, Dallas store fit-out"></label>
-      <label>Customer<select data-pj="p"><option value="">None</option>${partiesOf("customer").map(c => `<option value="${c.id}" ${c.id === F.p ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label>Customer<select data-pj="p"><option value="">None</option>${pickParties("customer", F.p).map(c => `<option value="${c.id}" ${c.id === F.p ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
       <label>Status<select data-pj="status"><option value="open" ${F.status !== "closed" ? "selected" : ""}>Open</option><option value="closed" ${F.status === "closed" ? "selected" : ""}>Closed</option></select></label>
       <label>Start${dateBox(`data-pj="start"`, F.start)}</label>
       <label>End${dateBox(`data-pj="end"`, F.end)}</label>

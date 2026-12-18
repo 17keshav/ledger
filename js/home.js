@@ -114,6 +114,9 @@ function renderHome(){
   const fp = faPurchases().length; if (fp) att.push(["fa-add", `${plural(fp, "asset purchase isn’t", "asset purchases aren’t")} in the fixed asset register yet`, null]);
   const rd = recDueCount(); if (rd) att.push(["recurring", `${recWord(rd)} ${rd === 1 ? "is" : "are"} due to be created`, null]);
   ppAttention(att);
+  for (const [k, sub, one, many] of [["customer", "ar", "customer is", "customers are"], ["vendor", "ap", "vendor is", "vendors are"]]){
+    const n = partiesOf(k).filter(p => !p.inactive && partyGaps(p).length).length; if (n) att.push(["gaps-" + sub, `${plural(n, one, many)} missing required details`, null]);
+  }
   const rem = remDueCount(); if (rem) att.push(["rem", `${plural(rem, "customer is", "customers are")} due a payment reminder`, null]);
   const hc = hcData(); if (hc.bad) att.push(["health", `${plural(hc.bad, "problem", "problems")} found by the books health check`, null]);
   const cl = clAttention(); if (cl) att.push(["close", `${clPeriodName(cl.m)} isn’t closed: ${cl.left} of ${plural(cl.n, "step", "steps")} left on the month-end checklist`, null]);
@@ -156,6 +159,7 @@ function homeGo(v){
   else if (v === "close"){ ui.close = null; go("month-end-close"); }
   else if (v === "health") go("health-check");
   else if (v === "rem"){ sv("ar", "rem"); go("receivables"); }
+  else if (v === "gaps-ar" || v === "gaps-ap"){ const k = v.slice(5); sv(k, "parties"); go(k === "ar" ? "receivables" : "payables"); }
   else if (v === "pp-ar" || v === "pp-ap"){ const k = v.slice(3); sv(k, "pp"); go(k === "ar" ? "receivables" : "payables"); }
   else if (v === "fa" || v === "fa-add"){ ui.faTab = "register"; go("fixed-assets"); }
   else if (v === "new-inv" || v === "new-bill" || v === "new-sr"){ ui.doc = newDoc(v === "new-inv" ? "ar" : v === "new-sr" ? "sr" : "ap"); ui.docDone = ""; go("documents"); }

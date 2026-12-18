@@ -24,6 +24,8 @@ function acctById(id){
 const subOf = id => (acctById(id) || {}).sub || "";
 const partyById = id => id ? (books.parties || []).find(p => p.id === id) : undefined;
 const partiesOf = kind => books.parties.filter(p => p.kind === kind).sort(byName);
+// For pickers on new work: active customers or vendors, plus the one already chosen (keep) even if it has since been made inactive.
+const pickParties = (kind, keep) => partiesOf(kind).filter(p => !p.inactive || p.id === keep);
 const locById = id => (books.locations || []).find(x => x.id === id);
 const deptById = id => (books.departments || []).find(x => x.id === id);
 // Drop-down lists of names are sorted A to Z, ignoring case and accents, with numbers in number order.

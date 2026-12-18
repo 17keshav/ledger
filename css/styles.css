@@ -832,3 +832,5 @@ dialog:has(.doc-view){max-width:min(940px,96vw);width:940px}
 #np-terms-wrap[hidden]{display:none}
 .imp-reject{border:1px solid var(--red);border-left-width:4px;background:color-mix(in srgb,var(--red) 7%,transparent);border-radius:8px;padding:10px 12px;margin:8px 0}
 .imp-reject strong{color:var(--red)} .imp-reject ul{margin:6px 0 0;padding-left:20px}
+.gap-note{font-size:.87rem;color:var(--warn);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+tr.p-inactive td{color:var(--muted)}

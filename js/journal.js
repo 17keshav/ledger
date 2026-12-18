@@ -52,12 +52,12 @@ function partyPicker(l, i){
   if (a && a.ic) return `<select data-l="icl" aria-label="${a.ic === "rec" ? "Due from" : "Due to"} location, line ${i+1}"><option value="">${a.ic === "rec" ? "Due from" : "Due to"} location…</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id===l.icl?"selected":""}>${a.ic === "rec" ? "Due from" : "Due to"} ${esc(dimLabel(x))}</option>`).join("")}</select>`;
   const sub = subOf(l.a);
   if (!sub){
-    const og = (label, kind) => { const list = partiesOf(kind); return list.length ? `<optgroup label="${label}">${list.map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</optgroup>` : ""; };
+    const og = (label, kind) => { const list = pickParties(kind, l.p); return list.length ? `<optgroup label="${label}">${list.map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</optgroup>` : ""; };
     return `<select data-l="p" aria-label="Name, line ${i+1}"><option value="">No name</option>${og("Customers","customer")}${og("Vendors","vendor")}</select>`;
   }
   const S = SUBS[sub], w = S.party.toLowerCase();
-  let html = `<select data-l="p" aria-label="${S.party}, line ${i+1}"><option value="">Choose ${w}</option>${partiesOf(S.kind).map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`;
-  if (!partiesOf(S.kind).length) html += `<div class="hint bad">${esc(partyMissing(S.kind))}</div>`;
+  let html = `<select data-l="p" aria-label="${S.party}, line ${i+1}"><option value="">Choose ${w}</option>${pickParties(S.kind, l.p).map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`;
+  if (!pickParties(S.kind).length) html += `<div class="hint bad">${esc(partyMissing(S.kind))}</div>`;
   else if (partyById(l.p) && ui.draft.type !== sub){
     const items = openInvoices(sub, l.p, ui.draft.id), cur = keyOf(l.inv);
     html += `<select class="party" data-l="inv" aria-label="${S.doc} that line ${i+1} pays"><option value="">Apply to oldest ${S.doc}s</option>${items.map(o => `<option value="${esc(o.no)}" ${keyOf(o.no) === cur ? "selected" : ""}>${esc(o.no)}, ${NF.format(o.open/100)} open</option>`).join("")}${l.inv && !items.some(o => keyOf(o.no) === cur) ? `<option value="${esc(l.inv)}" selected>${esc(l.inv)}</option>` : ""}</select>`;
