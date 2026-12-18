@@ -11,7 +11,8 @@ const TAB_MENUS = [
 // the order people reach for them, not A to Z. Favourites opens a page of the starred ones.
 const HUB_GROUPS = {
   create:[
-    {label:"Sales & purchases", views:["documents", "orders", "receipts"]},
+    {label:"Sales", views:["documents:ar", "documents:sr", "documents:cn", "orders:qt"]},
+    {label:"Purchases", views:["documents:ap", "documents:dn", "orders:po", "receipts"]},
     {label:"Accounting entries", views:["journal", "recurring"]},
     {label:"Projects & time", views:["projects", "time"]},
   ],
@@ -63,6 +64,19 @@ const REPORT_DESC = {
   "merge":"Merge duplicate customers, vendors, items or accounts into one.",
 };
 const HUB_OF = {reports:REPORT_GROUPS, ...HUB_GROUPS};
+// Sales and purchases share the Invoices & bills and Quotes & orders pages; "view:kind" opens one already showing that kind.
+const SUB_PAGES = {
+  "documents:ar":["Invoices", "Bill customers for goods and services, and see what each one owes."],
+  "documents:sr":["Sales receipts", "Sales paid on the spot, by cash, card or bank."],
+  "documents:cn":["Credit notes", "Credit customers for returns and allowances."],
+  "orders:qt":["Quotes", "Quotes for customers, which post nothing until made into an invoice."],
+  "documents:ap":["Bills", "Vendor bills to pay later."],
+  "documents:dn":["Vendor credits", "Credits from vendors for returns and allowances."],
+  "orders:po":["Purchase orders", "Orders to vendors, which post nothing until the bill comes."],
+};
+const pageBase = k => String(k).split(":")[0];
+const pageName = k => SUB_PAGES[k] ? SUB_PAGES[k][0] : VIEWS[k];
+const pageDesc = k => SUB_PAGES[k] ? SUB_PAGES[k][1] : (REPORT_DESC[k] || "");
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
 const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};

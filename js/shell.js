@@ -21,7 +21,13 @@ window.addEventListener("scroll", () => { const m = $("#dl-menu"); if (m && m.ma
 /* Menu items are listed A to Z. Any page under Create, Reports or Settings can be a favourite (books.favReports, view ids; the
    name is kept from when only reports could be): favourites have their own fly-out under Home and are shown on Home. The star
    beside each page adds or removes it. */
-const favReports = () => (books && Array.isArray(books.favReports) ? books.favReports : []).filter(v => !!menuOf(v));
+const favReports = () => (books && Array.isArray(books.favReports) ? books.favReports : []).filter(v => !!menuOf(pageBase(v)) && (!String(v).includes(":") || SUB_PAGES[v]));
+// After moving to view: show the kind a "view:kind" page asks for.
+function pageSub(view, sub){
+  if (!sub) return;
+  if (view === "documents" && DOC_KINDS[sub]){ ui.docFilter = sub; ui.docShown = 50; }
+  else if (view === "orders" && ORD[sub]) ordState().tab = sub;
+}
 function tabMenuHtml(m, here){
   const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), favs = favReports();
   return az.map(k => favRow(k, here, favs.includes(k))).join("");
@@ -67,13 +73,13 @@ function sideHeadHtml(g){
   return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
-  if (!books || !menuOf(v)) return;
+  if (!books || !menuOf(pageBase(v))) return;
   const f = favReports(), on = f.includes(v);
   books.favReports = on ? f.filter(x => x !== v) : [...f, v];
   if (!books.favReports.length) delete books.favReports;
   persist(); renderTabs();
   if (ui.view === "home" || ui.view === "favourites" || HUB_OF[ui.view]) render();
-  setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
+  setStatus(on ? `Removed ${pageName(v)} from favourites.` : `Added ${pageName(v)} to favourites.`);
   const open = document.querySelector(".side-pop:popover-open"), b = open && (open.querySelector(`[data-act="fav-rep"][data-view="${v}"]`) || open.querySelector("button")); if (b) b.focus();
   if (open) placeSideMenu(open);
   if (!open){ const s = document.querySelector(`#main .rep-card [data-act="fav-rep"][data-view="${v}"]`); if (s) s.focus(); }
@@ -440,10 +446,10 @@ window.addEventListener("beforeunload", ev => { if (books && unsavedList().lengt
 // groups, with a search box that filters the cards as you type.
 function renderHub(hub){
   const favs = favReports(), nSaved = (books.savedViews || []).length;
-  const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]))}] : []) : HUB_OF[hub];
-  const card = k => `<div class="rep-card" data-rep-q="${esc((VIEWS[k] + " " + (REPORT_DESC[k] || "")).toLowerCase())}">
-      <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(VIEWS[k])}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(REPORT_DESC[k] || "")}</span></button>
-      <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(VIEWS[k])} ${favs.includes(k) ? "from" : "to"} Favourites">★</button></div>`;
+  const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(pageName(a), pageName(b)))}] : []) : HUB_OF[hub];
+  const card = k => `<div class="rep-card" data-rep-q="${esc((pageName(k) + " " + pageDesc(k)).toLowerCase())}">
+      <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(pageName(k))}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(pageDesc(k))}</span></button>
+      <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(pageName(k))} ${favs.includes(k) ? "from" : "to"} Favourites">★</button></div>`;
   return `<div class="stack">
     ${!groups.length ? emptyState("No favourites yet", "Star a page on the Create, Reports or Settings pages to keep it here, and on Home.", `<button class="btn" data-act="go" data-view="reports">Go to Reports</button>`) : `
     <label class="rep-search"><span class="lbl">Find a page</span><input type="search" data-rep-search placeholder="${hub === "reports" ? "Search by name or what it shows, such as margin or stock" : "Search by name or what it’s for"}" autocomplete="off"></label>

@@ -33,7 +33,7 @@ document.addEventListener("click", ev => {
   if (act === "leave-stay"){ closeDlg("#ledger"); return; }
   if (act === "leave-confirm"){ closeDlg("#ledger");
     if (b.dataset.sv){ const sv = (books.savedViews || []).find(x => x.id === b.dataset.sv); if (sv && sv.view !== ui.view) leaveModule(); svOpen(b.dataset.sv); }
-    else { const v = b.dataset.view; ui.addingCompany = false; leaveModule(); if (isReport(v)) reportDefaults(); go(v); }
+    else { const [v, sub] = b.dataset.view.split(":"); ui.addingCompany = false; leaveModule(); if (isReport(v)) reportDefaults(); pageSub(v, sub); go(v); }
     return; }
   if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
   if (act === "j-open"){ closeTabMenus(); navOpen(false); jOpen(); return; }
@@ -160,8 +160,10 @@ document.addEventListener("click", ev => {
   if (act === "side-collapse"){ setSideMini(!sideMini()); return; }
   if (act === "nav-toggle"){ navOpen(!document.body.classList.contains("nav-open")); return; }
   if (act === "go"){ closeTabMenus(); navOpen(false);
-    if (books && b.dataset.view !== ui.view){ const lost = unsavedList(); if (lost.length){ leaveAsk(lost, `data-view="${esc(b.dataset.view)}"`); return; } }
-    ui.addingCompany = false; if (books && b.dataset.view !== ui.view) leaveModule(); if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
+    const [gv, gsub] = b.dataset.view.split(":");
+    if (books && gv !== ui.view){ const lost = unsavedList(); if (lost.length){ leaveAsk(lost, `data-view="${esc(b.dataset.view)}"`); return; } }
+    ui.addingCompany = false; if (books && gv !== ui.view) leaveModule();
+    if (gsub){ if (books && isReport(gv)) reportDefaults(); pageSub(gv, gsub); go(gv); return; } if (books && isReport(b.dataset.view)) reportDefaults(); go(b.dataset.view); }
   else if (act === "home") homeGo(b.dataset.v);
   else if (act === "home-period"){ ui.from = b.dataset.from; ui.to = b.dataset.to; ui.preset = ""; savePeriod(); go("profit-and-loss"); }
   else if (act === "co-add"){ ui.addingCompany = true; ui.setup = null; render(); scrollTo(0, 0); }
