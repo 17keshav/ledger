@@ -411,6 +411,7 @@ function openItem(id){
         ${licFieldsDlg(x)}
         <label>Unit<select data-item="unit">${itemUnitOptions(x.unit || "")}</select>${ui.itemUnitNew ? `<input data-item="unitNew" placeholder="New unit" aria-label="New unit">` : ""}</label>
         <label>Barcode<input data-item="barcode" value="${esc(x.barcode || "")}"></label>
+        ${cfItemFields(x)}
         <label><span class="lbl">Wholesale price${REQ}</span><input data-item="wholesale" inputmode="decimal" value="${x.wholesale ? centsToInput(x.wholesale) : ""}"></label>
         <label><span class="lbl">MSRP${REQ}</span><input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>

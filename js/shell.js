@@ -135,6 +135,10 @@ function render(){
   else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : ui.bankTab === "dep" ? renderDeposits() : renderBank()}</div>`;
   else if (v === "health-check") main.innerHTML = renderHealth();
   else if (v === "ratios") main.innerHTML = renderRatios();
+  else if (v === "time") main.innerHTML = renderTime();
+  else if (v === "reclassify") main.innerHTML = renderReclassify();
+  else if (v === "merge") main.innerHTML = renderMerge();
+  else if (v === "custom-report") main.innerHTML = renderCustomReport();
   else if (v === "versions") main.innerHTML = renderVersions();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
@@ -281,6 +285,8 @@ function pageActions(v){
   if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
   if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
   if (v === "ratios") return b("rat-csv", "Download CSV", false);
+  if (v === "custom-report") return b("cr-csv", "Download CSV", false);
+  if (v === "time") return tmState().form ? "" : b("tm-new", "Log time", true, 'data-v="time"') + b("tm-new", "Log mileage", false, 'data-v="miles"');
   if (v === "month-end-close") return b("cl-edit", ui.close && ui.close.edit ? "Done editing" : "Edit steps", false);
   return "";
 }

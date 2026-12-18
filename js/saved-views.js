@@ -2,7 +2,7 @@
 // A saved view is a report plus its filters, under a name: books.savedViews = [{id, name, view, st}]. The statements keep the
 // period preset when one was chosen (so "This quarter" is always the current quarter) or else the dates; a "To" or "As of" date
 // that was today is saved as today, so it moves on. Saved views are listed in the Favourites fly-out and on Home.
-const SV_STATE = {"cash-forecast":"fc", "inventory-ledger":"invl", "inventory-valuation":"ival", "sales-report":"sr", "royalty-report":"roy"};
+const SV_STATE = {"cash-forecast":"fc", "inventory-ledger":"invl", "inventory-valuation":"ival", "sales-report":"sr", "royalty-report":"roy", "custom-report":"crp"};
 const SV_STMT = ["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger"];
 const svList = () => (books && books.savedViews || []).filter(s => VIEWS[s.view]);
 const svSorted = () => [...svList()].sort((a, b) => nameCmp(a.name, b.name));
@@ -15,7 +15,7 @@ function svCapture(v){
     return st;
   }
   const k = SV_STATE[v], s = {...(ui[k] || {})};
-  delete s.msg; delete s.shown; delete s.week;
+  delete s.msg; delete s.shown; delete s.week; delete s.open;
   for (const f of ["to", "asOf"]) if (s[f] === TODAY) s[f] = "today";
   return s;
 }
@@ -35,7 +35,7 @@ function svApply(sv){
     return;
   }
   const k = SV_STATE[v]; ui[k] = null;
-  const base = {...({fc:fcState, invl:invlState, ival:ivalState, sr:srState, roy:royState}[k])()};
+  const base = {...({fc:fcState, invl:invlState, ival:ivalState, sr:srState, roy:royState, crp:crState}[k])()};
   ui[k] = {...base, ...st};
   for (const f of ["to", "asOf"]) if (ui[k][f] === "today") ui[k][f] = TODAY;
   if (ui[k].loc && !books.locations.some(x => x.id === ui[k].loc)) ui[k].loc = "";

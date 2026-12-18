@@ -125,13 +125,13 @@ async function remitPdf(ids){
   let jsPDF;
   try { jsPDF = await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return; }
-  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, H = 792, M = 54, ink = [19,46,39], muted = [90,113,106], acc = [28,106,77], rule = [188,210,224];
+  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, H = 792, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc(), rule = [188,210,224];
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   list.forEach((e, n) => {
     if (n) doc.addPage();
     const r = remitData(e);
     let y = 66;
-    doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(16); T(books.company, M, y);
+    doc.setTextColor(...ink); pdfBrandHead(doc, M, y);
     doc.setFontSize(20); doc.setTextColor(...acc); T("REMITTANCE ADVICE", W - M, y + 2, {align:"right"});
     doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
     y = 104;
@@ -150,7 +150,7 @@ async function remitPdf(ids){
       y += 18; doc.setDrawColor(...rule); doc.setLineWidth(0.4); doc.line(M - 6, y - 12, W - M + 6, y - 12);
     }
     if (r.onAcct){ doc.setTextColor(...muted); T("Paid on account, not applied to a bill", c[0], y); doc.setTextColor(...ink); T(NF.format(r.onAcct / 100), c[3], y, {align:"right"}); y += 18; }
-    y += 6; doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 14, W - 2*M + 12, 26, "F");
+    y += 6; doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 14, W - 2*M + 12, 26, "F");
     doc.setFont("helvetica","bold"); doc.setFontSize(11); T("Total paid", c[2], y + 3, {align:"right"}); doc.setTextColor(...acc); T(NF.format(r.total / 100), c[3], y + 3, {align:"right"});
     doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...muted); T(`${books.company}. Remittance advice for payment ${e.pay.no}.`, M, H - 40);
   });

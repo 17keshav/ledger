@@ -108,6 +108,8 @@ function renderSetup(){
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
         <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
         <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>
+      ${brandPanel()}
+      ${cfPanel()}
       <section class="panel stack">
         <h2>Your data</h2>
         <p class="hint" style="margin:0">${ref ? "Your books are saved to your Claude account and are private to you, even if you share this page." : dbxOn() ? "Your books are saved in this browser and synced to Dropbox." : "Your books are saved in this browser only."}</p>
@@ -137,6 +139,8 @@ function renderSetup(){
       ${link("locations", "Locations", `${books.locations.length} ${books.locations.length === 1 ? "location" : "locations"}`)}
       ${link("departments", "Departments", `${books.departments.length} ${books.departments.length === 1 ? "department" : "departments"}`)}
       ${link("calendar", "Calendar", `${books.calendar.type === "retail" ? "Custom fiscal calendar" : "Calendar months"}, ${fiscalInfo(TODAY).fy.label}`)}
+      ${link("reclassify", "Reclassify transactions", "Move many lines to another account, location or department at once")}
+      ${link("merge", "Merge duplicates", "Combine two customers, vendors, items or accounts into one")}
     </section></div>
   </div>`;
 }

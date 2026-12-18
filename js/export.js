@@ -101,12 +101,15 @@ async function invoicePdfBlob(id){
   const p = partyById((ctl.find(l => l.p) || {}).p);
   const total = Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
   const row = credit ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = row ? row.open : total;
-  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = [28,106,77];
+  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
-  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(16); T(books.company, M, 66);
+  doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);
   doc.setFontSize(24); doc.setTextColor(...acc); T(credit ? (ar ? "CREDIT NOTE" : "VENDOR CREDIT") : ar ? "INVOICE" : "VENDOR BILL", W - M, 68, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(...muted);
   const meta = credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"], ["Entry", e.no]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsOk(p) ? `Net ${p.terms} days` : "Due on receipt"], ["Entry", e.no]];
+  const show = brandCols();
+  if (!show.entry) meta.pop();
+  meta.push(...cfPdfRows(e, "doc"));
   let y = 104;
   for (const [k, v] of meta){ doc.setTextColor(...muted); T(k, W - M - 150, y); doc.setTextColor(...ink); T(v, W - M, y, {align:"right"}); y += 15; }
   doc.setTextColor(...muted); T(ar ? (credit ? "Credit to" : "Bill to") : "Vendor", M, 104);
@@ -115,26 +118,31 @@ async function invoicePdfBlob(id){
   // The customer's or vendor's address, email and phone, under the name; then the description.
   let cy = 137;
   doc.setTextColor(...ink); for (const ln of partyContact(p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
+  if (p) for (const [k, v] of cfPdfRows(p, p.kind)){ const ls = doc.splitTextToSize(pdfText(`${k}: ${v}`), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
   if (e.memo){ const ls = doc.splitTextToSize(pdfText(e.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + (cy > 137 ? 6 : 2)); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;
-  const cols = [M, M + 180, M + 300, M + 392, W - M];
+  // Account, location and department columns can be hidden (Settings, Company, Invoice styling); the description takes their room.
+  const extra = [["acct", "Account", 120], ["loc", "Location", 92], ["dept", "Department", 70]].filter(c => show[c[0]]), xs = {};
+  let cx = M + 454; for (const c of [...extra].reverse()){ cx -= c[2]; xs[c[0]] = cx; }
+  const descW = cx - M - 10;
   const head = () => {
-    doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
+    doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(9);
-    T("Description", cols[0], y); T("Account", cols[1], y); T("Location", cols[2], y); T("Department", cols[3], y); T("Amount", cols[4], y, {align:"right"});
+    T("Description", M, y); for (const c of extra) T(c[1], xs[c[0]], y); T("Amount", W - M, y, {align:"right"});
     doc.setFont("helvetica","normal"); y += 20;
   };
   head();
   for (const l of body){
     const a = acctById(l.a), amt = amtOf(l);
     const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
-    const desc = doc.splitTextToSize(pdfText(it ? `${it.code} ${it.name}, ${fmtQty(iq)} ${it.unit || ""} at ${NF.format(Math.abs(amt) / iq / 100)}` : (l.m || e.memo || (a ? a.name : ""))), 170), acct = doc.splitTextToSize(pdfText(a ? `${a.code} ${a.name}` : ""), 112);
-    const loc = doc.splitTextToSize(pdfText(dimLabel(locById(l.loc))), 84), dep = doc.splitTextToSize(pdfText(dimLabel(deptById(l.dept))), 62);
-    const h = Math.max(desc.length, acct.length, loc.length, dep.length) * 12;
+    const desc = doc.splitTextToSize(pdfText(it ? `${it.code} ${it.name}, ${fmtQty(iq)} ${it.unit || ""} at ${NF.format(Math.abs(amt) / iq / 100)}` : (l.m || e.memo || (a ? a.name : ""))), descW);
+    const cell = {acct:a ? `${a.code} ${a.name}` : "", loc:dimLabel(locById(l.loc)), dept:dimLabel(deptById(l.dept))};
+    const parts = extra.map(c => [xs[c[0]], doc.splitTextToSize(pdfText(cell[c[0]]), c[2] - 8)]);
+    const h = Math.max(desc.length, ...parts.map(x => x[1].length)) * 12;
     if (y + h > 700){ doc.addPage(); y = 72; head(); }
-    doc.setTextColor(...ink); doc.text(desc, cols[0], y); doc.setTextColor(...muted); doc.text(acct, cols[1], y);
-    doc.text(loc, cols[2], y); doc.text(dep, cols[3], y);
-    doc.setTextColor(...ink); T(NF.format(amt/100), cols[4], y, {align:"right"});
+    doc.setTextColor(...ink); doc.text(desc, M, y); doc.setTextColor(...muted);
+    for (const [x, t] of parts) doc.text(t, x, y);
+    doc.setTextColor(...ink); T(NF.format(amt/100), W - M, y, {align:"right"});
     y += h + 6; doc.setDrawColor(188, 210, 224); doc.line(M - 6, y - 12, W - M + 6, y - 12);
   }
   if (y > 640){ doc.addPage(); y = 72; }
@@ -154,6 +162,7 @@ async function invoicePdfBlob(id){
   doc.setDrawColor(...ink); doc.line(W - M - 170, y - 11, W - M, y - 11);
   sumRow(ar ? "Balance due" : "Amount owed", `$${NF.format(open/100)}`, true);
   }
+  y = pdfBrandNote(doc, M, W, y + 4, muted);
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted);
   T(`${books.company}. Generated ${fmtDate(TODAY)}.`, M, 750);
   return {name:`${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`, blob:doc.output("blob")};

@@ -709,3 +709,19 @@ nav.side-nav button{gap:10px}
   body.side-mini .side-n{position:absolute;top:2px;right:2px;font-size:.62rem;padding:0 5px}
 }
 @media (max-width:860px){.side-collapse{display:none}}
+
+/* Billable expenses and time on invoices; custom report */
+.bx-box{border:1px solid var(--line, #d6e2dc);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel2, transparent)}
+.bx-box .ent-head{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:6px}
+.bx-cell{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.bx-cell select{flex:1;min-width:9em}
+.bx-mk{display:flex;align-items:center;gap:4px;font-size:.85em;white-space:nowrap;margin:0}
+.bx-mk input{width:4.5em}
+.cr-cols summary{cursor:pointer;font-weight:600}
+.cr-table th .linkish{font-weight:inherit;color:inherit}
+.brand-logo{align-items:center}
+#brand-panel input[type=color]{width:52px;height:34px;padding:2px;border-radius:6px;cursor:pointer}
+#brand-panel .row label.inline{display:flex;align-items:center;gap:10px}
+table.cr-table td.l{white-space:normal;text-align:left;min-width:6em}
+table.cr-table th.l{text-align:left}
+table.cr-table td.nw{white-space:nowrap}

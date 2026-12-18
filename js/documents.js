@@ -10,7 +10,7 @@ const DOC_KINDS = {
 };
 const blankDocLine = prev => ({t:"", a:"", desc:"", q:"", p:"", loc:(prev && prev.loc) || "", dept:(prev && prev.dept) || ""});
 function newDoc(kind, pid){
-  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false};
+  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false, cf:{}};
   D.lines = [blankDocLine({loc:D.loc, dept:D.dept}), blankDocLine({loc:D.loc, dept:D.dept})];
   return D;
 }
@@ -37,7 +37,11 @@ function docToDraft(D){
     if (!r.a) return probs.push(`Line ${i + 1}: choose an item or an account`);
     const debit = docDebits(D.kind) ? amt >= 0 : amt < 0, v = Math.abs(amt);
     const tid = lineTaxId(D, r); if (tid !== "none") bases.set(tid, (bases.get(tid) || 0) + amt);
-    lines.push({a:r.a, p:subOf(r.a) ? D.party : "", inv:"", icl:"", loc, dept, m:r.desc || "", d:debit ? centsToInput(v) : "", c:debit ? "" : centsToInput(v), ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {})});
+    // A bill line billable to a customer keeps its id, so the invoice it goes on can name it.
+    if (D.kind === "ap" && r.bc && !r.bid) r.bid = "b" + uid();
+    const bill = D.kind === "ap" && r.bc ? {bc:r.bc, bid:r.bid, ...(+r.bm ? {bm:+r.bm} : {})} : {};
+    const from = D.kind === "ar" ? {...(r.bfrom ? {bfrom:r.bfrom} : {}), ...(r.tl ? {tl:r.tl} : {})} : {};
+    lines.push({a:r.a, p:subOf(r.a) ? D.party : "", inv:"", icl:"", loc, dept, m:r.desc || "", d:debit ? centsToInput(v) : "", c:debit ? "" : centsToInput(v), ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...bill, ...from});
     total += amt;
   });
   // Sales tax: one line per part of each rate, on the same side as the sales.
@@ -61,7 +65,8 @@ function docToDraft(D){
   while (lines.length < 2) lines.push(blankLine());
   const p = partyById(D.party);
   const memo = D.memo.trim() || `${DOC_KINDS[D.kind].short} ${D.no.trim()}${p ? `, ${p.name}` : ""}`;
-  const draft = {id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const cf = {}; for (const f of cfList("doc")) if (cfVal(D, f)) cf[f.id] = cfVal(D, f);
+  const draft = {cf, id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
   return {draft, probs, total, taxes};
 }
 function docCheck(D){
@@ -103,14 +108,14 @@ function docTaxSummary(chk){
 function docFromEntry(e){
   const d = draftFromEntry(e), kind = d.type, sub = docSub(kind), ctrl = d.lines.find(l => subOf(l.a) === sub && l.p) || d.lines.find(l => subOf(l.a) === sub);
   const D = {kind, id:e.id, jeNo:e.no, party:ctrl ? ctrl.p : "", np:"", no:d.invNo, date:e.date, due:d.due || "", apply:ctrl ? ctrl.inv || "" : "", memo:e.memo, dmg:!!d.dmg,
-    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false};
+    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
   for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr)});
   for (const l of d.lines){
     if (l === ctrl || l.tx || !(parseAmt(l.d) || parseAmt(l.c))) continue;
     const v = (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), signed = docDebits(kind) ? v : -v;
-    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr)});
+    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
   }
   D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D));
   return D;
@@ -129,7 +134,7 @@ function renderDocs(){
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const openDocs = p ? openInvoices(sub, p.id, D.id) : [];
   const priceLabel = D.kind === "ap" ? "Unit cost" : D.kind === "dn" ? "Credit per unit" : "Unit price";
-  const showTax = taxDocKind(D.kind) && taxRates().length > 0;
+  const showTax = taxDocKind(D.kind) && taxRates().length > 0, billCol = D.kind === "ap", billed = billCol ? bxBilledMap() : null;
   const rows = D.lines.map((r, i) => { const it = itemFromText(r.t), amt = docLineAmount(r);
     const acct = it ? acctById(docSub(D.kind) === "ar" ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv)) : null;
     return `<tr data-di="${i}">
@@ -141,7 +146,8 @@ function renderDocs(){
       <td class="amt"><input class="amt" data-dl="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i+1}"></td>
       <td class="amt"><input class="amt" data-dl="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${priceLabel}, line ${i+1}"></td>
       ${showTax ? `<td><select data-dl="tax" aria-label="Sales tax, line ${i+1}">${taxOptions(lineTaxId(D, r))}</select></td><td class="amt" data-dtax>${amt != null && rateById(lineTaxId(D, r)) ? money(Math.round(amt * rateTotal(rateById(lineTaxId(D, r))) / 100)) : ""}</td>` : ""}
-      <td class="amt" data-damt>${amt != null ? money(amt) : ""}</td>
+      ${bxBillCell(D, r, i, billed)}
+      <td class="amt" data-damt>${amt != null ? money(amt) : ""}${r.bfrom || r.tl ? `<div class="hint">Billable ${r.tl ? ((timeLog().find(t => t.id === r.tl) || {}).kind === "miles" ? "mileage" : "time") : "expense"}</div>` : ""}</td>
       <td><button class="x" data-act="doc-rm" data-i="${i}" aria-label="Remove line ${i+1}">×</button></td></tr>`; }).join("");
   const form = `<section class="panel" id="doc-form">${itemList()}
     <div class="ent-head"><h2>${D.id ? "Edit" : "New"} ${K.label.toLowerCase()}</h2>${D.id ? `<span class="hint">${esc(D.jeNo)}</span>` : ""}</div>
@@ -155,13 +161,15 @@ function renderDocs(){
       <label><span class="lbl">Location${REQ}</span><select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
       <label class="wide">Description<input data-doc="memo" value="${esc(D.memo)}" placeholder="${esc(`${K.short} ${D.no || ""}${p ? `, ${p.name}` : ""}`)}"></label>
+      ${cfDocFields(D)}
     </div>
     <p class="hint" style="margin:0 0 8px">${showTax && p ? `Sales tax: ${p.taxExempt ? `customer is exempt${p.taxCert ? ` (certificate ${esc(p.taxCert)})` : ""}` : rateById(p.taxRate) ? `customer’s rate, ${esc(rateById(p.taxRate).name)}` : "location’s default rate"}. ` : ""}${{ar:`Due date blank uses the customer’s terms${p ? ` (${termsText(p)})` : ""}.`, ap:`Due date blank uses the vendor’s terms${p ? ` (${termsText(p)})` : ""}.`,
       cn:"Returned items go back into stock at the cost they left at. Account lines (for example a price adjustment) reduce that account.", dn:"Returned items leave stock at FIFO cost; any difference from the credit goes to Inventory adjustments."}[D.kind]}
       Each line uses an item, or an account if it has no item. A negative price on an account line, such as a discount, is allowed.</p>
     ${D.kind === "cn" ? `<label class="inline" style="margin:0 0 8px"><input type="checkbox" data-doc="dmg" ${D.dmg ? "checked" : ""}> Damaged: don’t put returned items back into stock</label>` : ""}
-    <div class="lines-wrap"><table class="lines" style="min-width:${showTax ? 1280 : 1080}px"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">Quantity${REQ}</th><th class="amt">${priceLabel}${REQ}</th>${showTax ? `<th>Sales tax</th><th class="amt">Tax</th>` : ""}<th class="amt">Amount</th><th></th></tr></thead>
-      <tbody>${rows}</tbody><tfoot><tr><td colspan="${showTax ? 9 : 7}"><button class="btn" data-act="doc-addline">Add line</button></td><td class="amt" id="doc-total" style="font-size:1.05rem">${money(chk.total - (chk.taxes || []).reduce((t, x) => t + x.amt, 0), false)}</td><td></td></tr></tfoot></table></div>
+    <div class="lines-wrap"><table class="lines" style="min-width:${(showTax ? 1280 : 1080) + (billCol ? 300 : 0)}px"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th>Location</th><th>Department</th><th class="amt">Quantity${REQ}</th><th class="amt">${priceLabel}${REQ}</th>${showTax ? `<th>Sales tax</th><th class="amt">Tax</th>` : ""}${billCol ? `<th title="Pass this cost on to a customer: it waits for their next invoice">Billable to</th>` : ""}<th class="amt">Amount</th><th></th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td colspan="${(showTax ? 9 : 7) + (billCol ? 1 : 0)}"><button class="btn" data-act="doc-addline">Add line</button></td><td class="amt" id="doc-total" style="font-size:1.05rem">${money(chk.total - (chk.taxes || []).reduce((t, x) => t + x.amt, 0), false)}</td><td></td></tr></tfoot></table></div>
+    <div id="doc-bill">${bxHtml(D)}</div>
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
     <div id="doc-match">${poMatchHtml(D)}</div>
     <div id="doc-credit">${creditHtml(D, chk)}</div>

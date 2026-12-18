@@ -10,9 +10,9 @@ async function ordPdfBlob(id){
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
   const po = o.kind === "po", K = ORD[o.kind], p = partyById(o.party), loc = locById(o.loc);
-  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = [28,106,77];
+  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, opt = {}) => doc.text(pdfText(t), x, y, opt);
-  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(16); T(books.company, M, 66);
+  doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);
   doc.setFontSize(24); doc.setTextColor(...acc); T(po ? "PURCHASE ORDER" : "QUOTE", W - M, 68, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
   const meta = [[`${K.label} no.`, o.no], ["Date", fmtDate(o.date)]]; if (o.due) meta.push([K.due, fmtDate(o.due)]);
@@ -28,7 +28,7 @@ async function ordPdfBlob(id){
   y = Math.max(y, cy, 160) + 14;
   const cols = [M, W - M - 190, W - M - 95, W - M];
   const head = () => {
-    doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
+    doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(9);
     T("Description", cols[0], y); T("Quantity", cols[1], y, {align:"right"}); T(K.price, cols[2], y, {align:"right"}); T("Amount", cols[3], y, {align:"right"});
     doc.setFont("helvetica","normal"); y += 20;

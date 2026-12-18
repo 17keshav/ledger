@@ -47,6 +47,27 @@ document.addEventListener("click", ev => {
   if (act === "pp-cancel"){ ui.pp = null; render(); return; }
   if (act === "pp-save"){ ppSave(); return; }
   if (act === "rat-csv"){ ratCsv(); return; }
+  if (act === "rc-go"){ rcDo(); return; }
+  if (act === "rc-all"){ const R = rcState(); if (R.off.size) R.off = new Set(); else R.off = new Set((rcRows() || []).map(r => r.key)); render(); return; }
+  if (act === "mg-type"){ ui.mg = {type:b.dataset.v, from:"", into:"", msg:""}; render(); return; }
+  if (act === "mg-pick"){ const M = mgState(); M.from = b.dataset.id; M.into = b.dataset.v; M.msg = ""; M.ok = false; render(); return; }
+  if (act === "mg-go"){ if (!armed(b)) return; mgDo(); return; }
+  if (act === "cr-sort"){ const C = crState(); if (C.sort === b.dataset.k) C.desc = !C.desc; else { C.sort = b.dataset.k; C.desc = false; } render(); return; }
+  if (act === "cr-csv"){ crCsv(); return; }
+  if (act === "brand-logo-rm"){ for (const k of ["logo", "lw", "lh"]) brandSet(k, ""); persist(); render(); return; }
+  if (act === "brand-color-rm"){ brandSet("color", ""); persist(); render(); return; }
+  if (act === "bx-add" || act === "bx-add-all"){ const D = ui.doc; if (!D) return; const keys = act === "bx-add" ? [b.dataset.id] : bxWaiting(D.party, D).map(w => w.key); bxAdd(D, keys); render(); return; }
+  if (act === "cf-add"){ cfAdd(); return; }
+  if (act === "cf-del"){ if (!armed(b)) return; cfDel(b.dataset.id); return; }
+  if (act === "tm-new"){ const T = tmState(); T.form = tmNew(b.dataset.v || "time", T.f.p); T.msg = ""; render(); foFocus("#tm-form"); return; }
+  if (act === "tm-edit"){ const T = tmState(), t = timeLog().find(x => x.id === b.dataset.id); if (!t) return; T.form = {id:t.id, date:t.date, p:t.p || "", kind:t.kind, qty:String(t.qty), rate:centsToInput(t.rate), desc:t.desc || "", bill:!!t.bill}; T.msg = ""; render(); foFocus("#tm-form"); return; }
+  if (act === "tm-cancel"){ tmState().form = null; render(); return; }
+  if (act === "tm-save"){ tmSave(); return; }
+  if (act === "tm-del"){ if (!armed(b)) return; books.timeLog = timeLog().filter(x => x.id !== b.dataset.id); tmState().msg = "Deleted."; persist(); render(); return; }
+  if (act === "tm-inv"){ tmInvoice(b.dataset.id); return; }
+  if (act === "tm-post-open"){ const S = billSet(), m = postable().find(a => keyOf(a.name) === "mileage"); tmState().post = {date:TODAY, exp:acctById(S.mileExp) ? S.mileExp : m ? m.id : "", credit:"", msg:""}; render(); return; }
+  if (act === "tm-post-cancel"){ tmState().post = null; render(); return; }
+  if (act === "tm-post"){ tmPost(); return; }
   if (act === "dbx-connect"){ dbxConnect(); return; }
   if (act === "dbx-setup"){ ui.dbxWelcome = true; render(); return; }
   if (act === "dbx-sync"){ dbxState.err = ""; dbxQueue(dbxRunSync); render(); return; }
@@ -363,6 +384,9 @@ document.addEventListener("input", ev => {
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }
+  if (t.dataset.docCf && ui.doc){ cfSet(ui.doc, t.dataset.docCf, t.value); if (!ui.doc.cf) ui.doc.cf = {}; return; }
+  if (t.dataset.cfn){ (ui.cf || (ui.cf = {}))[t.dataset.cfn] = t.value; ui.cf.msg = ""; return; }
+  if (t.dataset.tm === "qty" || t.dataset.tm === "rate" || t.dataset.tm === "desc"){ tmInput(t, true); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
   if (t.hasAttribute && t.hasAttribute("data-docq")){ ui.docQ = t.value; ui.docShown = 50; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-docq]", pos); }, 250); return; }
   if (t.dataset.it && ui.draft){
@@ -451,6 +475,15 @@ document.addEventListener("change", ev => {
   if (t.dataset.ppPick || (t.dataset.pp && t.dataset.pp !== "amt" && t.dataset.pp !== "memo")){ ppInput(t, false); return; }
   if (t.dataset.wo && t.dataset.wo !== "amt" && t.dataset.wo !== "memo"){ woInput(t); return; }
   if (t.dataset.p === "basis"){ ui.basis = t.value; render(); return; }
+  if (t.dataset.cfn){ (ui.cf || (ui.cf = {}))[t.dataset.cfn] = t.value; return; }
+  if (t.dataset.cfd){ const f = cfAll().find(x => x.id === t.dataset.id); if (f){ if (t.dataset.cfd === "pdf") f.pdf = t.checked; else if (t.value.trim()) f.name = t.value.trim(); persist(); render(); } return; }
+  if (t.dataset.tmf || t.dataset.tmp || (t.dataset.tm && !["qty", "rate", "desc"].includes(t.dataset.tm))){ tmInput(t, false); return; }
+  if (t.dataset.rcf || t.dataset.rct || t.dataset.rcLine){ rcInput(t); return; }
+  if (t.dataset.cr || t.dataset.crf || t.dataset.crcf || t.dataset.crCol){ crInput(t); return; }
+  if (t.dataset.mg){ const M = mgState(); M[t.dataset.mg] = t.value; if (M.into === M.from) M.into = ""; M.msg = ""; M.ok = false; render(); return; }
+  if (t.hasAttribute("data-brand-logo")){ brandLogo(t.files && t.files[0]); t.value = ""; return; }
+  if (t.dataset.brand){ brandSet(t.dataset.brand, t.dataset.brand === "note" ? t.value.trim() : t.value); persist(); render(); return; }
+  if (t.dataset.brandCol){ brandSet(t.dataset.brandCol, t.checked ? "" : false); persist(); render(); return; }
   if (t.dataset.rat === "k" && ui.rat){ ui.rat.k = t.value; render(); return; }
   if (t.dataset.rec === "date" && ui.rec){ ui.rec.date = t.value; ui.rec.msg = null; render(); return; }
   if (t.dataset.cl === "end" && ui.close){ ui.close.end = t.value; ui.close.msg = null; render(); return; }
@@ -537,6 +570,7 @@ document.addEventListener("change", ev => {
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder quantity must be a whole number.`; else if (n) x.reorderQty = n; else delete x.reorderQty; }
+    else if (k.startsWith("cf:")) cfSet(x, k.slice(3), v);
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder point must be a whole number.`; else x.reorder = n; }
     else x[k] = v;
     persist(); render(); openItem(x.id); return;
@@ -544,6 +578,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.dl && ui.doc){
     const D = ui.doc, tr = t.closest("tr[data-di]"), r = tr && D.lines[+tr.dataset.di]; if (!r) return;
     const k = t.dataset.dl; r[k] = t.value;
+    if (k === "bc"){ if (t.value && !r.bid) r.bid = "b" + uid(); render(); return; }
     if (k === "t"){
       const it = itemFromText(t.value);
       if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSub(D.kind) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
@@ -712,6 +747,7 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party === "email"){ const v = t.value.trim(); if (!emailOk(v)){ ui.partyMsg = {sub:p.kind === "customer" ? "ar" : "ap", bad:true, text:`“${v}” doesn’t look like an email address, so ${p.name}’s email wasn’t changed. Check it, or clear the box.`}; render(); return; } if (v) p.email = v; else delete p.email; ui.partyMsg = null; }
     else if (t.dataset.party === "t1099"){ if (t.checked){ p.t1099 = true; p.f1099 = p.f1099 || "nec"; } else { delete p.t1099; delete p.f1099; } }
     else if (t.dataset.party === "f1099"){ p.f1099 = t.value === "misc" ? "misc" : "nec"; }
+    else if (t.dataset.party.startsWith("cf:")) cfSet(p, t.dataset.party.slice(3), t.value);
     else if (t.dataset.party === "tin"){ const v = t.value.trim(); if (v) p.tin = v; else delete p.tin; }
     else if (t.dataset.party === "phone" || t.dataset.party === "address"){ const v = t.value.trim(); if (v) p[t.dataset.party] = v; else delete p[t.dataset.party]; }
     else { const v = t.value.trim(), n = parseInt(v,10); if (!v) p.terms = null; else if (isFinite(n) && n >= 0 && n <= 365) p.terms = n; t.value = termsOk(p) ? p.terms : ""; }

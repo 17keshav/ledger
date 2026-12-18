@@ -81,7 +81,7 @@ async function stmtPdf(pids){
   let jsPDF;
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return; }
-  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, H = 792, M = 54, ink = [19,46,39], muted = [90,113,106], acc = [28,106,77], rule = [188,210,224];
+  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, H = 792, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc(), rule = [188,210,224];
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o), $m = v => (v < 0 ? `(${NF.format(-v/100)})` : NF.format(v/100));
   const starts = [];
   list.forEach((d, n) => {
@@ -89,7 +89,7 @@ async function stmtPdf(pids){
     starts.push(doc.getNumberOfPages());
     let y = 66;
     const ensure = (h, again) => { if (y + h > H - 70){ doc.addPage(); y = 66; if (again) again(); } };
-    doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(16); T(books.company, M, y);
+    doc.setTextColor(...ink); pdfBrandHead(doc, M, y);
     doc.setFontSize(24); doc.setTextColor(...acc); T("STATEMENT", W - M, y + 2, {align:"right"});
     doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
     y = 104;
@@ -98,7 +98,7 @@ async function stmtPdf(pids){
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(d.p.name, M, 121);
     doc.setFont("helvetica","normal"); doc.setFontSize(9.5); let cy = 137; for (const ln of partyContact(d.p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
     // Summary band
-    y = Math.max(166, cy + 22); doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 16, W - 2*M + 12, 40, "F");
+    y = Math.max(166, cy + 22); doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 16, W - 2*M + 12, 40, "F");
     const sw = (W - 2*M) / 4;
     [["Balance forward", $m(d.fwd)], ["Invoiced", $m(d.charged)], ["Payments and credits", $m(d.paid)], ["Balance due", $m(d.close)]].forEach(([k, v], i) => {
       const x = M + sw * (i + 1) - 6; doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted); T(k, x, y - 2, {align:"right"});
@@ -136,7 +136,7 @@ async function stmtPdf(pids){
     // Aging
     y += 12; ensure(56);
     const bw = (W - 2*M) / 6;
-    doc.setFillColor(232, 240, 234); doc.rect(M - 6, y - 12, W - 2*M + 12, 38, "F");
+    doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 12, W - 2*M + 12, 38, "F");
     [...BUCKETS, "Total due"].forEach((k, i) => {
       const x = M + bw * (i + 1) - 6, v = i < 5 ? d.ag.buckets[i] : d.ag.balance;
       doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted); T(k, x, y, {align:"right"});
