@@ -33,18 +33,20 @@ function exbSlices(map, name){
 }
 function exbDonut(id, title, slices, credits, kind, R){
   const sum = slices.reduce((t, x) => t + x.v, 0), pct = v => sum ? v / sum * 100 : 0, pctT = v => { const p = pct(v); return p >= 10 || p === 0 ? `${Math.round(p)}%` : `${p.toFixed(1)}%`; };
-  const r = 54, C = 2 * Math.PI * r, gap = slices.length > 1 ? 2 : 0;
+  const priv = homePrivate(), r = 54, C = 2 * Math.PI * r, gap = slices.length > 1 ? 2 : 0;
   let off = 0;
   const arcs = slices.map((x, i) => {
     const len = x.v / sum * C, seg = Math.max(len - gap, 0.5);
-    const a = `<circle class="exb-arc ${x.other ? "oth" : "s" + (i + 1)}" r="${r}" cx="70" cy="70" stroke-dasharray="${seg} ${C - seg}" stroke-dashoffset="${-off}" data-exs="${id}:${i}"><title>${esc(x.name)}: ${esc(money(x.v, false))}, ${pctT(x.v)}</title></circle>`;
+    const a = `<circle class="exb-arc ${x.other ? "oth" : "s" + (i + 1)}" r="${r}" cx="70" cy="70" stroke-dasharray="${seg} ${C - seg}" stroke-dashoffset="${-off}" data-exs="${id}:${i}">${priv ? "" : `<title>${esc(x.name)}: ${esc(money(x.v, false))}, ${pctT(x.v)}</title>`}</circle>`;
     off += len; return a;
   }).join("");
-  const rowAct = x => x.other ? "" : kind === "acct" ? `data-act="exb-gl" data-id="${esc(x.k)}"` : `data-act="exb-dept" data-id="${esc(x.k)}"`;
+  // Other, and spending with no department (or one since deleted), have nothing to open: the P&L can't filter to them.
+  const noLink = x => x.other || (kind === "dept" && !deptById(x.k));
+  const rowAct = x => noLink(x) ? "" : kind === "acct" ? `data-act="exb-gl" data-id="${esc(x.k)}"` : `data-act="exb-dept" data-id="${esc(x.k)}"`;
   const legend = slices.map((x, i) => {
     const inner = `<i class="exb-sw ${x.other ? "oth" : "s" + (i + 1)}" aria-hidden="true"></i><span class="exb-n">${esc(x.name)}</span><b class="exb-v">${money(x.v, false)}</b><span class="exb-p">${pctT(x.v)}</span>`;
-    const lbl = `${x.name}: ${money(x.v, false)}, ${pctT(x.v)} of expenses${x.other ? "" : kind === "acct" ? ". Open its general ledger" : ". Open the profit and loss for this department"}`;
-    return `<li>${x.other ? `<span class="exb-row" data-exs="${id}:${i}" tabindex="0" aria-label="${esc(lbl)}">${inner}</span>` : `<button class="exb-row" ${rowAct(x)} data-from="${R.from}" data-to="${R.to}" data-exs="${id}:${i}" aria-label="${esc(lbl)}">${inner}</button>`}</li>`;
+    const lbl = `${x.name}: ${money(x.v, false)}, ${pctT(x.v)} of expenses${noLink(x) ? "" : kind === "acct" ? ". Open its general ledger" : ". Open the profit and loss for this department"}`;
+    return `<li>${noLink(x) ? `<span class="exb-row" data-exs="${id}:${i}" tabindex="0" aria-label="${esc(lbl)}">${inner}</span>` : `<button class="exb-row" ${rowAct(x)} data-from="${R.from}" data-to="${R.to}" data-exs="${id}:${i}" aria-label="${esc(lbl)}">${inner}</button>`}</li>`;
   }).join("");
   const data = esc(JSON.stringify(slices.map(x => [x.name, money(x.v, false), pctT(x.v)])));
   return `<div class="exb-chart" id="${id}" data-exb="${data}" data-total="${esc(money(sum, false))}">
@@ -53,14 +55,14 @@ function exbDonut(id, title, slices, credits, kind, R){
       <div class="exb-donut"><svg viewBox="0 0 140 140" role="img" aria-label="${esc(title)}: ${esc(slices.map(x => `${x.name} ${pctT(x.v)}`).join(", "))}">${arcs}</svg>
         <div class="exb-mid" aria-hidden="true"><span class="exb-mid-n">Total</span><b class="exb-mid-v">${money(sum, false)}</b><span class="exb-mid-p"></span></div></div>
       <ul class="exb-legend">${legend}</ul></div>
-      ${credits ? `<p class="hint" style="margin:6px 0 0">${kind === "acct" ? "Accounts" : "Departments"} with more credits than debits (${money(credits, false)} in all) aren’t shown.</p>` : ""}`
+      ${credits ? `<p class="hint exb-cr" style="margin:6px 0 0">${kind === "acct" ? "Accounts" : "Departments"} with more credits than debits (${money(credits, false)} in all) aren’t shown.</p>` : ""}`
     : `<p class="hint">No expenses in this period.</p>`}
   </div>`;
 }
 function homeExpenses(){
   const k = EXB_PERIODS.some(p => p[0] === ui.exbPer) ? ui.exbPer : "this", R = exbRange(k), D = exbData(R.from, R.to);
   const acct = exbSlices(D.byA, id => { const a = acctById(id); return a ? a.name : "Unknown account"; });
-  const dept = exbSlices(D.byD, id => { const d = deptById(id); return d ? d.name : "No department"; });
+  const dept = exbSlices(D.byD, id => { const d = deptById(id); return d ? d.name : id ? "Unknown department" : "No department"; });
   return `<section class="panel exb">
     <div class="exb-head"><div><h2>Expense breakdown</h2><p class="hint" style="margin:2px 0 0">${esc(R.label)}: ${money(D.total, false)} of expenses. Select a name to see what’s behind it.</p></div>
       <div class="seg-ctl" role="group" aria-label="Period">${EXB_PERIODS.map(([v, l]) => `<button class="btn ${v === k ? "on" : ""}" data-act="exb-per" data-v="${v}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
