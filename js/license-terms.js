@@ -30,7 +30,7 @@ function licSaleProblems(x, date, locId, cust){
 }
 // The invoices form.
 function licDocCheck(D){
-  const res = {bad:[], info:[]}; if (D.kind !== "ar") return res;
+  const res = {bad:[], info:[]}; if (D.kind !== "ar" && D.kind !== "sr") return res;
   const cust = partyById(D.party), seen = new Set();
   for (const r of D.lines){
     const it = itemFromText(r.t); if (!it) continue;

@@ -60,7 +60,7 @@ function renderAccounts(){
         <h2>Add an account</h2>
         <label><span class="lbl">Code, 5 digits${REQ}</span><input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300"></label>
         <label><span class="lbl">Name${REQ}</span><input id="na-name" placeholder="For example, Subscription revenue"></label>
-        <label>Category<select id="na-cat">${catOpts("income-rev")}</select></label>
+        <label><span class="lbl">Category${REQ}</span><select id="na-cat">${catOpts("income-rev")}</select></label>
         <label class="check"><input type="checkbox" id="na-header"> Header account, to group sub-accounts</label>
         <label>Under header<select id="na-parent"><option value="">None</option>${allHeaders.map(h => `<option value="${h.id}">${esc(h.code)} ${esc(h.name)}</option>`).join("")}</select></label>
         <div class="row"><button class="btn primary" data-act="addacc">Add account</button></div>
@@ -125,7 +125,7 @@ function categoriesPanel(){
       ${BUILTIN.map(k => `<tr><td>${CATS[k].label}</td><td class="hint">${CAT_DESC[k]}</td><td></td></tr>`).join("")}
     </tbody></table>
     <div class="addrow" style="margin-top:4px"><label class="grow"><span class="lbl">New category${REQ}</span><input id="nc-name" placeholder="For example, Research and development"></label>
-      <label>Works like<select id="nc-base">${baseOpts("exp-op")}</select></label>
+      <label><span class="lbl">Works like${REQ}</span><select id="nc-base">${baseOpts("exp-op")}</select></label>
       <button class="btn" data-act="addcat">Add category</button></div>
   </section>`;
 }

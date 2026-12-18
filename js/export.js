@@ -90,30 +90,31 @@ async function invoicePdf(id){
 }
 // Draws an invoice, bill or credit note as a PDF: {name, blob}, or null after saying what went wrong.
 async function invoicePdfBlob(id){
-  const e = books.entries.find(x => x.id === id), DD = e && (e.inv || e.cn); if (!DD) return null;
+  const e = books.entries.find(x => x.id === id), DD = docOf(e); if (!DD) return null;
   setStatus("Preparing PDF…");
   let jsPDF;
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
-  const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn;
-  const ctl = e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
+  const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn, sr = !!e.sr;
+  // A sales receipt's "control" lines are the ones on the account the money went into.
+  const ctl = sr ? e.lines.filter(l => l.a === e.sr.a && !l.item) : e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => !ctl.includes(l) && subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
   const amtOf = l => l.fix != null ? l.fix : (ar ? l.c - l.d : l.d - l.c) * (credit ? -1 : 1);
   const p = partyById((ctl.find(l => l.p) || {}).p);
-  const total = Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
-  const row = credit ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = row ? row.open : total;
+  const total = sr ? srTotal(e) : Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
+  const row = credit || sr ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = row ? row.open : total;
   const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);
-  doc.setFontSize(24); doc.setTextColor(...acc); T(credit ? (ar ? "CREDIT NOTE" : "VENDOR CREDIT") : ar ? "INVOICE" : "VENDOR BILL", W - M, 68, {align:"right"});
+  doc.setFontSize(24); doc.setTextColor(...acc); T(sr ? "SALES RECEIPT" : credit ? (ar ? "CREDIT NOTE" : "VENDOR CREDIT") : ar ? "INVOICE" : "VENDOR BILL", W - M, 68, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(...muted);
-  const meta = credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"], ["Entry", e.no]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsOk(p) ? `Net ${p.terms} days` : "Due on receipt"], ["Entry", e.no]];
+  const meta = sr ? [["Receipt no.", DD.no], ["Date", fmtDate(e.date)], ["Paid by", e.sr.m || "Paid in full"], ["Entry", e.no]] : credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"], ["Entry", e.no]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsOk(p) ? `Net ${p.terms} days` : "Due on receipt"], ["Entry", e.no]];
   const show = brandCols();
   if (!show.entry) meta.pop();
   meta.push(...cfPdfRows(e, "doc"));
   let y = 104;
   for (const [k, v] of meta){ doc.setTextColor(...muted); T(k, W - M - 150, y); doc.setTextColor(...ink); T(v, W - M, y, {align:"right"}); y += 15; }
-  doc.setTextColor(...muted); T(ar ? (credit ? "Credit to" : "Bill to") : "Vendor", M, 104);
-  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(p ? p.name : "Not assigned", M, 121);
+  doc.setTextColor(...muted); T(sr ? "Sold to" : ar ? (credit ? "Credit to" : "Bill to") : "Vendor", M, 104);
+  doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(p ? p.name : sr ? "Cash sale" : "Not assigned", M, 121);
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
   // The customer's or vendor's address, email and phone, under the name; then the description.
   let cy = 137;
@@ -155,7 +156,8 @@ async function invoicePdfBlob(id){
     sumRow("Subtotal", `$${NF.format((total - tt)/100)}`);
     for (const [k, v] of byRate) sumRow(`Sales tax, ${k}`, `$${NF.format(v/100)}`);
   }
-  if (credit) sumRow("Credit total", `$${NF.format(total/100)}`, true);
+  if (sr) sumRow("Total paid", `$${NF.format(total/100)}`, true);
+  else if (credit) sumRow("Credit total", `$${NF.format(total/100)}`, true);
   else {
   sumRow("Total", `$${NF.format(total/100)}`, true);
   sumRow(ar ? "Paid to date" : "Paid to date", `$${NF.format((total - open)/100)}`);

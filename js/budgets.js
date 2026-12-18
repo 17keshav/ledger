@@ -88,7 +88,7 @@ function renderBudgets(){
       <section class="panel stack">
         <h2>New budget</h2>
         <label>Name<input data-bn="name" value="${esc(n.name)}" placeholder="For example, ${esc(fiscalYearOf(n.fy).label)} plan"></label>
-        <label>Fiscal year<select data-bn="fy">${yOpt(n.fy)}</select></label>
+        <label><span class="lbl">Fiscal year${REQ}</span><select data-bn="fy">${yOpt(n.fy)}</select></label>
         <label>Start from<select data-bn="start">
           <option value="blank" ${n.start === "blank" ? "selected" : ""}>Nothing: type the amounts in</option>
           <option value="actuals" ${n.start === "actuals" ? "selected" : ""}>Actual results from another year</option>

@@ -17,9 +17,12 @@ function nextJeNo(){ let n = nextNo(books.entries.map(e => e.no), "JE-00001"); w
 // Document kinds on the Journal form: ar invoice, ap bill, cn customer credit note, dn vendor return (debit note).
 const docSub = t => t === "ar" || t === "cn" ? "ar" : t === "ap" || t === "dn" ? "ap" : "";
 const isCredit = t => t === "cn" || t === "dn";
+// The side a document sells or buys on: a sales receipt prices and posts its items like an invoice.
+const docSide = t => t === "sr" ? "ar" : docSub(t);
 const cnNoTaken = (kind, no, exceptId) => books.entries.some(e => e.id !== exceptId && e.cn && e.cn.kind === docSub(kind) && keyOf(e.cn.no) === keyOf(no));
 function nextInvNo(kind){
   if (isCredit(kind)){ let n = nextNo(books.entries.filter(e => e.cn && e.cn.kind === docSub(kind)).map(e => e.cn.no), kind === "cn" ? "CN-0001" : "RTN-0001"); while (cnNoTaken(kind, n)) n = bumpNo(n); return n; }
+  if (kind === "sr") return nextSrNo();
   if (kind !== "ar") return "";
   let n = nextNo(books.entries.filter(e => e.inv && e.inv.kind === kind).map(e => e.inv.no), "INV-1001");
   while (invNoTaken(kind, n)) n = bumpNo(n);
@@ -85,11 +88,11 @@ function renderJournal(){
     const dr = e.lines.filter(l => l.d), cr = e.lines.filter(l => l.c);
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
-        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
+        <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.sr ? ` <span class="pill">Sales receipt ${esc(e.sr.no)}</span>` : ""}${e.bld ? ` <span class="pill">Build ${esc(e.bld.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
         <span class="acts">${rowMenu(`<button class="btn mini-btn" data-act="edit" data-id="${e.id}">Edit</button>`, [
-          (e.inv || e.cn) && downloads ? rmItem("pdf", e.id, "Download PDF") : "",
-          (e.inv || e.cn) && (e.inv || e.cn).kind === "ar" ? rmItem("email", e.id, "Email") : "",
-          e.pay || e.cn || e.revOf ? "" : rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`),
+          docOf(e) && downloads ? rmItem("pdf", e.id, "Download PDF") : "",
+          docOf(e) && docOf(e).kind === "ar" ? rmItem("email", e.id, "Email") : "",
+          e.pay || e.cn || e.sr || e.bld || e.revOf ? "" : rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`),
           revButton(e, ""),
           faIds.has(e.id) ? rmItem("fa-from", e.id, "Add to fixed assets", `title="Add this purchase to the fixed asset register"`) : "",
           rmItem("del", e.id, "Delete", "", "danger")], `More actions for ${e.no || "this entry"}`)}</span></div>
@@ -174,6 +177,13 @@ function draftState(){
     else if (new Set(cl.map(l => l.p)).size > 1) hdr = `All ${S.word} lines on a ${w} must be for the same ${S.party.toLowerCase()}.`;
     else if (net >= 0) hdr = `A ${w} must ${d.type === "cn" ? "credit" : "debit"} the ${S.word} account.`;
   }
+  else if (d.type === "sr"){
+    const net = d.lines.filter(l => l.a === d.srA).reduce((x, l) => x + (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), 0);
+    if (!d.invNo.trim()) hdr = "Enter the sales receipt number.";
+    else if (srNoTaken(d.invNo, d.id)) hdr = `Sales receipt number ${d.invNo.trim()} is already used.`;
+    else if (!acctById(d.srA)) hdr = "Choose the account the money went into.";
+    else if (net <= 0) hdr = "A sales receipt must add money to the account it’s deposited to. Check the amounts.";
+  }
   else if (d.type !== "je"){
     const S = SUBS[d.type], w = d.type === "ar" ? "invoice" : "bill";
     const cl = d.lines.filter(l => subOf(l.a) === d.type && (parseAmt(l.d) || parseAmt(l.c)));
@@ -234,7 +244,7 @@ function saveDraft(){
     if (l.m) out.m = l.m;
     if (sub && l.inv && sub !== d.type) out.inv = l.inv;
     if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
-    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
     return out;
   }).filter(l => l.d || l.c || l.auto || l.item);
   const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
@@ -259,11 +269,12 @@ function saveDraft(){
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
   if (d.rcpt) entry.rcpt = d.rcpt;
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
+  else if (d.type === "sr"){ entry.sr = {no:d.invNo.trim(), a:d.srA, ...(d.srM ? {m:d.srM} : {})}; (books.srSet ||= {}).a = d.srA; }
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
     entry.inv = {kind:d.type, no:d.invNo.trim(), due: d.due || dueFor(d.date, p)};
@@ -286,20 +297,21 @@ function jOpen(){
 }
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
-    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
   if (e.rcpt) d.rcpt = e.rcpt;
   const ar = autoRevOf(e.id);
   if (ar){ d.autoRev = true; d.revOn = ar.date; }
   if (e.revOf){ d.revOf = e.revOf; d.revAuto = !!e.revAuto; }
-  const dk = e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : "";
+  const dk = e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : e.sr ? "sr" : "";
   if (e.cn){ d.type = dk; d.invNo = e.cn.no; d.dmg = !!e.cn.dmg; d.due = ""; }
+  if (e.sr){ d.type = "sr"; d.invNo = e.sr.no; d.srA = e.sr.a; d.srM = e.sr.m || ""; d.due = ""; }
   if (dk){
-    const isRow = l => dk === "ar" ? l.sq > 0 : dk === "ap" ? (l.item && l.qty > 0 && !l.auto) : dk === "cn" ? l.sq < 0 : (l.auto === "adj" && l.fix != null);
+    const isRow = l => dk === "ar" || dk === "sr" ? l.sq > 0 : dk === "ap" ? (l.item && l.qty > 0 && !l.auto) : dk === "cn" ? l.sq < 0 : (l.auto === "adj" && l.fix != null);
     const rows = e.lines.filter(isRow).map(l => {
       const q = dk === "dn" ? -((e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 0) : Math.abs(l.sq || l.qty);
-      const v = dk === "ar" ? l.c - l.d : dk === "dn" ? l.fix : l.d - l.c, it = itemById(l.item);
+      const v = dk === "ar" || dk === "sr" ? l.c - l.d : dk === "dn" ? l.fix : l.d - l.c, it = itemById(l.item);
       return {t:itemLabel(it), q:String(q), p:q ? (Math.round(v / q) / 100).toFixed(2) : "", loc:l.loc || "", dept:l.dept || "", ...(l.txr ? {txr:l.txr} : {})}; });
     if (rows.length){
       // Automatic cost lines are rebuilt when the document is saved again.
@@ -312,6 +324,8 @@ function draftFromEntry(e){
 }
 function editEntry(id){
   const e = books.entries.find(x => x.id === id); if (!e) return;
+  // Sales receipts are changed on the invoices form, which keeps the deposit line equal to the sale.
+  if (e.sr){ ui.doc = docFromEntry(e); ui.docDone = ""; const dl = $("#ledger"); if (dl.open) dl.close(); if (ui.view === "documents") render(); else go("documents"); setTimeout(() => foFocus("#doc-form"), 60); return; }
   if (!ui.draft || ui.draft.id !== e.id) dropDraft();
   ui.draft = draftFromEntry(e);
   const dl = $("#ledger"); if (dl.open) dl.close();

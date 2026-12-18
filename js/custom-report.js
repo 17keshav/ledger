@@ -11,13 +11,13 @@ function crState(){
   if (!C.f.cf) C.f.cf = {};
   return C;
 }
-const crType = e => e.inv ? (e.inv.kind === "ar" ? "Invoice" : "Bill") : e.cn ? (e.cn.kind === "ar" ? "Credit note" : "Vendor credit") : e.pay ? (e.pay.kind === "ar" ? "Receipt" : "Payment") : e.dpst ? "Deposit" : e.wo ? "Write-off" : e.ppay ? (e.ppay.kind === "ar" ? "Customer deposit" : "Vendor prepayment") : e.dep ? "Depreciation" : e.revOf ? "Reversal" : "Journal entry";
+const crType = e => e.inv ? (e.inv.kind === "ar" ? "Invoice" : "Bill") : e.cn ? (e.cn.kind === "ar" ? "Credit note" : "Vendor credit") : e.sr ? "Sales receipt" : e.bld ? "Build" : e.pay ? (e.pay.kind === "ar" ? "Receipt" : "Payment") : e.dpst ? "Deposit" : e.wo ? "Write-off" : e.ppay ? (e.ppay.kind === "ar" ? "Customer deposit" : "Vendor prepayment") : e.dep ? "Depreciation" : e.revOf ? "Reversal" : "Journal entry";
 const crParty = e => partyById((e.lines.find(l => l.p && subOf(l.a)) || e.lines.find(l => l.p) || {}).p);
 function crFields(src){
   const F = [], f = (k, label, get, num) => F.push({k, label, get, ...(num ? {num:true} : {})});
   if (src === "lines"){
     f("date", "Date", r => r.e.date); f("no", "Entry no.", r => r.e.no); f("type", "Type", r => crType(r.e));
-    f("doc", "Invoice or bill no.", r => r.e.inv ? r.e.inv.no : r.e.cn ? r.e.cn.no : r.l.inv || "");
+    f("doc", "Invoice or bill no.", r => docOf(r.e) ? docOf(r.e).no : r.l.inv || "");
     f("memo", "Description", r => r.l.m || r.e.memo || ""); f("acct", "Account", r => acctLabel(acctById(r.l.a)));
     f("cat", "Category", r => { const a = acctById(r.l.a); return a ? CATS[a.cat].label : ""; });
     f("loc", "Location", r => dimLabel(locById(r.l.loc))); f("dept", "Department", r => dimLabel(deptById(r.l.dept)));
@@ -30,7 +30,7 @@ function crFields(src){
     for (const c of [...cfList("customer"), ...cfList("vendor")]) f("pcf:" + c.id, `${c.name} (${c.on})`, r => cfVal(partyById(r.l.p) || crParty(r.e), c));
     for (const c of cfList("item")) f("icf:" + c.id, `${c.name} (item)`, r => cfVal(r.l.item && itemById(r.l.item), c));
   } else {
-    f("date", "Date", r => r.e.date); f("kind", "Type", r => crType(r.e)); f("no", "Number", r => (r.e.inv || r.e.cn).no);
+    f("date", "Date", r => r.e.date); f("kind", "Type", r => crType(r.e)); f("no", "Number", r => docOf(r.e).no);
     f("party", "Customer or vendor", r => r.p ? r.p.name : ""); f("due", "Due", r => r.e.inv ? r.e.inv.due || "" : "");
     f("memo", "Description", r => r.e.memo || ""); f("entry", "Entry no.", r => r.e.no); f("prj", "Project", r => prjLabel(prjById(r.e.prj)));
     f("loc", "Location", r => dimLabel(locById((r.e.lines.find(l => subOf(l.a)) || {}).loc)));
@@ -58,8 +58,9 @@ function crRows(C){
   }
   const S = {ar:SUBS.ar, ap:SUBS.ap}, list = [...invoiceList("ar", TODAY), ...invoiceList("ap", TODAY)].map(r => ({...r, p:partyById(r.pid)}));
   for (const e of books.entries) if (e.cn){ const cl = e.lines.filter(l => subOf(l.a) === e.cn.kind); list.push({e, p:partyById((cl.find(l => l.p) || {}).p), amt:-cl.reduce((x, l) => x + S[e.cn.kind].sign * (l.d - l.c), 0), open:0, late:0}); }
-  return list.filter(r => r.e.date >= from && r.e.date <= to && (!F.p || (r.p && r.p.id === F.p)) && (!F.loc || r.e.lines.some(l => subOf(l.a) && l.loc === F.loc))
-    && (!q || `${r.e.no} ${r.e.memo || ""} ${(r.e.inv || r.e.cn).no}`.toLowerCase().includes(q)));
+  for (const e of books.entries) if (e.sr) list.push({e, p:srParty(e), amt:srTotal(e), open:0, late:0});
+  return list.filter(r => r.e.date >= from && r.e.date <= to && (!F.p || (r.p && r.p.id === F.p)) && (!F.loc || r.e.lines.some(l => (subOf(l.a) || (r.e.sr && l.a === r.e.sr.a)) && l.loc === F.loc))
+    && (!q || `${r.e.no} ${r.e.memo || ""} ${docOf(r.e).no}`.toLowerCase().includes(q)));
 }
 function crData(){
   const C = crState(), fields = crFields(C.src), byK = new Map(fields.map(x => [x.k, x]));

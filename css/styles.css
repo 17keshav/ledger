@@ -113,6 +113,8 @@ tr.total td{font-weight:800;font-size:1.05rem;padding-top:14px !important}
 tr.total td.amt{border-top:1px solid var(--ink);border-bottom:3px double var(--ink)}
 .neg{color:var(--red)}
 button.acct{background:none;border:0;padding:0;text-align:left;cursor:pointer;color:inherit}
+button.age-link{text-align:right;font:inherit;border-bottom:1px dotted var(--muted)}
+button.age-link:hover,button.age-link:focus-visible{color:var(--accent);border-bottom-color:var(--accent)}
 button.acct:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .st-foot{margin-top:24px;font-size:.85rem;color:var(--muted);display:flex;gap:8px;align-items:center}
 .st-foot.bad{color:var(--red);font-weight:600}
@@ -516,6 +518,11 @@ table.ledger tr.bal td{font-weight:700}
 .hc-col:hover .hc-tip,.hc-col:focus-visible .hc-tip{display:flex}
 .hc-table{margin-top:4px;font-size:.88rem}
 .hc-table summary{cursor:pointer;color:var(--accent);font-weight:600}
+details.fold > summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;cursor:pointer;list-style:none}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary h2{margin:0}
+details.fold > summary::before{content:"";align-self:center;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;margin-right:2px}
+details.fold[open] > summary::before{transform:rotate(45deg)}
 .home-table{width:100%;border-collapse:collapse;margin-top:8px}
 .home-table th{font-size:.78rem;color:var(--muted);text-align:left;font-weight:600;padding:0 4px 5px;border-bottom:1px solid var(--ink)}
 .home-table td{padding:5px 4px;border-bottom:1px solid var(--line)}
@@ -655,6 +662,8 @@ th .req{margin-left:1px}
 .cl-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .sv-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px;margin:0 0 12px}
 .sv-bar .sv-name{min-width:280px;flex:0 1 420px}
+.sv-bar .sv-cur{display:inline-flex;align-items:center;gap:8px;align-self:center}
+.sv-bar .sv-exp{display:inline-flex;align-items:center;gap:6px;align-self:center;margin-left:6px}
 .sv-bar .hint,.sv-bar .msg{margin:0;align-self:center}
 .sv-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .sv-bar .chip{border:1px solid var(--rule);background:var(--field);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
@@ -764,3 +773,11 @@ table.cr-table td.nw{white-space:nowrap}
 .prj-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
 .prj-tile{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--head)}
 .prj-tile strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
+/* Folding sections: no flex gap while closed; children spaced by margin when open. */
+details.fold{display:block}
+
+details.fold[open] > summary{margin-bottom:10px}
+details.fold.stack[open] > :not(summary) + :not(summary){margin-top:10px}
+dialog:has(.age-drill){max-width:min(1000px,94vw)}
+.stack label.rem-every{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:.85rem;font-weight:600;color:var(--muted);white-space:nowrap}
+.stack label.rem-every input{width:4.5em}

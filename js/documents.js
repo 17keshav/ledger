@@ -7,10 +7,11 @@ const DOC_KINDS = {
   ap:{label:"Vendor bill", short:"Bill", noLabel:"Vendor’s bill no.", party:"vendor", save:"Save bill"},
   cn:{label:"Customer return / credit note", short:"Credit note", noLabel:"Credit note no.", party:"customer", save:"Save credit note"},
   dn:{label:"Vendor credit / return", short:"Vendor credit", noLabel:"Vendor credit no.", party:"vendor", save:"Save vendor credit"},
+  sr:{label:"Sales receipt", short:"Sales receipt", noLabel:"Receipt no.", party:"customer", save:"Save sales receipt"},
 };
 const blankDocLine = prev => ({t:"", a:"", desc:"", q:"", p:"", loc:(prev && prev.loc) || "", dept:(prev && prev.dept) || ""});
 function newDoc(kind, pid){
-  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false, cf:{}, prj:""};
+  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false, cf:{}, prj:"", srA:kind === "sr" ? srDefaultAcct() : "", srM:""};
   D.lines = [blankDocLine({loc:D.loc, dept:D.dept}), blankDocLine({loc:D.loc, dept:D.dept})];
   return D;
 }
@@ -18,7 +19,7 @@ const docState = () => ui.doc || (ui.doc = {...newDoc("ar"), blank:true});
 // Revenue and expense lines are credits on invoices and vendor credits, debits on bills and customer returns.
 const docDebits = kind => kind === "ap" || kind === "cn";
 function docToDraft(D){
-  const sub = docSub(D.kind), ctrl = sortedAccounts().find(a => a.sub === sub && !a.header), probs = [], lines = [], items = [];
+  const sub = docSub(D.kind), ctrl = D.kind === "sr" ? acctById(D.srA) : sortedAccounts().find(a => a.sub === sub && !a.header), probs = [], lines = [], items = [];
   let total = 0; const bases = new Map();
   D.lines.forEach((r, i) => {
     const empty = !String(r.t).trim() && !r.a && !String(r.p).trim() && !String(r.desc).trim() && !String(r.q).trim(); if (empty) return;
@@ -58,28 +59,28 @@ function docToDraft(D){
     taxes.push({rate, base, amt:rt}); total += rt;
   }
   if (ctrl){
-    const debitCtrl = D.kind === "ar" || D.kind === "dn", v = Math.abs(total), pos = total >= 0;
+    const debitCtrl = D.kind === "ar" || D.kind === "dn" || D.kind === "sr", v = Math.abs(total), pos = total >= 0;
     lines.unshift({a:ctrl.id, p:D.party, inv:isCredit(D.kind) ? D.apply : "", icl:"", loc:D.loc, dept:D.dept, m:"", manualAmt:true,
       d:(debitCtrl === pos) && v ? centsToInput(v) : "", c:(debitCtrl !== pos) && v ? centsToInput(v) : ""});
-  } else probs.push(`No account is set up for ${SUBS[sub].word}. Choose one in Accounts, using the Tracking column.`);
+  } else probs.push(D.kind === "sr" ? "Choose the account the money went into" : `No account is set up for ${SUBS[sub].word}. Choose one in Accounts, using the Tracking column.`);
   while (lines.length < 2) lines.push(blankLine());
   const p = partyById(D.party);
   const memo = D.memo.trim() || `${DOC_KINDS[D.kind].short} ${D.no.trim()}${p ? `, ${p.name}` : ""}`;
   const cf = {}; for (const f of cfList("doc")) if (cfVal(D, f)) cf[f.id] = cfVal(D, f);
-  const draft = {cf, prj:D.prj || "", rcpt:D.rcpt || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const draft = {cf, prj:D.prj || "", rcpt:D.rcpt || "", srA:D.srA || "", srM:D.srM || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
   return {draft, probs, total, taxes};
 }
 function docCheck(D){
   // A customer or vendor being added on this form is checked as if it already existed.
   let temp = null;
-  if (D.party === "__new" && String(D.np).trim()){ temp = {id:"__new", name:String(D.np).trim(), kind:SUBS[docSub(D.kind)].kind, terms:null}; books.parties.push(temp); }
+  if (D.party === "__new" && String(D.np).trim()){ temp = {id:"__new", name:String(D.np).trim(), kind:SUBS[docSide(D.kind)].kind, terms:null}; books.parties.push(temp); }
   let draft, probs, total, taxes, s; const keep = ui.draft;
   try { ({draft, probs, total, taxes} = docToDraft(D)); ui.draft = draft; s = draftState(); }
   finally { ui.draft = keep; if (temp) books.parties.splice(books.parties.indexOf(temp), 1); }
   const w = DOC_KINDS[D.kind].party;
   let msg = "";
   if (D.party === "__new" && !String(D.np).trim()) msg = `Enter the new ${w}’s name.`;
-  else if (!D.party) msg = `Choose a ${w}.`;
+  else if (!D.party && D.kind !== "sr") msg = `Choose a ${w}.`;
   else if (probs.length) msg = probs[0] + ".";
   else if (!D.date) msg = "Pick a date.";
   else if (s.bad === true) msg = "Amounts must be numbers.";
@@ -106,9 +107,9 @@ function docTaxSummary(chk){
     <strong>Total</strong><strong style="text-align:right">${money(chk.total, false)}</strong></div>`;
 }
 function docFromEntry(e){
-  const d = draftFromEntry(e), kind = d.type, sub = docSub(kind), ctrl = d.lines.find(l => subOf(l.a) === sub && l.p) || d.lines.find(l => subOf(l.a) === sub);
+  const d = draftFromEntry(e), kind = d.type, sub = docSub(kind), ctrl = kind === "sr" ? d.lines.find(l => l.a === e.sr.a && parseAmt(l.d) > 0) : d.lines.find(l => subOf(l.a) === sub && l.p) || d.lines.find(l => subOf(l.a) === sub);
   const D = {kind, id:e.id, jeNo:e.no, party:ctrl ? ctrl.p : "", np:"", no:d.invNo, date:e.date, due:d.due || "", apply:ctrl ? ctrl.inv || "" : "", memo:e.memo, dmg:!!d.dmg,
-    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, prj:e.prj || "", rcpt:e.rcpt || ""};
+    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
   for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr)});
@@ -129,14 +130,14 @@ function docAcctOptions(sel, kind){
 }
 function docLineAmount(r){ const it = itemFromText(r.t), q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p); return q > 0 && String(r.p).trim() && !isNaN(p) ? Math.round(q * p) : null; }
 function renderDocs(){
-  const D = docState(), K = DOC_KINDS[D.kind], sub = docSub(D.kind), S = SUBS[sub], pw = K.party, cap = pw[0].toUpperCase() + pw.slice(1);
+  const D = docState(), K = DOC_KINDS[D.kind], sub = docSide(D.kind), S = SUBS[sub], pw = K.party, cap = pw[0].toUpperCase() + pw.slice(1);
   const chk = docCheck(D), parties = partiesOf(S.kind), p = partyById(D.party);
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const openDocs = p ? openInvoices(sub, p.id, D.id) : [];
   const priceLabel = D.kind === "ap" ? "Unit cost" : D.kind === "dn" ? "Credit per unit" : "Unit price";
   const showTax = taxDocKind(D.kind) && taxRates().length > 0, billCol = D.kind === "ap", billed = billCol ? bxBilledMap() : null;
   const rows = D.lines.map((r, i) => { const it = itemFromText(r.t), amt = docLineAmount(r);
-    const acct = it ? acctById(docSub(D.kind) === "ar" ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv)) : null;
+    const acct = it ? acctById(docSide(D.kind) === "ar" ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv)) : null;
     return `<tr data-di="${i}">
       <td style="min-width:13em"><input list="item-dl" data-dl="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i+1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}</td>
       <td style="min-width:14em">${it ? `<span class="hint" title="Set on the item">${esc(acctLabel(acct))}</span>` : `<select data-dl="a" style="width:100%" aria-label="Account, line ${i+1}">${docAcctOptions(r.a, D.kind)}</select>`}</td>
@@ -152,20 +153,22 @@ function renderDocs(){
   const form = `<section class="panel" id="doc-form">${itemList()}
     <div class="ent-head"><h2>${D.id ? "Edit" : "New"} ${K.label.toLowerCase()}</h2>${D.id ? `<span class="hint">${esc(D.jeNo)}</span>` : ""}</div>
     <div class="fields hdr">
-      <label><span class="lbl">${cap}${REQ}</span><select data-doc="party"><option value="">Choose ${pw}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="__new" ${D.party === "__new" ? "selected" : ""}>New ${pw}…</option></select>
+      <label><span class="lbl">${cap}${D.kind === "sr" ? "" : REQ}</span><select data-doc="party"><option value="">${D.kind === "sr" ? "No customer (walk-in sale)" : `Choose ${pw}`}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="__new" ${D.party === "__new" ? "selected" : ""}>New ${pw}…</option></select>
         ${D.party === "__new" ? `<input data-doc="np" value="${esc(D.np)}" placeholder="New ${pw}’s name" style="margin-top:5px">` : ""}</label>
       <label><span class="lbl">${K.noLabel}${REQ}</span><input data-doc="no" value="${esc(D.no)}" autocomplete="off" placeholder="${D.kind === "ap" ? "As on the vendor’s bill" : ""}"></label>
       <label><span class="lbl">Date${REQ}</span>${dateBox(`data-doc="date"`, D.date)}</label>
       ${isCredit(D.kind) ? `<label>Applies to<select data-doc="apply"><option value="">Oldest open ${D.kind === "cn" ? "invoices" : "bills"}, or keep as a credit</option>${openDocs.map(o => `<option value="${esc(o.no)}" ${keyOf(o.no) === keyOf(D.apply) ? "selected" : ""}>${esc(o.no)}, ${NF.format(o.open/100)} open</option>`).join("")}${D.apply && !openDocs.some(o => keyOf(o.no) === keyOf(D.apply)) ? `<option value="${esc(D.apply)}" selected>${esc(D.apply)}</option>` : ""}</select></label>`
+        : D.kind === "sr" ? `<label><span class="lbl">Deposit to${REQ}</span><select data-doc="srA">${srAcctOptions(D.srA)}</select></label>
+          <label>Payment method<select data-doc="srM"><option value="">Not recorded</option>${SR_METHODS.map(m => `<option ${m === D.srM ? "selected" : ""}>${m}</option>`).join("")}</select></label>`
         : `<label>Due date${dateBox(`data-doc="due"`, D.due)}</label>`}
       <label><span class="lbl">Location${REQ}</span><select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
       <label class="wide">Description<input data-doc="memo" value="${esc(D.memo)}" placeholder="${esc(`${K.short} ${D.no || ""}${p ? `, ${p.name}` : ""}`)}"></label>
-      ${prjSelect(D.prj, `data-doc="prj"`, docSub(D.kind) === "ar" ? D.party : "")}
+      ${prjSelect(D.prj, `data-doc="prj"`, docSide(D.kind) === "ar" ? D.party : "")}
       ${cfDocFields(D)}
       ${D.rcpt ? `<p class="hint" style="margin:0;align-self:end">${rcptLink(D.rcpt)}</p>` : ""}
     </div>
-    <p class="hint" style="margin:0 0 8px">${showTax && p ? `Sales tax: ${p.taxExempt ? `customer is exempt${p.taxCert ? ` (certificate ${esc(p.taxCert)})` : ""}` : rateById(p.taxRate) ? `customer’s rate, ${esc(rateById(p.taxRate).name)}` : "location’s default rate"}. ` : ""}${{ar:`Due date blank uses the customer’s terms${p ? ` (${termsText(p)})` : ""}.`, ap:`Due date blank uses the vendor’s terms${p ? ` (${termsText(p)})` : ""}.`,
+    <p class="hint" style="margin:0 0 8px">${showTax && p ? `Sales tax: ${p.taxExempt ? `customer is exempt${p.taxCert ? ` (certificate ${esc(p.taxCert)})` : ""}` : rateById(p.taxRate) ? `customer’s rate, ${esc(rateById(p.taxRate).name)}` : "location’s default rate"}. ` : ""}${{sr:"For a sale paid on the spot: the money goes straight into the account you choose, so there’s no invoice to collect. Choose Undeposited funds to group several receipts into one bank deposit later.", ar:`Due date blank uses the customer’s terms${p ? ` (${termsText(p)})` : ""}.`, ap:`Due date blank uses the vendor’s terms${p ? ` (${termsText(p)})` : ""}.`,
       cn:"Returned items go back into stock at the cost they left at. Account lines (for example a price adjustment) reduce that account.", dn:"Returned items leave stock at FIFO cost; any difference from the credit goes to Inventory adjustments."}[D.kind]}
       Each line uses an item, or an account if it has no item. A negative price on an account line, such as a discount, is allowed.</p>
     ${D.kind === "cn" ? `<label class="inline" style="margin:0 0 8px"><input type="checkbox" data-doc="dmg" ${D.dmg ? "checked" : ""}> Damaged: don’t put returned items back into stock</label>` : ""}
@@ -186,20 +189,20 @@ function renderDocs(){
   // Recent documents
   const f = ui.docFilter || "", q = keyOf(ui.docQ);
   const openMap = new Map(); for (const s2 of ["ar", "ap"]) for (const r of invoiceList(s2, TODAY)) openMap.set(r.e.id, r);
-  const kindOf = e => e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : "";
-  let list = books.entries.filter(e => (e.inv || e.cn) && (!f || kindOf(e) === f)).reverse();
-  const partyOf = e => partyById((e.lines.find(l => subOf(l.a) === docSub(kindOf(e)) && l.p) || {}).p);
-  if (q) list = list.filter(e => keyOf((e.inv || e.cn).no).includes(q) || keyOf(e.memo).includes(q) || keyOf((partyOf(e) || {}).name).includes(q));
+  const kindOf = e => e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : e.sr ? "sr" : "";
+  let list = books.entries.filter(e => docOf(e) && (!f || kindOf(e) === f)).reverse();
+  const partyOf = e => e.sr ? srParty(e) : partyById((e.lines.find(l => subOf(l.a) === docSub(kindOf(e)) && l.p) || {}).p);
+  if (q) list = list.filter(e => keyOf(docOf(e).no).includes(q) || keyOf(e.memo).includes(q) || keyOf((partyOf(e) || {}).name).includes(q));
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
-  const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
-    return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || e.cn).no)}</button></td><td class="l">${esc(pp ? pp.name : "Not assigned")}</td>
-      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : "–"}${docSub(k) === "ar" ? emailedTag(e.id) : ""}</td>
+  const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = e.sr ? srTotal(e) : Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
+    return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-edit" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
+      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>`, [
         downloads ? rmItem("pdf", e.id, "Download PDF") : "",
-        docSub(k) === "ar" ? rmItem("email", e.id, "Email") : "",
+        docSide(k) === "ar" ? rmItem("email", e.id, "Email") : "",
         e.inv ? rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`) : "",
         revButton(e, ""),
-        faIds.has(e.id) ? rmItem("fa-from", e.id, "Add to fixed assets", `title="Add this purchase to the fixed asset register"`) : ""], `More actions for ${(e.inv || e.cn).no}`)}</td></tr>`; }).join("");
+        faIds.has(e.id) ? rmItem("fa-from", e.id, "Add to fixed assets", `title="Add this purchase to the fixed asset register"`) : ""], `More actions for ${docOf(e).no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
     ${ui.docDone ? `<p class="msg ok" style="margin:0">${esc(ui.docDone)}</p>` : ""}
     ${D.blank ? "" : form}
@@ -231,7 +234,7 @@ function docSave(andNew){
   const D = ui.doc; if (!D) return;
   if (D.party === "__new"){
     const name = String(D.np).trim(); if (!name){ docRefresh(); return; }
-    const kind = SUBS[docSub(D.kind)].kind, ex = books.parties.find(x => x.kind === kind && keyOf(x.name) === keyOf(name));
+    const kind = SUBS[docSide(D.kind)].kind, ex = books.parties.find(x => x.kind === kind && keyOf(x.name) === keyOf(name));
     if (ex) D.party = ex.id; else { const np = {id:"p" + uid(), name, kind, terms:null}; books.parties.push(np); D.party = np.id; }
   }
   const chk = docCheck(D); if (chk.msg){ render(); return; }
@@ -242,7 +245,7 @@ function docSave(andNew){
   const pp = partyById(D.party);
   const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
   if (e && pm){ poMatchRecord(D, e, pm); persist(); }
-  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(e.inv || e.cn || {}).no} for ${pp ? pp.name : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? ` ${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.` : ""}` : "Saved.";
+  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? ` ${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.` : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
   render(); scrollTo(0, 0);

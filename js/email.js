@@ -5,9 +5,11 @@
    (phones, tablets, some desktops), "Share" hands the PDF and message to the email app together.
    books.emailed: {entryId: "yyyy-mm-dd"} remembers when each document was last sent. */
 const emailedOn = id => (books.emailed || {})[id] || "";
-function emailParty(e){ const k = e.inv ? e.inv.kind : e.cn ? e.cn.kind : ""; return partyById((e.lines.find(l => subOf(l.a) === k && l.p) || {}).p); }
+function emailParty(e){ if (e.sr) return srParty(e); const k = e.inv ? e.inv.kind : e.cn ? e.cn.kind : ""; return partyById((e.lines.find(l => subOf(l.a) === k && l.p) || {}).p); }
 function emailDefaults(e){
-  const DD = e.inv || e.cn, p = emailParty(e), isCn = !!e.cn;
+  const DD = docOf(e), p = emailParty(e), isCn = !!e.cn;
+  if (e.sr) return {to:(p && p.email) || "", subject:`Sales receipt ${DD.no} from ${books.company}`, word:"sales receipt",
+    body:[`Hello${p ? " " + p.name : ""},`, "", `Please find attached sales receipt ${DD.no} for ${NF.format(srTotal(e)/100)}, paid in full.`, "", "Thank you for your business.", "", books.company].join("\n")};
   const r = e.inv ? invoiceList("ar", "9999-12-31").find(x => x.e.id === e.id) : null;
   const amt = r ? r.open : Math.abs(e.lines.filter(l => subOf(l.a) === "ar").reduce((t, l) => t + l.d - l.c, 0));
   const word = isCn ? "credit note" : "invoice";
@@ -20,10 +22,10 @@ function emailDefaults(e){
   return {to:(p && p.email) || "", subject, body:lines.join("\n"), word};
 }
 function openEmail(id){
-  const e = books.entries.find(x => x.id === id); if (!e || !(e.inv || e.cn) || (e.inv || e.cn).kind !== "ar") return;
+  const e = books.entries.find(x => x.id === id); if (!e || !docOf(e) || docOf(e).kind !== "ar") return;
   const D = emailDefaults(e), p = emailParty(e), canShare = shareOk();
   const dlg = $("#ledger"), sent = emailedOn(id);
-  dlg.innerHTML = `<div class="dlg-head"><h2>Email ${esc((e.inv || e.cn).no)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
+  dlg.innerHTML = `<div class="dlg-head"><h2>Email ${esc(docOf(e).no)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
     <div class="dlg-body stack dlg-form">
       ${sent ? `<p class="hint" style="margin:0">Last emailed ${fmtDate(sent)}.</p>` : ""}
       <label><span class="lbl">To${REQ}</span><input id="em-to" type="email" value="${esc(D.to)}" placeholder="name@example.com" autocomplete="off"></label>
@@ -39,7 +41,7 @@ function openEmail(id){
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
   $("#em-to").focus();
 }
-const pdfFileName = e => `${(e.inv || e.cn).no.replace(/[^\w.-]+/g, "_")}.pdf`;
+const pdfFileName = e => `${docOf(e).no.replace(/[^\w.-]+/g, "_")}.pdf`;
 const shareOk = () => !!(navigator.canShare && navigator.share && window.File && (() => { try { return navigator.canShare({files:[new File([""], "x.pdf", {type:"application/pdf"})]}); } catch(_){ return false; } })());
 function emailFields(){
   const to = $("#em-to").value.trim(), subject = $("#em-subject").value.trim(), body = $("#em-body").value, msg = $("#em-msg");

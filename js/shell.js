@@ -53,13 +53,14 @@ function placeSideMenu(pop){
 }
 $("#side-wrap").addEventListener("scroll", () => { const m = document.querySelector(".side-pop:popover-open"); if (m) placeSideMenu(m); }, {passive:true});
 function sideMenuHtml(g, here){
+  if (g.id === "reports") return tabMenuHtml(g, here) + svMenuHtml();
   if (g.id !== "favs") return tabMenuHtml(g, here);
-  const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), svs = svMenuHtml();
-  return (favs.length ? favs.map(k => favRow(k, here, true)).join("") : svs ? "" : `<p class="side-empty">Star a page under Create, Reports or Settings, or save a report view, to add it here.</p>`) + svs;
+  const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
+  return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a page under Create, Reports or Settings to add it here. Custom reports are under Reports.</p>`;
 }
 function sideHeadHtml(g){
   const cur = g.views.includes(ui.view) && !!books, pop = $(`#side-${g.id}`), open = !!(pop && pop.matches(":popover-open"));
-  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length + svList().length ? ` <span class="side-n">${g.views.length + svList().length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
+  return `<button class="side-head" popovertarget="side-${g.id}" aria-haspopup="menu" aria-expanded="${open}" ${cur ? 'aria-current="true"' : ""} ${sideMini() ? `title="${esc(g.label)}"` : ""}>${sideIcon(g.id)}<span class="side-label">${g.label}</span>${g.id === "favs" && g.views.length ? ` <span class="side-n">${g.views.length}</span>` : ""}<span class="caret" aria-hidden="true">▸</span></button>`;
 }
 function favToggle(v){
   if (!books || !menuOf(v)) return;
@@ -82,6 +83,7 @@ const SIDE_ICONS = {
   payables:'<path d="M12 14V3M7.5 7.5L12 3l4.5 4.5"/><path d="M4 16v4h16v-4"/>',
   "bank-import":'<path d="M3 9l9-5 9 5"/><path d="M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18"/>',
   inventory:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+  "fixed-assets":'<path d="M4 21V10l8-6 8 6v11"/><path d="M9 21v-6h6v6M3 21h18"/>',
   "month-end-close":'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8.5l1.5 1.5L12 7.5M8 14.5l1.5 1.5 2.5-2.5M14.5 9h2M14.5 15h2"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
 };
@@ -144,6 +146,7 @@ function render(){
   else if (v === "reclassify") main.innerHTML = renderReclassify();
   else if (v === "merge") main.innerHTML = renderMerge();
   else if (v === "custom-report") main.innerHTML = renderCustomReport();
+  else if (v === "saved-reports") main.innerHTML = renderSavedReports();
   else if (v === "versions") main.innerHTML = renderVersions();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
@@ -161,8 +164,8 @@ function render(){
   else if (v === "month-end-close") main.innerHTML = renderClose();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
-    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
-      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "pp" ? renderPrepay(sub) : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
+    main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "parties" ? renderParties(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
+      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "rem" && sub === "ar" ? renderReminders() : sv === "pp" ? renderPrepay(sub) : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
   else {
@@ -283,13 +286,13 @@ function pageActions(v){
   const b = (act, label, primary, extra = "") => `<button class="btn${primary ? " primary" : ""}" data-act="${act}" ${extra}>${label}</button>`;
   // While a form holds an entry in progress or an entry being changed, the header has no New buttons that would throw it away.
   if (v === "journal") return ui.draft && !ui.draft.blank ? "" : b("j-new", "New journal entry", true);
-  if (v === "documents") return ui.doc && ui.doc.id ? "" : b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"');
+  if (v === "documents") return ui.doc && ui.doc.id ? "" : b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"') + b("doc-new", "New sales receipt", false, 'data-v="sr"');
   if (v === "receivables") return b("home", "New invoice", true, 'data-v="new-inv"') + b("party-new", "New customer", false, 'data-sub="ar"');
   if (v === "payables") return b("home", "New bill", true, 'data-v="new-bill"') + b("party-new", "New vendor", false, 'data-sub="ap"');
   if (v === "inventory") return foOpen("item") && invState().tab === "items" ? "" : b("item-new", "New item", true);
   if (v === "orders"){ const S = ordState(); return S.form ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
   if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
-  if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
+  if (svCan(v)) return (v === "custom-report" ? b("cr-csv", "Download CSV", false) : "") + (ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save as custom report", false));
   if (v === "ratios") return b("rat-csv", "Download CSV", false);
   if (v === "custom-report") return b("cr-csv", "Download CSV", false);
   if (v === "projects") return prjState().form ? "" : b("prj-new", "New project", true);
@@ -331,7 +334,9 @@ const cur = c => { const s = (books && books.curSym ? "$" : "") + NF.format(Math
 function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.scrollIntoView({block:"start", behavior:"smooth"}); const i = f.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea"); if (i) i.focus({preventScroll:true}); }, 30); }
 // Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.
 const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
-function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.gl = null; setPreset("month"); }
+// Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
+// the custom report builder keeps what's being built.
+function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy"]) ui[k] = null; setPreset("month"); }
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets

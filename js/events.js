@@ -18,6 +18,8 @@ function showNotice(title, text){
 }
 function glSet(patch){ Object.assign(glState(), patch); render(); }
 document.addEventListener("click", ev => {
+  // Remember whether a folding section is open, so redrawing the page doesn't fold it again.
+  const fs = ev.target.closest("details.fold[data-fold] > summary"); if (fs) (ui.folds ||= {})[fs.parentElement.dataset.fold] = !fs.parentElement.open;
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   // An item in a row menu closes the menu once it has run, unless it is waiting for a second click to confirm.
@@ -28,7 +30,8 @@ document.addEventListener("click", ev => {
   if (act === "j-open"){ closeTabMenus(); navOpen(false); jOpen(); return; }
   if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
   if (act === "item-cancel"){ foSet("item", false); render(); return; }
-  if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
+  if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"parties"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
+  if (act === "age-drill"){ ageDrill(b.dataset.sub, b.dataset.id, b.dataset.b); return; }
   if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
   if (act === "cl-go"){ clGo(b.dataset.step); return; }
   if (act === "bank-tab"){ ui.bankTab = b.dataset.v || ""; render(); return; }
@@ -72,6 +75,9 @@ document.addEventListener("click", ev => {
   if (act === "rcpt-bill"){ rcptBill(b.dataset.id); return; }
   if (act === "rcpt-paid"){ rcptPaid(b.dataset.id); return; }
   if (act === "rcpt-del"){ if (!armed(b)) return; rcptDel(b.dataset.id); return; }
+  if (act === "asm-del"){ if (!armed(b)) return; asmDel(b.dataset.id); return; }
+  if (act && (act.startsWith("asm-") || act === "bld-post")){ asmAction(act, b); return; }
+  if (act && act.startsWith("rem-")){ remAction(act, b); return; }
   if (act && act.startsWith("role-")){ if (act === "role-pin-clear" && !armed(b)) return; roleAction(act, b); return; }
   if (act === "rc-go"){ rcDo(); return; }
   if (act === "rc-all"){ const R = rcState(); if (R.off.size) R.off = new Set(); else R.off = new Set((rcRows() || []).map(r => r.key)); render(); return; }
@@ -132,6 +138,10 @@ document.addEventListener("click", ev => {
   if (act === "cl-add-cancel"){ Object.assign(ui.close, {adding:false, name:"", msg:null}); render(); return; }
   if (act === "cl-add"){ clAdd(); return; }
   if (act === "sv-del"){ svDelete(b.dataset.id); return; }
+  if (act === "svr-del"){ if (!armed(b)) return; svDelete(b.dataset.id); return; }
+  if (act === "sv-update"){ svUpdate(b.dataset.id); return; }
+  if (act === "sv-exp"){ svExport(b.dataset.id, b.dataset.i); return; }
+  if (act === "sv-reset"){ svReset(b.dataset.v); return; }
   if (act === "sv-new"){ ui.svNew = {view:ui.view, name:svSuggest(ui.view)}; ui.svMsg = null; render(); svFocus(); return; }
   if (act === "sv-cancel"){ ui.svNew = null; render(); return; }
   if (act === "sv-save"){ svSave(); return; }
@@ -289,7 +299,7 @@ document.addEventListener("click", ev => {
   else if (act === "icat-del"){ const n = b.dataset.name; if (items().some(x => keyOf(x.cat) === keyOf(n))) return; books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCatMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
   else if (act === "items-csv") itemsCsv();
-  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["SKU","Name","Category","Description","Licensed","Licensor","Wholesale royalty rate (%)","Retail royalty rate (%)","Collection","Unit","Barcode","Wholesale price","MSRP","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","Non-licensed","","","","Core","each","012345678905","9.00","14.50","40","11200","40100","50000"]]));
+  else if (act === "items-template") saveFile("items-import-template.csv", csvBlob([["*SKU","*Name","*Category","*Description","*Licensed","Licensor","Wholesale royalty rate (%)","Retail royalty rate (%)","Collection","Unit","Barcode","*Wholesale price","*MSRP","Reorder at","Inventory account code","Sales account code","Cost of sales account code"],["HB-12OZ","House Blend 12 oz bag","Coffee","Medium roast, whole bean","Non-licensed","","","","Core","each","012345678905","9.00","14.50","40","11200","40100","50000"]]));
   else if (act === "stock-csv"){ const S = invState(), by = stockSums(S.asOf || TODAY, S.loc); saveFile(`stock-on-hand-${S.asOf || TODAY}.csv`, csvBlob([["SKU","Item name","Location code","Location","Quantity","Value"], ...[...by.values()].filter(s => s.q || s.v).map(s => { const x = itemById(s.item) || {}, lo = locById(s.loc) || {}; return [x.code, x.name, lo.code, lo.name, s.q, dec(Math.round(s.v))]; })])); }
   else if (act === "sales-csv"){ const S = invState(), r = new Map(); for (const e of books.entries){ if (e.date < S.from || e.date > S.to) continue; for (const l of e.lines){ if (!l.item || (S.loc && l.loc !== S.loc)) continue; const t = r.get(l.item) || (r.set(l.item, {q:0, rev:0, cost:0}), r.get(l.item)); if (l.sq){ t.q += l.sq; t.rev += l.c - l.d; } else if (l.auto === "cogs") t.cost += l.d - l.c; } }
     saveFile(`sales-by-item-${S.from}-to-${S.to}.csv`, csvBlob([["SKU","Item name","Quantity sold","Sales","Cost of sales","Margin"], ...[...r.entries()].map(([id, t]) => { const x = itemById(id) || {}; return [x.code, x.name, t.q, dec(t.rev), dec(Math.round(t.cost)), dec(Math.round(t.rev - t.cost))]; })])); }
@@ -510,6 +520,9 @@ document.addEventListener("change", ev => {
   if (t.dataset.pe || t.dataset.prr || t.dataset.prh || t.dataset.pl || t.dataset.ps || t.hasAttribute("data-pyy")){ payInput(t, false); return; }
   if (t.hasAttribute("data-rcpt-file")){ const f = [...(t.files || [])]; t.value = ""; rcptAdd(f); return; }
   if (t.dataset.rc){ rcptInput(t); return; }
+  if (t.dataset.asm || t.dataset.asr || t.dataset.bld){ asmInput(t); return; }
+  if (t.dataset.svr === "name"){ svRename(t.dataset.id, t.value); return; }
+  if (t.dataset.rem){ remInput(t); return; }
   if (t.dataset.rcf || t.dataset.rct || t.dataset.rcLine){ rcInput(t); return; }
   if (t.dataset.cr || t.dataset.crf || t.dataset.crcf || t.dataset.crCol){ crInput(t); return; }
   if (t.dataset.mg){ const M = mgState(); M[t.dataset.mg] = t.value; if (M.into === M.from) M.into = ""; M.msg = ""; M.ok = false; render(); return; }
@@ -550,7 +563,7 @@ document.addEventListener("change", ev => {
     const tr = t.closest("tr"), r = ui.draft.items[+tr.dataset.ii]; if (!r) return;
     if (t.dataset.it === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); if (!String(r.p).trim()){ if (docSub(ui.draft.type) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(ui.draft.type) === "ap"){ const s = stockByItem().get(it.id); if (s && s.q > 0) r.p = (Math.round(s.v / s.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); if (!String(r.p).trim()){ if (docSide(ui.draft.type) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(ui.draft.type) === "ap"){ const s = stockByItem().get(it.id); if (s && s.q > 0) r.p = (Math.round(s.v / s.q) / 100).toFixed(2); } } }
       const I = ui.draft.items; if (I[I.length - 1] === r && it) I.push(blankItemRow(r));
       syncCtrlAmount(); render();
       const next = document.querySelector(`#entry-form tr[data-ii="${I.indexOf(r)}"] [data-it="q"]`); if (next && it) next.focus();
@@ -613,7 +626,7 @@ document.addEventListener("change", ev => {
     if (k === "bc"){ if (t.value && !r.bid) r.bid = "b" + uid(); render(); return; }
     if (k === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSub(D.kind) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSide(D.kind) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
       if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
       render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
       return;
@@ -637,6 +650,7 @@ document.addEventListener("change", ev => {
     if (k === "licOk"){ D.licOk = t.checked ? licDocCheck(D).sig : ""; docRefresh(); return; }
     if (k === "loc" || k === "dept"){ const old = D[k]; D[k] = t.value; for (const r of D.lines) if (!r[k] || r[k] === old) r[k] = t.value; render(); return; }
     if (k === "party"){ D.party = t.value; D.apply = ""; render(); return; }
+    if (k === "srA" && t.value === "__uf"){ D.srA = ufEnsure().id; persist(); render(); return; }
     // Text fields are already up to date from typing; redrawing on blur would interrupt the next click.
     if (k === "no" || k === "memo" || k === "np"){ D[k] = t.value; docRefresh(); return; }
     D[k] = t.value; render(); return;

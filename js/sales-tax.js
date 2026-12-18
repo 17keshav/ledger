@@ -21,7 +21,7 @@ function taxAcct(){
   if (!a){ const code = nextCode("liab-op"), parent = books.accounts.find(h => h.header && h.id === "h2000"); a = {id:"a" + code, code, name:"Sales tax payable", cat:"liab-op", ...(parent ? {parent:parent.id} : {})}; if (books.accounts.some(x => x.id === a.id)) a.id = "a" + uid(); books.accounts.push(a); }
   return a.id;
 }
-const taxDocKind = k => k === "ar" || k === "cn";
+const taxDocKind = k => k === "ar" || k === "cn" || k === "sr";
 // The rate a line is taxed at when nobody has picked one.
 function defaultTax(D, r){
   if (!taxDocKind(D.kind) || !taxRates().length) return "none";
@@ -54,7 +54,7 @@ function renderSalesTax(){
   const g = new Map(); let exempt = 0, taxedSales = 0;
   for (const e of books.entries){
     if (e.date < T.from) continue; if (e.date > T.to) break;
-    if (!((e.inv && e.inv.kind === "ar") || (e.cn && e.cn.kind === "ar"))) continue;
+    if (!((e.inv && e.inv.kind === "ar") || (e.cn && e.cn.kind === "ar") || e.sr)) continue;
     for (const l of e.lines){
       if (T.loc && l.loc !== T.loc) continue;
       if (l.tx){ const k = l.tx.p + "|" + l.tx.rate, x = g.get(k) || (g.set(k, {p:l.tx.p, rate:l.tx.rate, base:0, tax:0}), g.get(k)), sign = l.c - l.d >= 0 ? 1 : -1; x.base += sign * l.tx.base; x.tax += l.c - l.d; }
@@ -71,7 +71,7 @@ function renderSalesTax(){
       <h2>Sales tax rates</h2>
       <p class="hint">A rate can be made of parts, separated by semicolons, such as “Texas 6.25; Dallas city 1; DART 1”. Each part is reported separately. Rates in use can’t be deleted.</p>
       ${rows ? `<div class="st-wrap"><table class="accts" style="min-width:760px"><thead><tr><th>Name</th><th>Made up of</th><th class="amt">Rate</th><th>Posts to</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="hint">No rates yet. Add one below.</p>`}
-      <div class="addrow"><label class="grow"><span class="lbl">Name${REQ}</span><input id="tx-name" placeholder="For example, TX Dallas 8.25%"></label><label class="grow">Made up of<input id="tx-parts" placeholder="Texas 6.25; Dallas city 1; DART 1"></label><button class="btn primary" data-act="tax-add">Add rate</button></div>
+      <div class="addrow"><label class="grow"><span class="lbl">Name${REQ}</span><input id="tx-name" placeholder="For example, TX Dallas 8.25%"></label><label class="grow"><span class="lbl">Made up of${REQ}</span><input id="tx-parts" placeholder="Texas 6.25; Dallas city 1; DART 1"></label><button class="btn primary" data-act="tax-add">Add rate</button></div>
     </section>
     ${taxRates().length ? `<section class="panel">
       <h2>Default rate for each location</h2>

@@ -104,7 +104,7 @@ function renderSetup(){
   const link = (v, t, d) => `<button class="setting-link" data-act="go" data-view="${v}"><strong>${t}</strong><span class="hint">${d}</span></button>`;
   return `<div class="setup-grid">
     <div class="stack">
-      <section class="panel stack"><h2>Company</h2><label>Company name<input data-company value="${esc(books.company)}"></label>
+      <section class="panel stack"><h2>Company</h2><label><span class="lbl">Company name${REQ}</span><input data-company value="${esc(books.company)}"></label>
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
         <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
         <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>

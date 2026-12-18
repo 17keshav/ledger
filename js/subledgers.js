@@ -71,21 +71,56 @@ function renderSub(sub){
   const ctrl = sortedAccounts().filter(a => a.sub === sub);
   if (!ctrl.length) return `<div class="sub-wrap"><section class="panel"><h2>No ${S.word} account selected</h2><p class="hint">Choose which account holds your ${S.word} in <button class="linkish" data-act="go" data-view="accounts">Accounts</button>, using the Subledger column.</p></section></div>`;
   const per = subTxns(sub, asOf), parties = partiesOf(S.kind), tot = [0,0,0,0,0];
-  const cells = b => b.map(v => `<td>${money(v)}</td>`).join("");
+  // Every amount opens the invoices or bills behind it (ageDrill).
+  const cells = (b, pid) => b.map((v, i) => `<td>${ageLink(sub, pid, i, money(v), v)}</td>`).join("");
   const rows = parties.map(p => {
     const r = ageItems(per[p.id] || [], p.terms, asOf); r.buckets.forEach((v,i) => tot[i] += v);
-    return `<tr class="${r.balance ? "" : "zero"}"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="${p.id}">${esc(p.name)}</button></td><td>${termsText(p)}</td>${cells(r.buckets)}<td><strong>${money(r.balance,false)}</strong></td></tr>`;
+    return `<tr class="${r.balance ? "" : "zero"}"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="${p.id}">${esc(p.name)}</button></td><td>${termsText(p)}</td>${cells(r.buckets, p.id)}<td><strong>${ageLink(sub, p.id, "all", money(r.balance,false), r.balance)}</strong></td></tr>`;
   }).join("");
   const un = per[""] ? ageItems(per[""], 30, asOf) : null;
   let unRow = "";
   if (un && un.balance){
     un.buckets.forEach((v,i) => tot[i] += v);
-    unRow = `<tr class="unassigned"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="">Not assigned to a ${w}</button></td><td>–</td>${cells(un.buckets)}<td><strong>${money(un.balance,false)}</strong></td></tr>`;
+    unRow = `<tr class="unassigned"><td><button class="acct" data-act="party" data-sub="${sub}" data-id="">Not assigned to a ${w}</button></td><td>–</td>${cells(un.buckets, "")}<td><strong>${ageLink(sub, "", "all", money(un.balance,false), un.balance)}</strong></td></tr>`;
   }
   const total = tot.reduce((x,y) => x + y, 0);
   const s = sums(d => d <= asOf, true);
   const ctrlBal = ctrl.reduce((x,a) => x + nat(a, s[a.id]||0), 0);
   const assigned = total - (un ? un.balance : 0), ok = assigned === ctrlBal;
+  const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
+  const invRows = inv.slice(0, N).map(r => `<tr>
+      <td><button class="acct" data-act="edit" data-id="${r.e.id}" title="Open ${esc(r.e.no)} in the Journal">${esc(r.e.inv.no)}</button></td>
+      <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
+      <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
+      <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}${sub === "ar" ? emailedTag(r.e.id) : ""}</td>
+      <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}${sub === "ar" && r.open > 0 && r.late > 0 ? ` <button class="btn mini-btn" data-act="wo-open" data-id="${r.e.id}" title="Write off what’s left as a bad debt">Write off</button>` : ""}</td></tr>`).join("");
+  return `<div class="sub-wrap">
+    <article class="panel">
+      <h2>${S.title}</h2>
+      <p class="hint">As of ${fmtDate(asOf)}. Balances are aged by days past due. Payments that name an ${S.doc} settle that ${S.doc}; other payments settle the oldest open ${S.doc}s first. Select a ${w} to see their statement, or any amount to see the ${S.doc}s that make it up.</p>
+      <div class="recon">
+        <div class="fig"><span>${esc(ctrl.map(acctLabel).join(" and "))}, general ledger</span><span>${money(ctrlBal,false)}</span></div>
+        <div class="fig"><span>${S.parties} subledger</span><span>${money(assigned,false)}</span></div>
+        <div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? "The subledger agrees with the general ledger." : `${NF.format(Math.abs(ctrlBal - assigned)/100)} isn’t assigned to a ${w}. Open the unassigned row to see which entries need one.`}</div>
+      </div>
+      <div class="st-wrap"><table class="aging"><thead><tr><th>${S.party}</th><th>Terms</th>${BUCKETS.map(b => `<th>${b}</th>`).join("")}<th>Balance</th></tr></thead><tbody>
+        ${rows || `<tr><td colspan="8">${emptyState(`No ${S.parties.toLowerCase()} yet`, "Add one here, or create one while entering an invoice, bill or journal line.", `<button class="btn primary" data-act="party-new" data-sub="${sub}">New ${w}</button>`)}</td></tr>`}
+        ${unRow}
+        <tr class="tot"><td>Total</td><td></td>${tot.map((v, i) => `<td>${ageLink(sub, "*", i, money(v,false), v)}</td>`).join("")}<td>${ageLink(sub, "*", "all", money(total,false), total)}</td></tr>
+      </tbody></table></div>
+    </article>
+    <details class="panel fold" data-fold="inv-${sub}" ${foldOpen("inv-" + sub) ? "open" : ""}>
+      <summary><h2>${sub === "ar" ? "Customer invoices" : "Vendor bills"} <span class="hint">(${inv.length})</span></h2>${inv.length ? `<span class="hint">${money(inv.reduce((t, r) => t + r.open, 0))} open${inv.some(r => r.open > 0 && r.late > 0) ? `, ${plural(inv.filter(r => r.open > 0 && r.late > 0).length, "overdue", "overdue")}` : ""}</span>` : ""}</summary>
+      <div class="row" style="margin:10px 0"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="">${S.docT}</button><button class="btn" data-act="imp-open" data-type="${sub}">Import ${S.doc}s</button></div>
+      ${inv.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th>${D} no.</th><th class="l">${S.party}</th><th>Date</th><th>Due</th><th>Amount</th><th>Open</th><th>Status</th><th></th></tr></thead><tbody>${invRows}</tbody></table></div>
+        ${inv.length > N ? `<div class="more"><button class="btn" data-act="sub-inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
+        : `<p class="hint">No ${S.doc}s yet. Create one, or import them from a CSV or Excel file.</p>`}
+    </details>
+  </div>`;
+}
+// Customers or vendors (Receivables, Customers; Payables, Vendors): add one, and change names, terms and contact details.
+function renderParties(sub){
+  const S = SUBS[sub], w = S.party.toLowerCase(), parties = partiesOf(S.kind);
   const used = new Set(); for (const e of books.entries) for (const l of e.lines) if (l.p) used.add(l.p);
   const manage = parties.map(p => `<tr>
       <td><input class="nm" data-party="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="Name of ${esc(p.name)}"></td>
@@ -100,13 +135,6 @@ function renderSub(sub){
       ${sub === "ap" ? `<td class="t99-cell"><label class="inline"><input type="checkbox" data-party="t1099" data-id="${p.id}" ${p.t1099 ? "checked" : ""} aria-label="${esc(p.name)} gets a 1099"> 1099</label>${p.t1099 ? `<select data-party="f1099" data-id="${p.id}" aria-label="1099 form for ${esc(p.name)}"><option value="nec" ${p.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${p.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select><input data-party="tin" data-id="${p.id}" value="${esc(p.tin || "")}" placeholder="Tax ID (EIN or SSN)" autocomplete="off" aria-label="Tax ID for ${esc(p.name)}">` : ""}</td>` : ""}
       ${cfPartyCells(p)}
       <td>${used.has(p.id) ? "" : `<button class="x" data-act="delparty" data-id="${p.id}" aria-label="Delete ${esc(p.name)}">×</button>`}</td></tr>`).join("");
-  const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
-  const invRows = inv.slice(0, N).map(r => `<tr>
-      <td><button class="acct" data-act="edit" data-id="${r.e.id}" title="Open ${esc(r.e.no)} in the Journal">${esc(r.e.inv.no)}</button></td>
-      <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
-      <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
-      <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}${sub === "ar" ? emailedTag(r.e.id) : ""}</td>
-      <td style="white-space:nowrap">${downloads ? `<button class="btn mini-btn" data-act="pdf" data-id="${r.e.id}">PDF</button>` : ""}${sub === "ar" ? ` <button class="btn mini-btn" data-act="email" data-id="${r.e.id}">Email</button>` : ""}${sub === "ar" && r.open > 0 && r.late > 0 ? ` <button class="btn mini-btn" data-act="wo-open" data-id="${r.e.id}" title="Write off what’s left as a bad debt">Write off</button>` : ""}</td></tr>`).join("");
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
@@ -123,33 +151,49 @@ function renderSub(sub){
       </div>
       ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
     </section>`}
-    <article class="panel">
-      <h2>${S.title}</h2>
-      <p class="hint">As of ${fmtDate(asOf)}. Balances are aged by days past due. Payments that name an ${S.doc} settle that ${S.doc}; other payments settle the oldest open ${S.doc}s first. Select a ${w} to see their statement.</p>
-      <div class="recon">
-        <div class="fig"><span>${esc(ctrl.map(acctLabel).join(" and "))}, general ledger</span><span>${money(ctrlBal,false)}</span></div>
-        <div class="fig"><span>${S.parties} subledger</span><span>${money(assigned,false)}</span></div>
-        <div class="verdict ${ok ? "" : "bad"}"><span class="dot"></span>${ok ? "The subledger agrees with the general ledger." : `${NF.format(Math.abs(ctrlBal - assigned)/100)} isn’t assigned to a ${w}. Open the unassigned row to see which entries need one.`}</div>
-      </div>
-      <div class="st-wrap"><table class="aging"><thead><tr><th>${S.party}</th><th>Terms</th>${BUCKETS.map(b => `<th>${b}</th>`).join("")}<th>Balance</th></tr></thead><tbody>
-        ${rows || `<tr><td colspan="8">${emptyState(`No ${S.parties.toLowerCase()} yet`, "Add one here, or create one while entering an invoice, bill or journal line.", `<button class="btn primary" data-act="party-new" data-sub="${sub}">New ${w}</button>`)}</td></tr>`}
-        ${unRow}
-        <tr class="tot"><td>Total</td><td></td>${tot.map(v => `<td>${money(v,false)}</td>`).join("")}<td>${money(total,false)}</td></tr>
-      </tbody></table></div>
-    </article>
-    <section class="panel">
-      <div class="ent-head"><h2>${sub === "ar" ? "Customer invoices" : "Vendor bills"} <span class="hint">(${inv.length})</span></h2>
-        <div class="row"><button class="btn" data-act="prefill" data-kind="doc" data-sub="${sub}" data-id="">${S.docT}</button><button class="btn" data-act="imp-open" data-type="${sub}">Import ${S.doc}s</button></div></div>
-      ${inv.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th>${D} no.</th><th class="l">${S.party}</th><th>Date</th><th>Due</th><th>Amount</th><th>Open</th><th>Status</th><th></th></tr></thead><tbody>${invRows}</tbody></table></div>
-        ${inv.length > N ? `<div class="more"><button class="btn" data-act="sub-inv-more">Show more (${inv.length - N} older)</button></div>` : ""}`
-        : `<p class="hint">No ${S.doc}s yet. Create one, or import them from a CSV or Excel file.</p>`}
-    </section>
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
       <p class="hint">Change names, payment terms and contact details. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
       ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;
+}
+/* Aging drill-down: the open invoices or bills behind one amount in the aging table.
+   pid is a party id, "" for lines with no party, or "*" for everyone; b is a bucket index (0 current … 4 over 90) or "all". */
+function ageLink(sub, pid, b, html, v){
+  if (!v) return html;
+  const what = `${b === "all" ? "Balance" : BUCKETS[b]}${pid === "*" ? ", all " + SUBS[sub].parties.toLowerCase() : ""}`;
+  return `<button class="acct age-link" data-act="age-drill" data-sub="${sub}" data-id="${esc(pid)}" data-b="${b}" title="Show the ${SUBS[sub].doc}s in this amount" aria-label="${esc(what)}: show the ${SUBS[sub].doc}s">${html}</button>`;
+}
+const ageBucket = late => late <= 0 ? 0 : late <= 30 ? 1 : late <= 60 ? 2 : late <= 90 ? 3 : 4;
+function ageDrillData(sub, pid, b, asOf){
+  const per = subTxns(sub, asOf), ids = pid === "*" ? [...partiesOf(SUBS[sub].kind).map(p => p.id), ""] : [pid];
+  const rows = [], credits = [];
+  for (const id of ids){
+    if (!per[id]) continue;
+    const p = partyById(id), r = ageItems(per[id], p ? p.terms : 30, asOf);
+    for (const o of r.open) if (b === "all" || ageBucket(o.late) === +b) rows.push({p, o, e:o.no ? books.entries.find(e => sameDoc(e, sub, o.no, sub === "ap" ? id : undefined)) : null});
+    // Unapplied payments and credits sit in Current.
+    if (r.credit && (b === "all" || +b === 0)) credits.push({p, amt:r.credit});
+  }
+  rows.sort((x, y) => y.o.late - x.o.late || (x.o.due < y.o.due ? -1 : 1));
+  return {rows, credits, total:rows.reduce((t, x) => t + x.o.open, 0) - credits.reduce((t, c) => t + c.amt, 0)};
+}
+function ageDrill(sub, pid, b){
+  const S = SUBS[sub], asOf = ui.to, d = ageDrillData(sub, pid, b, asOf), p = partyById(pid), D = S.doc === "invoice" ? "Invoice" : "Bill";
+  const title = `${b === "all" ? "Open " + S.doc + "s" : BUCKETS[b]}${pid === "*" ? "" : `, ${p ? p.name : `not assigned to a ${S.party.toLowerCase()}`}`}`;
+  const dlg = $("#ledger");
+  dlg.innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button class="btn" data-act="close-ledger">Close</button></div>
+    <div class="dlg-body stack age-drill">
+      <p class="hint" style="margin:0">As of ${fmtDate(asOf)}${b === "all" || +b === 0 ? "" : `, ${BUCKETS[b].replace(" days", "")} days past due`}. ${plural(d.rows.length, S.doc, S.doc + "s")}, ${NF.format(d.total / 100)} in all. Select a number to open the ${S.doc}.</p>
+      ${d.rows.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l">${D} no.</th>${pid === "*" ? `<th class="l">${S.party}</th>` : ""}<th>Date</th><th>Due</th><th>Days overdue</th><th>Amount</th><th>Open</th></tr></thead><tbody>
+        ${d.rows.map(x => `<tr><td class="l">${x.e ? `<button class="acct" data-act="doc-edit" data-id="${x.e.id}">${esc(x.o.no)}</button>` : esc(x.o.no || x.o.memo || "Opening balance")}</td>${pid === "*" ? `<td class="l">${esc(x.p ? x.p.name : "Not assigned")}</td>` : ""}
+          <td>${fmtDate(x.o.date, true)}</td><td>${fmtDate(x.o.due, true)}</td><td>${x.o.late > 0 ? stPill(plural(x.o.late, "day", "days"), x.o.late > 60 ? "bad" : "warn") : stPill("Not due", "muted")}</td><td>${money(x.o.amt, false)}</td><td>${money(x.o.open, false)}</td></tr>`).join("")}
+        ${d.credits.map(c => `<tr><td class="l" colspan="${pid === "*" ? 6 : 5}">Payments and credits not yet applied${pid === "*" && c.p ? `, ${esc(c.p.name)}` : ""}</td><td>${money(-c.amt, false)}</td></tr>`).join("")}
+        <tr class="tot"><td class="l" colspan="${pid === "*" ? 6 : 5}">Total</td><td>${money(d.total, false)}</td></tr>
+      </tbody></table></div>` : `<p class="hint">Nothing open in this column.</p>`}
+    </div>`;
+  if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
 }
 // Contact details: an address (one or more lines), an email and a phone number, printed under the name on invoices,
 // bills and statements.
@@ -223,12 +267,14 @@ function subTabs(sub){
   const v = (ui.subView || {})[sub] || "overview";
   return `<div class="seg sub-tabs" role="group" aria-label="View">
     <button class="btn ${v === "overview" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="overview" aria-pressed="${v === "overview"}">Aging and ${SUBS[sub].doc}s</button>
+    <button class="btn ${v === "parties" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="parties" aria-pressed="${v === "parties"}">${SUBS[sub].parties}</button>
     <button class="btn ${v === "pay" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pay" aria-pressed="${v === "pay"}">${sub === "ar" ? "Receive payments" : "Pay bills"}</button>
     <button class="btn ${v === "ledger" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="ledger" aria-pressed="${v === "ledger"}">${sub === "ar" ? "AR" : "AP"} subledger</button>
     ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
     <button class="btn ${v === "pp" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pp" aria-pressed="${v === "pp"}">${PP[sub].tab}</button>
     ${sub === "ap" ? `<button class="btn ${v === "batch" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="batch" aria-pressed="${v === "batch"}">Pay several bills</button>` : ""}
     ${sub === "ar" ? `<button class="btn ${v === "coll" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="coll" aria-pressed="${v === "coll"}">Collections</button>` : ""}
+    ${sub === "ar" ? `<button class="btn ${v === "rem" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="rem" aria-pressed="${v === "rem"}">Reminders</button>` : ""}
     ${sub === "ap" ? `<button class="btn ${v === "t1099" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="t1099" aria-pressed="${v === "t1099"}">1099s</button>` : ""}
   </div>`;
 }

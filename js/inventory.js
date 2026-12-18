@@ -93,6 +93,14 @@ function revalueInventory(){
     }
     if (!auto) continue;
     for (const g of groups.values()){
+      // A build: every component leaves at FIFO cost and the finished item comes in at their total, plus labour and overhead.
+      const bin = g.find(l => l.auto === "bin");
+      if (bin){
+        let v = 0;
+        for (const o of g) if (o.auto === "out"){ const c = Math.round(consume(key(o.item, o.loc), o.item, -o.qty)); setV(o, 0, c); v += c; }
+        v += bin.bx || 0; setV(bin, v, 0); push(key(bin.item, bin.loc), bin.qty, v); last.set(bin.item, unitCost(v, bin.qty));
+        continue;
+      }
       const out = g.find(l => l.auto === "out"), inn = g.find(l => l.auto === "in"), cost = g.find(l => l.auto === "cogs" || l.auto === "adj");
       if (out){
         const v = consume(key(out.item, out.loc), out.item, -out.qty);
@@ -139,7 +147,7 @@ function stockSums(asOf = "9999-12-31", locFilter = "", exceptId = ""){
 }
 // Items an invoice or vendor return would take below zero, as of its date.
 function stockShort(d){
-  if (!d || !(d.type === "ar" || d.type === "dn") || !d.items || !d.date) return [];
+  if (!d || !(d.type === "ar" || d.type === "dn" || d.type === "sr") || !d.items || !d.date) return [];
   const need = new Map();
   for (const r of itemRowLines(d).lines){ const k = r.item + "|" + r.loc; need.set(k, (need.get(k) || 0) + r.iq); }
   if (!need.size) return [];
@@ -156,10 +164,10 @@ const invState = () => ui.inv || (ui.inv = {tab:"items", q:"", shown:200, low:fa
 
 /* Inventory screens */
 function renderInventory(){
-  const S = invState(), tabs = [["items","Items"],["stock","Stock on hand"],["opening","Opening stock"],["count","Stock count"],["transfer","Transfer"],["sales","Sales by item"],["reorder","Reorder"]];
+  const S = invState(), tabs = [["items","Items"],["stock","Stock on hand"],["opening","Opening stock"],["count","Stock count"],["transfer","Transfer"],["assemblies","Assemblies"],["sales","Sales by item"],["reorder","Reorder"]];
   const head = `<div class="seg sub-tabs" role="group" aria-label="Inventory">${tabs.map(([k, l]) => `<button class="btn ${S.tab === k ? "on" : ""}" data-act="inv-tab" data-v="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join("")}</div>
     ${S.msg ? `<p class="msg bad">${esc(S.msg)}</p>` : ""}${S.done ? `<p class="msg ok">${esc(S.done)}</p>` : ""}`;
-  const body = S.tab === "link" ? invLinkView() : S.tab === "stock" ? invStockView() : S.tab === "opening" ? invMoveView("opening") : S.tab === "count" ? invCountView() : S.tab === "transfer" ? invMoveView("transfer") : S.tab === "reorder" ? invReorderView() : S.tab === "sales" ? invSalesView() : invItemsView();
+  const body = S.tab === "link" ? invLinkView() : S.tab === "stock" ? invStockView() : S.tab === "opening" ? invMoveView("opening") : S.tab === "count" ? invCountView() : S.tab === "transfer" ? invMoveView("transfer") : S.tab === "reorder" ? invReorderView() : S.tab === "assemblies" ? asmView() : S.tab === "sales" ? invSalesView() : invItemsView();
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${head}${body}</div>`;
 }
 const acctPick = (attr, sel, test) => `<select ${attr}>${postable().filter(test).map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select>`;
@@ -178,7 +186,7 @@ function invItemsView(){
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
-      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point.</p>
+      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
       ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : q ? `<p class="hint">No items match that search.</p>` : emptyState("No items yet", "Add the products you buy and sell to track stock, costs and margins.", `<button class="btn primary" data-act="item-new">New item</button><label class="btn">Import from CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>`)}
@@ -255,7 +263,7 @@ function invMoveView(kind){
       ${opening ? "" : `<label><span class="lbl">To location${REQ}</span><select data-mv="to"><option value="">Choose location</option>${locOpts(M.to)}</select></label>`}
       <label><span class="lbl">Department${REQ}</span><select data-mv="dept">${dimOptions(books.departments, M.dept, "department")}</select></label>
     </div>
-    <div class="st-wrap"><table class="lines" style="min-width:${opening ? 720 : 560}px"><thead><tr><th>Item</th><th class="amt">Quantity</th>${opening ? `<th class="amt">Unit cost</th><th class="amt">Value</th>` : ""}<th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="st-wrap"><table class="lines" style="min-width:${opening ? 720 : 560}px"><thead><tr><th>Item${REQ}</th><th class="amt">Quantity${REQ}</th>${opening ? `<th class="amt">Unit cost${REQ}</th><th class="amt">Value</th>` : ""}<th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${opening ? "" : `<label class="inline" style="margin-top:10px"><input type="checkbox" data-mv="negOk" ${M.negOk ? "checked" : ""}> Allow negative stock</label>`}
     <div class="row" style="margin-top:10px"><button class="btn" data-act="mv-add">Add row</button>${opening ? `<label class="btn">Import CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="opening"></label><span class="hint" style="align-self:center">Columns: Item code, Location code, Quantity, Unit cost.</span>` : ""}</div>
     <div class="form-foot"><span class="msg" id="mv-msg"></span><button class="btn primary" data-act="mv-post" data-kind="${kind}">${opening ? "Post opening stock" : "Post transfer"}</button></div>
@@ -390,7 +398,7 @@ function invSalesView(){
   </section>`;
 }
 // What kind of movement an item line is (item history and the inventory ledger).
-const invKind = (e, l) => e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+const invKind = (e, l) => e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
@@ -495,13 +503,14 @@ const qtyProb = (x, q) => itemWhole(x) && Math.abs(q - Math.round(q)) > 1e-9 ? `
 function itemUnitsPanel(){
   const used = new Map(); for (const x of items()) if (x.unit) used.set(keyOf(x.unit), (used.get(keyOf(x.unit)) || 0) + 1);
   const list = itemUnits(), m = ui.unitMsg;
-  return `<section class="panel stack" id="item-units">
-    <h2>Units <span class="hint">(${list.length})</span></h2>
+  // Folded by default: the list is long and rarely changed. It stays open while someone is working in it.
+  return `<details class="panel stack fold" id="item-units" data-fold="units" ${foldOpen("units") || m ? "open" : ""}>
+    <summary><h2>Units <span class="hint">(${list.length})</span></h2><span class="hint">Which units allow decimal quantities</span></summary>
     <p class="hint" style="margin:0">Whether an item’s quantities can have decimals depends on its unit. Counted units such as each, box and case take whole numbers; weights, volumes, lengths and time allow decimals, and so do items with no unit. Invoices, bills, orders, stock counts, opening stock, transfers and imports check this.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="st-wrap"><table class="accts"><thead><tr><th>Unit</th><th class="amt">Items</th><th>Quantities</th></tr></thead><tbody>${list.map(u => `<tr><td>${esc(u)}</td><td class="amt">${used.get(keyOf(u)) || 0}</td>
       <td><label class="inline"><input type="checkbox" data-unitdec="${esc(u)}" ${unitDec(u) ? "checked" : ""}> Decimals allowed</label></td></tr>`).join("")}</tbody></table></div>
-  </section>`;
+  </details>`;
 }
 function unitDecSet(u, on){
   const k = keyOf(u), d = books.unitDec || (books.unitDec = {});
@@ -696,7 +705,7 @@ function itemRowLines(d){
     if (qtyProb(it, q)) return probs.push(`Item row ${i + 1}: ${qtyProb(it, q)}`);
     if (isNaN(p)) return probs.push(`Item row ${i + 1}: ${d.type === "ar" ? "price" : "cost"} must be a number`);
     if (!locById(r.loc) || !deptById(r.dept)) return probs.push(`Item row ${i + 1}: choose a location and department`);
-    const sales = docSub(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
+    const sales = docSide(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
     out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {})});
@@ -705,7 +714,7 @@ function itemRowLines(d){
 }
 // Keeps the receivables or payables line equal to the rest of the invoice or bill, until someone types over it.
 function syncCtrlAmount(){
-  const d = ui.draft; if (!d || d.type === "je" || !d.items || !d.items.some(r => String(r.t).trim())) return;
+  const d = ui.draft; if (!d || d.type === "je" || d.type === "sr" || !d.items || !d.items.some(r => String(r.t).trim())) return;
   const ctrl = d.lines.filter(l => subOf(l.a) === docSub(d.type)); if (ctrl.length !== 1 || ctrl[0].manualAmt) return;
   const c = ctrl[0], other = [...d.lines.filter(l => l !== c), ...itemRowLines(d).lines].reduce((t, l) => t + (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), 0);
   c.d = other < 0 ? centsToInput(-other) : ""; c.c = other > 0 ? centsToInput(other) : "";
@@ -714,7 +723,7 @@ function syncCtrlAmount(){
 }
 function itemRowsBlock(d){
   if (d.type === "je") return "";
-  const ar = docSub(d.type) === "ar";
+  const ar = docSide(d.type) === "ar";
   if (!d.items) d.items = [blankItemRow()];
   const rows = d.items.map((r, i) => { const it = itemFromText(r.t), q = parseQty(r.q), p = parseAmt(r.p);
     return `<tr data-ii="${i}"><td><input list="item-dl" data-it="t" value="${esc(r.t)}" placeholder="SKU, name or barcode" style="width:100%" aria-label="Item, item row ${i+1}">${r.t && !it ? `<div class="prob">No item with that SKU</div>` : ""}</td>
@@ -725,7 +734,7 @@ function itemRowsBlock(d){
       <td class="amt" data-amt>${q > 0 && !isNaN(p) ? NF.format(Math.round(q * p)/100) : ""}</td>
       <td><button class="x" data-act="it-rm" data-i="${i}" aria-label="Remove item row ${i+1}">×</button></td></tr>`; }).join("");
   return `${itemList()}<h3 style="font-size:.95rem;margin:14px 0 6px">Items</h3>
-    <p class="hint" style="margin:0 0 6px">${{ar:"Each item line credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales automatically.", ap:"Each item line adds the stock and debits the item’s inventory account at the cost you enter.",
+    <p class="hint" style="margin:0 0 6px">${{sr:"Each item line credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales automatically.", ar:"Each item line credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales automatically.", ap:"Each item line adds the stock and debits the item’s inventory account at the cost you enter.",
       cn:"Each item line reverses the sale at the price you enter. The items go back into stock at the cost they left at, and cost of sales is reduced.", dn:"Each item line takes the stock out at FIFO cost. Enter the credit the vendor gives you per unit; any difference from cost goes to Inventory adjustments."}[d.type]} The ${ar ? "receivables" : "payables"} line below fills in with the total.</p>
     ${d.type === "cn" ? `<label class="inline" style="margin:0 0 8px"><input type="checkbox" data-f-dmg ${d.dmg ? "checked" : ""}> Damaged: don’t put the items back into stock (their cost goes to Inventory adjustments)</label>` : ""}
     <div class="lines-wrap"><table class="lines" style="min-width:820px"><thead><tr><th>Item</th><th>Location</th><th>Department</th><th class="amt">Quantity</th><th class="amt">${ar ? "Unit price" : d.type === "dn" ? "Credit per unit" : "Unit cost"}</th><th class="amt">Amount</th><th></th></tr></thead><tbody>${rows}</tbody>

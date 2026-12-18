@@ -12,10 +12,10 @@ function gsResults(q){
   // Entries, newest first.
   const ents = [];
   for (let i = books.entries.length - 1; i >= 0 && ents.length < GS_MAX; i--){
-    const e = books.entries[i], doc = e.inv || e.cn, tot = e.lines.reduce((t, l) => t + (l.d || 0), 0);
+    const e = books.entries[i], doc = docOf(e), tot = e.lines.reduce((t, l) => t + (l.d || 0), 0);
     const p = (e.lines.find(l => l.p) || {}).p, pn = p ? (partyById(p) || {}).name : "";
     if (has(e.no, e.memo, doc && doc.no, pn) || e.lines.some(l => l.m && keyOf(l.m).includes(k)) || (!isNaN(cents) && cents > 0 && (tot === cents || e.lines.some(l => l.d === cents || l.c === cents)))){
-      const kind = e.inv ? (e.inv.kind === "ar" ? "Invoice" : "Bill") : e.cn ? (e.cn.kind === "ar" ? "Credit note" : "Vendor credit") : e.pay ? "Payment" : "Entry";
+      const kind = e.inv ? (e.inv.kind === "ar" ? "Invoice" : "Bill") : e.cn ? (e.cn.kind === "ar" ? "Credit note" : "Vendor credit") : e.sr ? "Sales receipt" : e.pay ? "Payment" : "Entry";
       ents.push({act:doc ? "doc-edit" : "edit", id:e.id, title:`${doc ? `${kind} ${doc.no}` : e.no}${pn ? ` · ${pn}` : ""}`, sub:`${fmtDate(e.date)} · ${doc ? e.no + " · " : ""}${e.memo || ""}`, amt:tot});
     }
   }

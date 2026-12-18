@@ -151,7 +151,7 @@ function recFormHtml(){
     <p class="hint" style="margin:0">${esc(what)}. Each one is a copy with the same lines and amounts${kind === "ar" ? ", the next invoice number, and the same number of days to pay" : kind === "ap" ? ", a bill number made from the original and the date, and the same number of days to pay" : " and the next entry number"}. ${r ? "To change the lines or amounts, delete this schedule, then repeat an entry that has the new amounts." : "You can change any of them after they’re created."}</p>
     <div class="row" style="align-items:end;flex-wrap:wrap">
       <label><span class="lbl">Name${REQ}</span><input data-rec="name" value="${esc(f.name)}"></label>
-      <label>Repeats<select data-rec="every">${Object.entries(REC_EVERY).map(([k, l]) => opt(k, l, f.every)).join("")}</select></label>
+      <label><span class="lbl">Repeats${REQ}</span><select data-rec="every">${Object.entries(REC_EVERY).map(([k, l]) => opt(k, l, f.every)).join("")}</select></label>
       <label><span class="lbl">${r ? "Next one on" : "First one on"}${REQ}</span>${dateBox(`data-rec="start"`, f.start)}</label>
       <label>Ends on (optional)${dateBox(`data-rec="end"`, f.end)}</label>
     </div>

@@ -101,7 +101,7 @@ function calendarFields(s){
     <label class="radio"><input type="radio" name="cal-type" data-s="calType" value="standard" ${s.calType === "standard" ? "checked" : ""}><span><strong>Calendar months</strong><br><span class="hint">Twelve fiscal months that match calendar months, starting in the month you choose.</span></span></label>
     <label class="radio"><input type="radio" name="cal-type" data-s="calType" value="retail" ${s.calType === "retail" ? "checked" : ""}><span><strong>Custom fiscal calendar</strong><br><span class="hint">Twelve fiscal months made of whole weeks, Sunday to Saturday, laid out from the first day of your fiscal year.</span></span></label>
     <div class="cal-opts">
-      ${s.calType === "standard" ? `<label>Fiscal year starts in<select data-s="startMonth">${months}</select></label>` : ""}
+      ${s.calType === "standard" ? `<label><span class="lbl">Fiscal year starts in${REQ}</span><select data-s="startMonth">${months}</select></label>` : ""}
       ${s.calType === "retail" ? `<label><span class="lbl">First day of a fiscal year${REQ}</span>${dateBox(`data-s="start"`, esc(s.start))}</label>
         <label>Weeks per month in each quarter<select data-s="pattern">${["445","454","544"].map(p => `<option value="${p}" ${s.pattern === p ? "selected" : ""}>${p.split("").join("-")}</option>`).join("")}</select></label>` : ""}
       ${s.calType ? `<label>Name each fiscal year by<select data-s="naming"><option value="end" ${s.naming !== "start" ? "selected" : ""}>The year it ends</option><option value="start" ${s.naming === "start" ? "selected" : ""}>The year it starts</option></select></label>` : ""}

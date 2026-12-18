@@ -60,7 +60,7 @@ function renderCollections(){
       <td class="amt">${r.avg == null ? "–" : `${r.avg} days`}</td>
       <td>${r.last ? `${fmtDate(r.last.date, true)} <span class="hint">${NF.format(-r.last.amt / 100)}</span>` : `<span class="hint">None</span>`}</td>
       <td>${rowMenu(`<button class="btn mini-btn" data-act="prefill" data-kind="pay" data-sub="ar" data-id="${r.p.id}">Record payment</button>`,
-        [rmItem("party", r.p.id, "Open ledger", `data-sub="ar"`), rmItem("coll-stmt", r.p.id, "Statement"), we ? rmItem("wo-open", we.id, `Write off ${esc(r.worst.no)}`) : ""], `More actions for ${r.p.name}`)}</td></tr>`;
+        [rmItem("rem-open", r.p.id, "Send reminder"), rmItem("party", r.p.id, "Open ledger", `data-sub="ar"`), rmItem("coll-stmt", r.p.id, "Statement"), we ? rmItem("wo-open", we.id, `Write off ${esc(r.worst.no)}`) : ""], `More actions for ${r.p.name}`)}</td></tr>`;
   }).join("");
   const pctOver = D.bal > 0 ? `${(D.over / D.bal * 100).toFixed(1)}%` : "";
   return `<div class="sub-wrap">

@@ -75,12 +75,18 @@ function renderStatements(){
 async function stmtPdf(pids){
   const S = stmtState(); if (S.from > S.to) return;
   if (!downloads){ setStatus("Downloads aren’t available in this view", true); return; }
-  const list = pids.map(id => stmtData(id, S.from, S.to)).filter(d => d.p);
-  if (!list.length) return;
+  const r = await stmtPdfBuild(pids, S.from, S.to); if (!r) return;
+  const res = await saveFile(r.name, r.blob);
+  if (res === "ok") setStatus(`Saved ${r.name}`); else if (res === "declined") setStatus("Download cancelled");
+}
+// Builds one PDF with a statement per customer: {name, blob}, or null when there's nothing to show or jsPDF won't load.
+async function stmtPdfBuild(pids, from, to){
+  const list = pids.map(id => stmtData(id, from, to)).filter(d => d.p);
+  if (!list.length) return null;
   setStatus("Preparing PDF…");
   let jsPDF;
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
-  catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return; }
+  catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
   const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, H = 792, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc(), rule = [188,210,224];
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o), $m = v => (v < 0 ? `(${NF.format(-v/100)})` : NF.format(v/100));
   const starts = [];
@@ -150,7 +156,6 @@ async function stmtPdf(pids){
   });
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++){ const s = starts.filter(x => x <= i).pop(), e = (starts.find(x => x > i) || pages + 1) - 1; doc.setPage(i); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(...muted); T(`${books.company}. Statement generated ${fmtDate(TODAY)}.`, M, H - 40); T(`Page ${i - s + 1} of ${e - s + 1}`, W - M, H - 40, {align:"right"}); }
-  const name = list.length === 1 ? `statement-${list[0].p.name.replace(/[^\w.-]+/g, "-").toLowerCase()}-${S.to}.pdf` : `statements-${S.to}.pdf`;
-  const res = await saveFile(name, doc.output("blob"));
-  if (res === "ok") setStatus(`Saved ${name}`); else if (res === "declined") setStatus("Download cancelled");
+  const name = list.length === 1 ? `statement-${list[0].p.name.replace(/[^\w.-]+/g, "-").toLowerCase()}-${to}.pdf` : `statements-${to}.pdf`;
+  return {name, blob:doc.output("blob")};
 }

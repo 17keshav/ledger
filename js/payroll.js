@@ -299,7 +299,7 @@ function payEmpsHtml(P){
       <label>Reports to<select data-pe="mgr"><option value="">No one</option>${sortByName(employees().filter(x => x.id !== F.id && (!x.inactive || x.id === F.mgr))).map(x => `<option value="${x.id}" ${x.id === F.mgr ? "selected" : ""}>${esc(x.name)}${x.title ? `, ${esc(x.title)}` : ""}</option>`).join("")}</select></label>
       <label>Paid<select data-pe="pay"><option value="hourly" ${F.pay === "hourly" ? "selected" : ""}>By the hour</option><option value="salary" ${F.pay === "salary" ? "selected" : ""}>Salary</option></select></label>
       <label><span class="lbl">${F.pay === "hourly" ? "Hourly rate" : "Yearly salary"}${REQ}</span><input class="amt" data-pe="rate" inputmode="decimal" value="${esc(F.rate)}"></label>
-      <label>How often<select data-pe="freq">${Object.entries(PAY_FREQ).map(([k, v]) => `<option value="${k}" ${F.freq === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>
+      <label><span class="lbl">How often${REQ}</span><select data-pe="freq">${Object.entries(PAY_FREQ).map(([k, v]) => `<option value="${k}" ${F.freq === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>
       ${F.pay === "hourly" ? `<label>Usual hours a pay<input class="amt" data-pe="hours" inputmode="decimal" value="${esc(F.hours)}"></label>` : ""}
       <label><span class="lbl">Federal withholding %</span><input class="amt" data-pe="fed" inputmode="decimal" value="${esc(F.fed)}"></label>
       <label><span class="lbl">State withholding %</span><input class="amt" data-pe="st" inputmode="decimal" value="${esc(F.st)}"></label>

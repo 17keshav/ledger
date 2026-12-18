@@ -186,7 +186,8 @@ const FA_HDR = {code:["assetcode","code","assetno","assetnumber","assettag","tag
   salvage:["salvagevalue","salvage","residualvalue","residual"], acct:["costaccountcode","costaccount","assetaccountcode","assetaccount"],
   accum:["accumulateddepreciationaccountcode","accumulateddepreciationaccount","accumaccount"], exp:["depreciationexpenseaccountcode","depreciationexpenseaccount","expenseaccountcode","expenseaccount"],
   loc:["locationcode","location"], dept:["departmentcode","department"], prior:["depreciationalreadyrecorded","accumulateddepreciation","priordepreciation","prior"], from:["startpostingfrom","postfrom","startfrom"]};
-const FA_TEMPLATE = [["Asset code","Name","Description","Category","Cost","In service date","Useful life (months)","Salvage value","Cost account code","Accumulated depreciation account code","Depreciation expense account code","Location code","Department code","Depreciation already recorded","Start posting from"],
+// A leading "*" marks a column every asset needs; the import ignores it when matching names.
+const FA_TEMPLATE = [["*Asset code","*Name","*Description","*Category","*Cost","*In service date","Useful life (months)","Salvage value","Cost account code","Accumulated depreciation account code","Depreciation expense account code","Location code","Department code","Depreciation already recorded","Start posting from"],
   ["FA-0001","Probat roaster","15 kg drum roaster, serial P-22871","Machinery and equipment","36000.00","2025-01-15","84","2000.00","","","","","","4500.00","2026-01-01"]];
 function faImport(rows, file){
   rows = rows.filter(r => r.some(c => String(c).trim()));
