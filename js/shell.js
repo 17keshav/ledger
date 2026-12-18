@@ -167,6 +167,7 @@ function render(){
   main.insertAdjacentHTML("afterbegin", pageHead(v));
   const firstH = main.querySelector(".page-head ~ * h2, .page-head ~ h2");
   if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
+  const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
   clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
@@ -207,6 +208,8 @@ function welcome(){
       <div class="row"><button class="btn primary" data-act="create">Create company</button><button class="btn" data-act="create" data-import="1">Create company and import entries</button>${books ? `<button class="btn" data-act="co-cancel">Cancel</button>` : ""}</div>
     </div>
     <p class="hint" style="margin-top:16px">Just looking around? <button class="linkish" data-act="sample">${books ? "Add the sample company" : "Explore a sample company"}</button> instead.</p>
+    ${!books ? `<p class="hint" style="margin-top:8px">Already keep your books in Dropbox? <button class="linkish" data-act="dbx-setup">Connect Dropbox</button> to load them here.</p>
+    ${ui.dbxWelcome || dbxState.err || dbxOn() ? `<div style="margin-top:12px">${dbxPanel()}</div>` : ""}` : ""}
   </section>`;
 }
 const parseDimLine = t => { const m = t.match(/^(\d{3})\s+(.+)$/); return m ? {code:m[1], name:m[2].trim()} : {code:"", name:t}; };

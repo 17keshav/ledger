@@ -47,6 +47,11 @@ document.addEventListener("click", ev => {
   if (act === "pp-cancel"){ ui.pp = null; render(); return; }
   if (act === "pp-save"){ ppSave(); return; }
   if (act === "rat-csv"){ ratCsv(); return; }
+  if (act === "dbx-connect"){ dbxConnect(); return; }
+  if (act === "dbx-setup"){ ui.dbxWelcome = true; render(); return; }
+  if (act === "dbx-sync"){ dbxState.err = ""; dbxQueue(dbxRunSync); render(); return; }
+  if (act === "dbx-disconnect"){ if (!armed(b)) return; dbxDisconnect(); return; }
+  if (act === "dbx-use-remote" || act === "dbx-keep-local"){ dbxResolve(act === "dbx-use-remote"); return; }
   if (act === "rat-pick"){ ratPick(b.dataset.k, +b.dataset.i); return; }
   if (act === "rat-step"){ if (ui.rat){ ui.rat.i += +b.dataset.v; render(); } return; }
   if (act === "rat-close"){ ui.rat = null; render(); return; }
@@ -354,6 +359,7 @@ document.addEventListener("input", ev => {
   if (t.dataset.dep === "memo"){ depInput(t); return; }
   if (t.dataset.pp === "amt" || t.dataset.pp === "memo" || t.dataset.ppAmt){ ppInput(t, true); return; }
   if (t.dataset.ver === "note"){ verState().note = t.value; return; }
+  if (t.dataset.dbx === "key"){ ui.dbxKey = t.value; return; }
   if (t.dataset.fa && ui.faForm){ ui.faForm[t.dataset.fa] = t.value; return; }
   if (t.dataset.bn && ui.budNew && (t.dataset.bn === "name" || t.dataset.bn === "pct")){ ui.budNew[t.dataset.bn] = t.value; return; }
   if (t.dataset.dl && ui.doc){ const tr = t.closest("tr[data-di]"), r = tr && ui.doc.lines[+tr.dataset.di]; if (!r) return; r[t.dataset.dl] = t.value; ui.doc.negOk = false; if (t.dataset.dl !== "t") docRefresh(); return; }

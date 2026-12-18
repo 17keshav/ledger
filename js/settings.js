@@ -110,7 +110,7 @@ function renderSetup(){
         <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>
       <section class="panel stack">
         <h2>Your data</h2>
-        <p class="hint" style="margin:0">${ref ? "Your books are saved to your Claude account and are private to you, even if you share this page." : "Your books are saved in this browser only."}</p>
+        <p class="hint" style="margin:0">${ref ? "Your books are saved to your Claude account and are private to you, even if you share this page." : dbxOn() ? "Your books are saved in this browser and synced to Dropbox." : "Your books are saved in this browser only."}</p>
         <div class="row">
           <button class="btn" data-act="sample" data-confirm>Replace with sample company</button>
           <button class="btn danger" data-act="erase" data-confirm>Erase all entries</button>
@@ -130,7 +130,7 @@ function renderSetup(){
         ${!downloads ? `<p class="hint" style="margin:0">Downloading a backup isn’t available in this view.</p>` : ""}
       </section>
     </div>
-    <div class="stack">${companiesPanel()}
+    <div class="stack">${dbxPanel()}${companiesPanel()}
     <section class="panel stack">
       <h2>Other settings</h2>
       ${link("accounts", "Accounts", `${books.accounts.length} accounts and ${Object.keys(CATS).length} categories`)}

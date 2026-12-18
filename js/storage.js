@@ -16,6 +16,7 @@ function persist(){
   auditSnapshot();
   books.savedAt = Date.now();
   const kept = lsSet(books);
+  dbxSchedule();
   if (!ref){
     if (kept){ lsFullWarned = false; setStatus("Saved in this browser"); return; }
     setStatus("Not saved: this browser’s storage is full", true);
@@ -114,6 +115,7 @@ function saveReg(){
   if (!coReg) return;
   try { localStorage.setItem(regKey(), JSON.stringify(coReg)); } catch(e){}
   if (ref) ref.doc("companies").set(JSON.parse(JSON.stringify(coReg))).catch(() => {});
+  dbxRegChanged();
 }
 let regTimer = null;
 function renameInReg(){ const x = coEntry(); if (x && books && x.name !== books.company){ x.name = books.company; clearTimeout(regTimer); regTimer = setTimeout(saveReg, 800); } }
@@ -135,9 +137,11 @@ async function openCompany(id){
   else if (books){ lsSet(books); setStatus(ref ? "Saved" : "Saved in this browser"); }
   else setStatus("");
   auditSync();
+  await dbxAfterOpen();
 }
 // Waits for pending saves to the account before another company is opened.
 async function settleSaves(){
+  await dbxFlush();
   clearTimeout(saveTimer);
   for (let i = 0; ref && (dirty || writing) && i < 150; i++){ if (dirty && !writing) await flush(); else await new Promise(r => setTimeout(r, 100)); }
 }
@@ -187,7 +191,9 @@ async function removeCompany(id){
     }
     try { localStorage.removeItem(coLsKey(id)); } catch(e){}
   } finally {
-    coReg.list = coReg.list.filter(c => c.id !== id); saveReg();
+    // Removed ids are remembered, so a company list synced from elsewhere doesn't bring the company back.
+    coReg.list = coReg.list.filter(c => c.id !== id); coReg.removed = [...new Set([...(coReg.removed || []), id])]; saveReg();
+    dbxRemoveCo(id, coLsKey(id));
     setStatus(`Removed ${x.name}`); render();
   }
 }
@@ -218,6 +224,8 @@ async function boot(){
   if (res){ ref = res.c.col; userId = res.c.id; }
   let reg = res && res.reg; if (!reg){ try { reg = JSON.parse(localStorage.getItem(regKey()) || "null"); } catch(e){} }
   coReg = reg && Array.isArray(reg.list) && reg.list.length ? reg : null;
+  // Finishes a Dropbox sign-in and brings in the company list kept there.
+  await dbxBoot();
   let cur = "main"; try { cur = localStorage.getItem(curKey()) || "main"; } catch(e){}
   if (coReg && !coReg.list.some(x => x.id === cur)) cur = coReg.list[0].id;
   await openCompany(cur);

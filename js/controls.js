@@ -257,7 +257,7 @@ const backupKey = () => "ledger-backup-at:" + lsKey;
 function backupAt(){ try { return +localStorage.getItem(backupKey()) || 0; } catch(e){ return 0; } }
 // A reminder when there are entries, something changed since the last backup, and that backup is over a week old.
 function backupDue(){
-  if (ref || !books || !books.entries.length || !downloads) return null;
+  if (ref || !books || !books.entries.length || !downloads || dbxOn()) return null;
   const at = backupAt();
   if (at && (books.savedAt || 0) <= at) return null;
   const days = at ? Math.floor((Date.now() - at) / 864e5) : null;
@@ -272,5 +272,5 @@ async function doBackup(){
 function backupLine(){
   if (ref) return "";
   const at = backupAt();
-  return `<p style="margin:0">${at ? `Last backup downloaded ${esc(auditTime(at))}.` : "<strong>No backup downloaded yet.</strong>"} Your books are kept only in this browser, so clearing its data or using another computer loses them. Download a backup now and then, and keep the file somewhere safe.</p>`;
+  return `<p style="margin:0">${at ? `Last backup downloaded ${esc(auditTime(at))}.` : "<strong>No backup downloaded yet.</strong>"} ${dbxOn() ? "Your books are synced to Dropbox. A backup file is still worth keeping now and then, as a copy from a moment you choose." : "Your books are kept only in this browser, so clearing its data or using another computer loses them. Download a backup now and then, and keep the file somewhere safe, or sync to Dropbox."}</p>`;
 }

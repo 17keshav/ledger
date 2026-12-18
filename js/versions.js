@@ -7,7 +7,7 @@
    A version can be compared with the books now (verDiff) and restored. Restoring keeps today's audit log and closing date,
    is refused when it would change entries in a closed period, and first keeps a copy of the books as they are. */
 const VER_DB = "ledger-versions", VER_AUTO = 30, VER_OTHER = 20;
-const VER_KIND = {auto:["Start of day", "muted"], manual:["Saved by hand", "ok"], restore:["Before a restore", "warn"], erase:["Before erasing", "warn"], sample:["Before the sample", "warn"]};
+const VER_KIND = {auto:["Start of day", "muted"], manual:["Saved by hand", "ok"], restore:["Before a restore", "warn"], erase:["Before erasing", "warn"], sample:["Before the sample", "warn"], sync:["Before a sync choice", "warn"]};
 let verDbP = null;
 function verDb(){
   if (!verDbP) verDbP = new Promise((res, rej) => {
