@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- Payroll (Create, Payroll) ----------
+/* ---------- Payroll (its own sidebar item) ----------
    books.employees [{id, name, email?, address?, pay "hourly"|"salary", rate (cents an hour, or a year for salary), freq
    "weekly"|"biweekly"|"semimonthly"|"monthly", hours (usual hours a pay period), fed, st (withholding %, as typed from the
    employee's W-4 and state form: the app doesn't work out withholding tables), ded (other deductions a pay, cents), loc, dept,

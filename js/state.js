@@ -3,7 +3,7 @@
 let books = null;
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
-  {id:"create", label:"Create", views:["journal", "documents", "orders", "recurring", "time", "projects", "payroll", "receipts"]},
+  {id:"create", label:"Create", views:["journal", "documents", "orders", "recurring", "time", "projects", "receipts"]},
   {id:"reports", label:"Reports", views:["profit-and-loss", "balance-sheet", "cash-flow", "cash-forecast", "trial-balance", "general-ledger", "inventory-ledger", "inventory-valuation", "sales-report", "royalty-report", "health-check", "ratios", "custom-report", "saved-reports"]},
   {id:"settings", label:"Settings", views:["accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles"]}
 ];
