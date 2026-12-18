@@ -89,7 +89,7 @@ function renderSub(sub){
   const assigned = total - (un ? un.balance : 0), ok = assigned === ctrlBal;
   const inv = invoiceList(sub, asOf), N = ui.invShown || 25, D = S.doc === "invoice" ? "Invoice" : "Bill";
   const invRows = inv.slice(0, N).map(r => `<tr>
-      <td><button class="acct" data-act="edit" data-id="${r.e.id}" title="Open ${esc(r.e.no)} in the Journal">${esc(r.e.inv.no)}</button></td>
+      <td><button class="acct" data-act="doc-view" data-id="${r.e.id}" title="Preview ${esc(r.e.inv.no)}">${esc(r.e.inv.no)}</button></td>
       <td class="l">${esc((partyById(r.pid) || {name:"Not assigned"}).name)}</td>
       <td>${fmtDate(r.e.date,true)}</td><td>${r.e.inv.due ? fmtDate(r.e.inv.due,true) : "–"}</td>
       <td>${money(r.amt,false)}</td><td>${money(r.open)}</td><td>${invStatus(r)}${sub === "ar" ? emailedTag(r.e.id) : ""}</td>
@@ -127,7 +127,7 @@ function renderParties(sub){
   const ro = v => v ? esc(v) : `<span class="hint">–</span>`;
   const viewRow = (p, on) => `<tr class="${on ? "p-editing" : ""}">
       <td class="l"><b>${esc(p.name)}</b></td>
-      <td class="amt">${termsOk(p) ? p.terms : `<span class="hint">None</span>`}</td>
+      <td>${termsText(p)}</td>
       ${sub === "ar" && taxRates().length ? `<td>${p.taxExempt ? `Exempt${p.taxCert ? ` <span class="hint">${esc(p.taxCert)}</span>` : ""}` : rateById(p.taxRate) ? esc(rateById(p.taxRate).name) : `<span class="hint">Location default</span>`}</td>` : ""}
       ${sub === "ar" ? `<td class="amt">${p.limit ? money(p.limit, false) : `<span class="hint">None</span>`}</td><td>${p.channel === "retail" ? "Retail" : "Wholesale"}</td>` : ""}
       <td>${ro(p.email)}</td><td>${ro(p.phone)}</td><td class="pc-addr-ro">${addrLines(p.bill).length ? addrLines(p.bill).map(esc).join("<br>") : `<span class="hint">–</span>`}${p.ship ? `<div class="hint">Ship to: ${partyShipLines(p).length ? partyShipLines(p).map(esc).join(", ") : "not filled in"}</div>` : ""}</td>
@@ -142,7 +142,8 @@ function renderParties(sub){
     <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit.</p>
     <div class="fields hdr">
       <label><span class="lbl">Name${REQ}</span><input data-party="name" data-id="${ep.id}" value="${esc(ep.name)}"></label>
-      <label>Terms (days)<input inputmode="numeric" data-party="terms" data-id="${ep.id}" value="${termsOk(ep) ? ep.terms : ""}" placeholder="None: due on the ${S.doc} date"></label>
+      ${(() => { const custom = E.custom || (termsOk(ep) && !termsPreset(ep.terms)); return `<label>Terms${termsSelect(`data-party="termsSel" data-id="${ep.id}"`, custom ? "custom" : termsOk(ep) ? ep.terms : 0)}</label>
+        ${custom ? `<label>Custom days<input inputmode="numeric" data-party="terms" data-id="${ep.id}" value="${termsOk(ep) ? ep.terms : ""}" placeholder="Days, such as 21"></label>` : ""}`; })()}
       ${sub === "ar" && taxRates().length ? `<label>Sales tax<select data-party="tax" data-id="${ep.id}"><option value="">Location default</option>${sortByName(taxRates()).map(r => `<option value="${r.id}" ${ep.taxRate === r.id && !ep.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${ep.taxExempt ? "selected" : ""}>Exempt</option></select></label>
         ${ep.taxExempt ? `<label>Exemption certificate<input data-party="cert" data-id="${ep.id}" value="${esc(ep.taxCert || "")}" placeholder="Certificate no."></label>` : ""}` : ""}
       ${sub === "ar" ? `<label>Credit limit<input inputmode="decimal" data-party="limit" data-id="${ep.id}" value="${ep.limit ? centsToInput(ep.limit) : ""}" placeholder="None"></label>
@@ -169,16 +170,18 @@ function renderParties(sub){
       <h2>Add a ${w}</h2>
       <div class="addrow party-add">
         <label class="grow"><span class="lbl">${S.party} name${REQ}</span><input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
-        <label>Terms (days)<input id="np-terms" class="terms" inputmode="numeric" value="${esc(kp.terms || "")}" placeholder="None"></label>
-        <label>Email<input id="np-email" type="email" value="${esc(kp.email || "")}" placeholder="name@example.com"></label>
+        <label><span class="lbl">Terms${REQ}</span>${termsSelect(`id="np-terms-sel"`, kp.termsSel ?? "", true)}</label>
+        <label id="np-terms-wrap" ${kp.termsSel === "custom" ? "" : "hidden"}><span class="lbl">Custom days${REQ}</span><input id="np-terms" class="terms" inputmode="numeric" value="${esc(kp.terms || "")}" placeholder="21"></label>
+        <label><span class="lbl">Email${REQ}</span><input id="np-email" type="email" value="${esc(kp.email || "")}" placeholder="name@example.com"></label>
         <label>Phone<input id="np-phone" type="tel" value="${esc(kp.phone || "")}" placeholder="Optional"></label>
+        ${sub === "ar" ? `<label><span class="lbl">Channel${REQ}</span><select id="np-channel" title="Which royalty rate their sales use"><option value="">Choose</option><option value="ws" ${kp.channel === "ws" ? "selected" : ""}>Wholesale</option><option value="retail" ${kp.channel === "retail" ? "selected" : ""}>Retail</option></select></label>` : ""}
       </div>
       <div class="fields hdr">
         <h3 class="wide addr-h">Bill to address</h3>
-        ${addrFields(k => `id="np-b-${k}"`, kp.bill)}
+        ${addrFields(k => `id="np-b-${k}"`, kp.bill, true)}
         <h3 class="wide addr-h">Ship to address</h3>
         <label class="inline wide addr-same"><input type="checkbox" id="np-ship-same" ${kp.ship ? "" : "checked"}> Same as the bill to address</label>
-        <div class="wide fields hdr" id="np-ship" ${kp.ship ? "" : "hidden"}>${addrFields(k => `id="np-s-${k}"`, kp.ship)}</div>
+        <div class="wide fields hdr" id="np-ship" ${kp.ship ? "" : "hidden"}>${addrFields(k => `id="np-s-${k}"`, kp.ship, true)}</div>
       </div>
       <div class="addrow party-add">
         <div class="row" style="margin-left:auto"><button class="btn" data-act="party-cancel" data-sub="${sub}">Cancel</button><button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button></div>
@@ -188,8 +191,8 @@ function renderParties(sub){
     ${editPanel}
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
-      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted.</p>
-      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
+      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. The bill to address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements; a different ship to address also prints on invoices, sales receipts and quotes" : ""}. ${S.parties} with transactions can’t be deleted.</p>
+      ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th>Terms</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;
 }
@@ -222,7 +225,7 @@ function ageDrill(sub, pid, b){
     <div class="dlg-body stack age-drill">
       <p class="hint" style="margin:0">As of ${fmtDate(asOf)}${b === "all" || +b === 0 ? "" : `, ${BUCKETS[b].replace(" days", "")} days past due`}. ${plural(d.rows.length, S.doc, S.doc + "s")}, ${NF.format(d.total / 100)} in all. Select a number to open the ${S.doc}.</p>
       ${d.rows.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l">${D} no.</th>${pid === "*" ? `<th class="l">${S.party}</th>` : ""}<th>Date</th><th>Due</th><th>Days overdue</th><th>Amount</th><th>Open</th></tr></thead><tbody>
-        ${d.rows.map(x => `<tr><td class="l">${x.e ? `<button class="acct" data-act="doc-edit" data-id="${x.e.id}">${esc(x.o.no)}</button>` : esc(x.o.no || x.o.memo || "Opening balance")}</td>${pid === "*" ? `<td class="l">${esc(x.p ? x.p.name : "Not assigned")}</td>` : ""}
+        ${d.rows.map(x => `<tr><td class="l">${x.e ? `<button class="acct" data-act="doc-view" data-id="${x.e.id}">${esc(x.o.no)}</button>` : esc(x.o.no || x.o.memo || "Opening balance")}</td>${pid === "*" ? `<td class="l">${esc(x.p ? x.p.name : "Not assigned")}</td>` : ""}
           <td>${fmtDate(x.o.date, true)}</td><td>${fmtDate(x.o.due, true)}</td><td>${x.o.late > 0 ? stPill(plural(x.o.late, "day", "days"), x.o.late > 60 ? "bad" : "warn") : stPill("Not due", "muted")}</td><td>${money(x.o.amt, false)}</td><td>${money(x.o.open, false)}</td></tr>`).join("")}
         ${d.credits.map(c => `<tr><td class="l" colspan="${pid === "*" ? 6 : 5}">Payments and credits not yet applied${pid === "*" && c.p ? `, ${esc(c.p.name)}` : ""}</td><td>${money(-c.amt, false)}</td></tr>`).join("")}
         <tr class="tot"><td class="l" colspan="${pid === "*" ? 6 : 5}">Total</td><td>${money(d.total, false)}</td></tr>
@@ -240,11 +243,20 @@ const addrLines = a => {
 };
 const addrEmpty = a => !a || ADDR_F.every(([k]) => !String(a[k] || "").trim());
 const partyShipLines = p => p && p.ship ? addrLines(p.ship) : [];
-function addrFields(attr, a){
+// Payment terms: a drop-down of the usual choices, or Custom days with a box for the number (termsSelect).
+const TERMS_OPTS = [[0, "Due upon receipt"], [7, "7 days"], [15, "15 days"], [30, "30 days"], [45, "45 days"], [60, "60 days"], [90, "90 days"]];
+const termsPreset = n => TERMS_OPTS.some(o => o[0] === n);
+// sel: "" (nothing chosen), a number of days, or "custom".
+const termsSelect = (attr, sel, blank) => `<select ${attr}>${blank ? `<option value="">Choose</option>` : ""}${TERMS_OPTS.map(([n, l]) => `<option value="${n}" ${String(sel) === String(n) ? "selected" : ""}>${l}</option>`).join("")}<option value="custom" ${sel === "custom" ? "selected" : ""}>Custom days</option></select>`;
+// The parts of an address a new customer or vendor must have; state or province is left optional, since not every country has one.
+const ADDR_REQ = ["street", "city", "zip", "country"];
+function addrFields(attr, a, req = false){
   a = a || {};
   const ph = {street:"For example, 120 Market Street", line2:"Suite, unit or floor", country:"For example, United States"};
-  return ADDR_F.map(([k, l]) => `<label>${l}<input ${attr(k)} value="${esc(a[k] || "")}" placeholder="${ph[k] || ""}" autocomplete="off"></label>`).join("");
+  return ADDR_F.map(([k, l]) => `<label><span class="lbl">${l}${req && ADDR_REQ.includes(k) ? REQ : ""}</span><input ${attr(k)} value="${esc(a[k] || "")}" placeholder="${ph[k] || ""}" autocomplete="off"></label>`).join("");
 }
+// What a new customer's or vendor's address is missing, in words, or "".
+const addrMissing = a => { const n = {street:"street", city:"city", zip:"ZIP or postal code", country:"country"}, m = ADDR_REQ.filter(k => !String((a || {})[k] || "").trim()).map(k => n[k]); return m.length ? (m.length > 1 ? m.slice(0, -1).join(", ") + " and " + m.at(-1) : m[0]) : ""; };
 // An address typed as text before addresses had their own fields: a "City, ST 12345" part is split out when it's there.
 function addrParse(text){
   const parts = String(text || "").split(/\r?\n/).flatMap(l => l.split(",")).map(s => s.trim()).filter(Boolean);
@@ -273,13 +285,21 @@ const addrRead = pre => { const a = {}; for (const [k] of ADDR_F){ const el = $(
 const emailOk = v => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function addParty(sub){
   const S = SUBS[sub], w = S.party.toLowerCase(), f = id => ($("#" + id) || {value:""}).value.trim();
-  const name = f("np-name"), terms = parseInt(f("np-terms"), 10), email = f("np-email"), phone = f("np-phone");
+  const name = f("np-name"), termsSel = f("np-terms-sel"), tt = termsSel === "custom" ? f("np-terms") : termsSel, terms = Number(tt), email = f("np-email"), phone = f("np-phone"), channel = sub === "ar" ? f("np-channel") : "";
   const bill = addrRead("np-b-"), same = !$("#np-ship-same") || $("#np-ship-same").checked, ship = same ? null : addrRead("np-s-");
-  const bad = text => { ui.partyMsg = {sub, bad:true, text, keep:{name, terms:f("np-terms"), email, phone, bill, ship}}; render(); };
+  const bad = text => { ui.partyMsg = {sub, bad:true, text, keep:{name, termsSel, terms:termsSel === "custom" ? tt : "", email, phone, channel, bill, ship}}; render(); };
+  // A new customer needs a name, terms, an email, a channel and an address; a new vendor the same without the channel.
   if (!name) return bad(`Enter the ${w}’s name.`);
   if (books.parties.some(p => p.kind === S.kind && keyOf(p.name) === keyOf(name))) return bad(`There’s already a ${w} called ${name}. Use a different name.`);
-  if (!emailOk(email)) return bad(`“${email}” doesn’t look like an email address. Check it, or leave it blank.`);
-  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms: isFinite(terms) && terms >= 0 && terms <= 365 ? terms : null, ...(email ? {email} : {}), ...(phone ? {phone} : {}), ...(addrEmpty(bill) ? {} : {bill}), ...(ship ? {ship} : {})});
+  if (!termsSel) return bad("Choose the payment terms.");
+  if (tt === "") return bad("Enter the number of days for the custom terms.");
+  if (!Number.isInteger(terms) || terms < 0 || terms > 365) return bad("Terms must be a whole number of days from 0 to 365.");
+  if (!email) return bad(`Enter the ${w}’s email address.`);
+  if (!emailOk(email)) return bad(`“${email}” doesn’t look like an email address. Check it and try again.`);
+  if (sub === "ar" && !channel) return bad("Choose the customer’s channel: Wholesale or Retail.");
+  if (addrMissing(bill)) return bad(`Fill in the bill to address: the ${addrMissing(bill)} ${addrMissing(bill).includes(" and ") ? "are" : "is"} missing.`);
+  if (ship && addrMissing(ship)) return bad(`Fill in the ship to address, or tick Same as the bill to address: the ${addrMissing(ship)} ${addrMissing(ship).includes(" and ") ? "are" : "is"} missing.`);
+  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms, email, ...(phone ? {phone} : {}), ...(channel === "retail" ? {channel:"retail"} : {}), bill, ...(ship ? {ship} : {})});
   ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`}; foSet("party-" + sub, false);
   persist(); render();
 }

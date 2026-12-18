@@ -89,7 +89,8 @@ function renderJournal(){
     return `<div class="entry ${ui.flashId===e.id?"flash":""}">
       <div class="entry-top"><span class="d">${fmtDate(e.date,true)}</span>
         <span class="m"><span class="no">${esc(e.no || "")}</span> ${esc(e.memo || "No description")}${e.inv ? ` <span class="pill">${e.inv.kind === "ar" ? "Invoice" : "Bill"} ${esc(e.inv.no)}</span>` : ""}${e.sr ? ` <span class="pill">Sales receipt ${esc(e.sr.no)}</span>` : ""}${e.bld ? ` <span class="pill">Build ${esc(e.bld.no)}</span>` : ""}${e.rec ? ` <span class="pill" title="Created from a recurring schedule">Recurring</span>` : ""}${revPills(e)}${e.cn ? ` <span class="pill">${e.cn.kind === "ar" ? "Credit note" : "Vendor return"} ${esc(e.cn.no)}</span>` : ""}${e.pay ? ` <span class="pill">${e.pay.kind === "ar" ? "Receipt" : "Payment"} ${esc(e.pay.no)}</span>` : ""}${attCount(e.att)}</span>
-        <span class="acts">${rowMenu(`<button class="btn mini-btn" data-act="edit" data-id="${e.id}">Edit</button>`, [
+        <span class="acts">${rowMenu(docOf(e) ? `<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>` : `<button class="btn mini-btn" data-act="edit" data-id="${e.id}">Edit</button>`, [
+          docOf(e) ? rmItem("doc-edit", e.id, "Edit") : "",
           docOf(e) && downloads ? rmItem("pdf", e.id, "Download PDF") : "",
           docOf(e) && docOf(e).kind === "ar" ? rmItem("email", e.id, "Email") : "",
           e.pay || e.cn || e.sr || e.bld || e.revOf ? "" : rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`),

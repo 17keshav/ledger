@@ -18,6 +18,24 @@ const YEAR = TODAY.slice(0,4);
 const r2 = n => Math.round(n*100)/100;
 const uid = () => Math.random().toString(36).slice(2,8) + Date.now().toString(36).slice(-4);
 const NF = new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+/* Currency (Settings, Company): books.currency, an ISO code, USD when not set. It only labels amounts; nothing is converted. */
+const CURRENCIES = [["USD", "US dollar"], ["EUR", "Euro"], ["GBP", "British pound"], ["CAD", "Canadian dollar"], ["AUD", "Australian dollar"], ["NZD", "New Zealand dollar"],
+  ["INR", "Indian rupee"], ["JPY", "Japanese yen"], ["CNY", "Chinese yuan"], ["HKD", "Hong Kong dollar"], ["SGD", "Singapore dollar"], ["CHF", "Swiss franc"],
+  ["SEK", "Swedish krona"], ["NOK", "Norwegian krone"], ["DKK", "Danish krone"], ["PLN", "Polish złoty"], ["MXN", "Mexican peso"], ["BRL", "Brazilian real"],
+  ["ZAR", "South African rand"], ["AED", "UAE dirham"], ["SAR", "Saudi riyal"], ["ILS", "Israeli new shekel"], ["TRY", "Turkish lira"], ["KRW", "South Korean won"],
+  ["PHP", "Philippine peso"], ["MYR", "Malaysian ringgit"], ["THB", "Thai baht"], ["IDR", "Indonesian rupiah"], ["PKR", "Pakistani rupee"], ["BDT", "Bangladeshi taka"],
+  ["NGN", "Nigerian naira"], ["KES", "Kenyan shilling"], ["EGP", "Egyptian pound"]];
+const curCode = () => (typeof books !== "undefined" && books && books.currency) || "USD";
+const curSymCache = {};
+// The currency's sign, such as $, €, £, CA$ or "CHF " (a space after letters).
+function curSymbol(code = curCode()){
+  if (curSymCache[code]) return curSymCache[code];
+  let s = code;
+  try { s = new Intl.NumberFormat("en-US", {style:"currency", currency:code, currencyDisplay:"symbol"}).formatToParts(0).find(p => p.type === "currency").value; } catch(e){}
+  return curSymCache[code] = /[A-Za-z.]$/.test(s) ? s + " " : s;
+}
+// PDFs use the standard fonts, which have $, £, ¥ and € but not ₹ or ₩: other signs print as the code.
+const pdfCur = () => { const s = curSymbol(); return /^[\x20-\x7E£¥€]+$/.test(s) ? s : curCode() + " "; };
 function money(c, dash=true){
   if (!c) return dash ? "–" : "0.00";
   const s = NF.format(Math.abs(c)/100);

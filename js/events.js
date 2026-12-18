@@ -23,6 +23,8 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   const act = b.dataset.act;
   // An item in a row menu closes the menu once it has run, unless it is waiting for a second click to confirm.
+  // Actions in the invoice preview that open another page close the preview first.
+  if (b.closest("#dv-acts") && ["rec-new", "rev-open"].includes(act)) closeDlg("#ledger");
   const rp = b.closest(".row-pop"); if (rp) setTimeout(() => { if (!b.dataset.armed && rp.isConnected && rp.matches(":popover-open")) rp.hidePopover(); }, 0);
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ svOpen(b.dataset.id); return; }
@@ -360,8 +362,11 @@ document.addEventListener("click", ev => {
     render();
   }
   else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); ui.draft.blank = true; render(); }
-  else if (act === "edit") editEntry(b.dataset.id);
-  else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } const goneRev = gone && autoRevOf(gone.id); if (goneRev && isLocked(goneRev.date)){ showNotice("This entry can’t be deleted", `Its automatic reversal ${goneRev.no} is in a closed period. ${lockErr(goneRev.date)}`); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id && e !== goneRev); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } persist(); render(); }
+  // Invoices, bills, credit notes and sales receipts open as a preview; "Open the journal entry" (data-je) opens the Journal form.
+  else if (act === "edit"){ const e = books.entries.find(x => x.id === b.dataset.id); if (e && docOf(e) && !b.dataset.je) docView(e.id); else editEntry(b.dataset.id); }
+  else if (act === "doc-view") docView(b.dataset.id);
+  else if (act === "dv-print") docViewPrint();
+  else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } const goneRev = gone && autoRevOf(gone.id); if (goneRev && isLocked(goneRev.date)){ showNotice("This entry can’t be deleted", `Its automatic reversal ${goneRev.no} is in a closed period. ${lockErr(goneRev.date)}`); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id && e !== goneRev); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } if (ui.docView === b.dataset.id && gone){ ui.docView = null; closeDlg("#ledger"); setStatus(`Deleted ${(docOf(gone) || {}).no || gone.no}.`); } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }
   else if (act === "sub-inv-more"){ ui.invShown = (ui.invShown || 25) + 50; render(); }
   else if (act === "addacc") addAccount();
@@ -520,6 +525,7 @@ function edFlush(){
 }
 document.addEventListener("change", ev => {
   const t = ev.target;
+  if (t.id === "np-terms-sel"){ const w = $("#np-terms-wrap"); if (w) w.hidden = t.value !== "custom"; if (t.value === "custom"){ const c = $("#np-terms"); if (c) c.focus(); } return; }
   if (t.id === "np-ship-same"){ const d = $("#np-ship"); if (d) d.hidden = t.checked; if (!t.checked){ const s = $("#np-s-street"); if (s) s.focus(); } return; }
   if (t.dataset.aud === "k"){ ui.audK = t.value; ui.audShown = 100; render(); return; }
   if (t.dataset.clTick){ clTick(t.dataset.clTick, t.checked); return; }
@@ -683,6 +689,7 @@ document.addEventListener("change", ev => {
     return;
   }
   if (t.hasAttribute("data-datefmt")){ books.dateFormat = t.value; persist(); render(); return; }
+  if (t.hasAttribute("data-currency")){ if (CURRENCIES.some(c => c[0] === t.value)){ books.currency = t.value; persist(); render(); setStatus(`Currency: ${t.value}.`); } return; }
   if (t.hasAttribute("data-cursym")){ if (t.checked) books.curSym = true; else delete books.curSym; persist(); render(); return; }
   if (t.hasAttribute("data-restore")){ if (t.files && t.files[0]) readBackup(t.files[0]); return; }
   if (t.hasAttribute("data-imp-file")){ if (t.files && t.files[0]) readFile(t.files[0]); return; }
@@ -813,6 +820,7 @@ document.addEventListener("change", ev => {
     else if (t.dataset.party.startsWith("cf:")) cfSet(p, t.dataset.party.slice(3), t.value);
     else if (t.dataset.party === "tin"){ const v = t.value.trim(); if (v) p.tin = v; else delete p.tin; }
     else if (t.dataset.party === "phone"){ const v = t.value.trim(); if (v) p.phone = v; else delete p.phone; }
+    else if (t.dataset.party === "termsSel"){ if (t.value === "custom"){ if (ui.pEdit) ui.pEdit.custom = true; render(); setTimeout(() => { const c = $('#party-edit [data-party="terms"]'); if (c) c.focus(); }, 0); return; } if (ui.pEdit) ui.pEdit.custom = false; p.terms = Number(t.value); }
     else if (t.dataset.party === "shipSame"){ if (t.checked) delete p.ship; else p.ship = {...(p.bill || {})}; }
     else if (/^(bill|ship)\./.test(t.dataset.party)){
       // One field of the bill to or ship to address; an empty bill to address is removed, a ship to one stays until "Same" is ticked.

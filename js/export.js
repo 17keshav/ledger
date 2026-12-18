@@ -102,25 +102,17 @@ async function invoicePdfBlob(id){
   let jsPDF;
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
-  const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn, sr = !!e.sr;
-  // A sales receipt's "control" lines are the ones on the account the money went into.
-  const ctl = sr ? e.lines.filter(l => l.a === e.sr.a && !l.item) : e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => !ctl.includes(l) && subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
-  const amtOf = l => l.fix != null ? l.fix : (ar ? l.c - l.d : l.d - l.c) * (credit ? -1 : 1);
-  const p = partyById((ctl.find(l => l.p) || {}).p);
-  const total = sr ? srTotal(e) : Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
-  const row = credit || sr ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = row ? row.open : total;
+  // The same figures as the preview (docViewData).
+  const V = docViewData(id), {ar, credit, sr, p, total, open} = V, $c = pdfCur();
   const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);
-  doc.setFontSize(24); doc.setTextColor(...acc); T(sr ? "SALES RECEIPT" : credit ? (ar ? "CREDIT NOTE" : "VENDOR CREDIT") : ar ? "INVOICE" : "VENDOR BILL", W - M, 68, {align:"right"});
+  doc.setFontSize(24); doc.setTextColor(...acc); T(V.title.toUpperCase(), W - M, 68, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(...muted);
-  const meta = sr ? [["Receipt no.", DD.no], ["Date", fmtDate(e.date)], ["Paid by", e.sr.m || "Paid in full"], ["Entry", e.no]] : credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"], ["Entry", e.no]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsOk(p) ? `Net ${p.terms} days` : "Due on receipt"], ["Entry", e.no]];
-  const show = brandCols();
-  if (!show.entry) meta.pop();
-  meta.push(...cfPdfRows(e, "doc"));
+  const meta = V.meta, show = brandCols();
   let y = 104;
   for (const [k, v] of meta){ doc.setTextColor(...muted); T(k, W - M - 150, y); doc.setTextColor(...ink); T(v, W - M, y, {align:"right"}); y += 15; }
-  doc.setTextColor(...muted); T(sr ? "Sold to" : ar ? (credit ? "Credit to" : "Bill to") : "Vendor", M, 104);
+  doc.setTextColor(...muted); T(V.partyLbl, M, 104);
   doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(12); T(p ? p.name : sr ? "Cash sale" : "Not assigned", M, 121);
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
   // The customer's or vendor's address, email and phone, under the name; then the description.
@@ -141,12 +133,9 @@ async function invoicePdfBlob(id){
     doc.setFont("helvetica","normal"); y += 20;
   };
   head();
-  for (const l of body){
-    const a = acctById(l.a), amt = amtOf(l);
-    const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
-    const desc = doc.splitTextToSize(pdfText(it ? `${it.code} ${it.name}, ${fmtQty(iq)} ${it.unit || ""} at ${NF.format(Math.abs(amt) / iq / 100)}` : (l.m || e.memo || (a ? a.name : ""))), descW);
-    const cell = {acct:a ? `${a.code} ${a.name}` : "", loc:dimLabel(locById(l.loc)), dept:dimLabel(deptById(l.dept))};
-    const parts = extra.map(c => [xs[c[0]], doc.splitTextToSize(pdfText(cell[c[0]]), c[2] - 8)]);
+  for (const L of V.lines){
+    const amt = L.amt, desc = doc.splitTextToSize(pdfText(L.desc), descW);
+    const parts = extra.map(c => [xs[c[0]], doc.splitTextToSize(pdfText(L[c[0]]), c[2] - 8)]);
     const h = Math.max(desc.length, ...parts.map(x => x[1].length)) * 12;
     if (y + h > 700){ doc.addPage(); y = 72; head(); }
     doc.setTextColor(...ink); doc.text(desc, M, y); doc.setTextColor(...muted);
@@ -157,20 +146,17 @@ async function invoicePdfBlob(id){
   if (y > 640){ doc.addPage(); y = 72; }
   y += 8;
   const sumRow = (k, v, bold) => { doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setTextColor(...(bold ? ink : muted)); T(k, W - M - 170, y); doc.setTextColor(...ink); T(v, W - M, y, {align:"right"}); y += 17; };
-  const taxL = e.lines.filter(l => l.tx);
-  if (taxL.length){
-    const byRate = new Map(); for (const l of taxL){ const r = rateById(l.tx.r), k = r ? r.name : "Sales tax"; byRate.set(k, (byRate.get(k) || 0) + Math.abs(l.c - l.d)); }
-    const tt = [...byRate.values()].reduce((x, y) => x + y, 0);
-    sumRow("Subtotal", `$${NF.format((total - tt)/100)}`);
-    for (const [k, v] of byRate) sumRow(`Sales tax, ${k}`, `$${NF.format(v/100)}`);
+  if (V.taxes.length){
+    sumRow("Subtotal", `${$c}${NF.format((total - V.tt)/100)}`);
+    for (const [k, v] of V.taxes) sumRow(`Sales tax, ${k}`, `${$c}${NF.format(v/100)}`);
   }
-  if (sr) sumRow("Total paid", `$${NF.format(total/100)}`, true);
-  else if (credit) sumRow("Credit total", `$${NF.format(total/100)}`, true);
+  if (sr) sumRow("Total paid", `${$c}${NF.format(total/100)}`, true);
+  else if (credit) sumRow("Credit total", `${$c}${NF.format(total/100)}`, true);
   else {
-  sumRow("Total", `$${NF.format(total/100)}`, true);
-  sumRow(ar ? "Paid to date" : "Paid to date", `$${NF.format((total - open)/100)}`);
+  sumRow("Total", `${$c}${NF.format(total/100)}`, true);
+  sumRow("Paid to date", `${$c}${NF.format((total - open)/100)}`);
   doc.setDrawColor(...ink); doc.line(W - M - 170, y - 11, W - M, y - 11);
-  sumRow(ar ? "Balance due" : "Amount owed", `$${NF.format(open/100)}`, true);
+  sumRow(ar ? "Balance due" : "Amount owed", `${$c}${NF.format(open/100)}`, true);
   }
   y = pdfBrandNote(doc, M, W, y + 4, muted);
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted);

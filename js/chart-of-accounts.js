@@ -38,7 +38,7 @@ const acctLabel = a => a ? `${a.code} ${a.name}` : "Unknown account";
 const dimLabel = x => x ? `${x.code} ${x.name}` : "";
 const byCodeStr = (a,b) => String(a.code).localeCompare(String(b.code), undefined, {numeric:true});
 const termsOk = p => p && Number.isFinite(p.terms);
-const termsText = p => termsOk(p) ? `${p.terms} days` : "None";
+const termsText = p => !termsOk(p) || p.terms === 0 ? "Due upon receipt" : `${p.terms} days`;
 const dueFor = (date, p) => termsOk(p) ? addDays(date, p.terms) : date;
 const EBITDA_ROLES = {int:"Interest", tax:"Taxes", da:"Depreciation and amortization"};
 function guessEbitda(a){

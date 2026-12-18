@@ -107,7 +107,9 @@ function renderSetup(){
       <section class="panel stack"><h2>Company</h2><label><span class="lbl">Company name${REQ}</span><input data-company value="${esc(books.company)}"></label>
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
         <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
-        <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the $ sign on Home and in the invoice and bill lists</label></section>
+        <label>Currency<select data-currency>${CURRENCIES.map(([k, n]) => `<option value="${k}" ${k === curCode() ? "selected" : ""}>${k}, ${esc(n)} (${esc(curSymbol(k).trim())})</option>`).join("")}</select></label>
+        <p class="hint" style="margin:0">The currency these books are kept in. Invoices, bills, statements and other PDFs show its sign; amounts already entered aren’t converted.</p>
+        <label class="inline check"><input type="checkbox" data-cursym ${books.curSym ? "checked" : ""}> Show the ${esc(curSymbol().trim())} sign on Home and in the invoice and bill lists</label></section>
       <section class="panel stack" id="theme-panel"><h2>Appearance</h2>
         <div class="seg-ctl" role="group" aria-label="Theme">${THEMES.map(([k, l]) => `<button class="btn ${themeGet() === k ? "on" : ""}" data-act="theme-set" data-v="${k}" aria-pressed="${themeGet() === k}">${l}</button>`).join("")}</div>
         <p class="hint" style="margin:0">Match this device follows your computer’s or phone’s light or dark setting, and changes when it does. The theme is kept in this browser, for every company.</p>

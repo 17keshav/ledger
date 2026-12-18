@@ -195,9 +195,10 @@ function renderDocs(){
   if (q) list = list.filter(e => keyOf(docOf(e).no).includes(q) || keyOf(e.memo).includes(q) || keyOf((partyOf(e) || {}).name).includes(q));
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
   const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = e.sr ? srTotal(e) : Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
-    return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-edit" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
+    return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
       <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
-      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-edit" data-id="${e.id}">Edit</button>`, [
+      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>`, [
+        rmItem("doc-edit", e.id, "Edit"),
         downloads ? rmItem("pdf", e.id, "Download PDF") : "",
         docSide(k) === "ar" ? rmItem("email", e.id, "Email") : "",
         e.inv ? rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`) : "",

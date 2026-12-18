@@ -190,7 +190,7 @@ function payStubBlob(jsPDF, e, empId){
     table("Earnings", earn);
     table("Deductions", [["Social Security", r.ss, ytd("ss")], ["Medicare", r.med, ytd("med")], ["Federal income tax", r.fed, ytd("fed")], ["State income tax", r.st, ytd("st")], ...(r.ded || ytd("ded") ? [["Other deductions", r.ded, ytd("ded")]] : [])]);
     doc.setDrawColor(...ink); doc.line(W - M - 220, y - 12, W - M, y - 12);
-    doc.setFont("helvetica","bold"); doc.setFontSize(12); T("Net pay", W - M - 220, y + 4); T(`$${$f(r.net)}`, W - M - 110, y + 4, {align:"right"}); doc.setFontSize(9.5); doc.setFont("helvetica","normal"); doc.setTextColor(...muted); T($f(ytd("net")), W - M, y + 4, {align:"right"});
+    doc.setFont("helvetica","bold"); doc.setFontSize(12); T("Net pay", W - M - 220, y + 4); T(`${pdfCur()}${$f(r.net)}`, W - M - 110, y + 4, {align:"right"}); doc.setFontSize(9.5); doc.setFont("helvetica","normal"); doc.setTextColor(...muted); T($f(ytd("net")), W - M, y + 4, {align:"right"});
     doc.setFontSize(8.5); T(`${books.company}. Generated ${fmtDate(TODAY)}.`, M, 750);
   });
   return doc.output("blob");

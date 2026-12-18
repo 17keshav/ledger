@@ -794,3 +794,39 @@ tr.row-ed td{background:var(--hl)}
 #accts-table td:last-child,#accts-table th:last-child{position:sticky;right:0;background:var(--sheet);box-shadow:-8px 0 8px -8px rgba(0,0,0,.25)}
 #accts-table tr.hrow td:last-child,#accts-table tr.row-ed td:last-child{background:var(--hl)}
 #accts-table tr.typehead td:last-child{position:static;box-shadow:none}
+/* Invoice and bill preview: the document on white paper, whatever the theme */
+dialog:has(.doc-view){max-width:min(940px,96vw);width:940px}
+.doc-paper{background:#fff;color:#132e27;border:1px solid var(--rule);padding:36px 40px;font-size:.9rem;box-shadow:0 2px 12px rgba(0,0,0,.1)}
+.doc-paper table{border-collapse:collapse}
+.doc-paper .amt{text-align:right;font-variant-numeric:tabular-nums}
+.doc-paper .dp-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:26px}
+.doc-paper .dp-co{display:flex;flex-direction:column;gap:6px;font-size:1.05rem}
+.doc-paper .dp-co img{max-height:80px;object-fit:contain;align-self:flex-start}
+.doc-paper .dp-title{font-size:1.7rem;font-weight:700;letter-spacing:.02em;color:var(--dp-acc)}
+.doc-paper .dp-grid{display:flex;justify-content:space-between;gap:24px;margin-bottom:22px}
+.doc-paper .dp-k,.doc-paper .dp-m,.doc-paper .dp-memo,.doc-paper .dp-note{color:#5a716a}
+.doc-paper .dp-k{font-size:.8rem}
+.doc-paper .dp-party b{font-size:1.05rem}
+.doc-paper .dp-memo{margin-top:10px}
+.doc-paper .dp-meta td{padding:2px 0 2px 28px}
+.doc-paper .dp-meta td:first-child{color:#5a716a;padding-left:0}
+.doc-paper .dp-lines{width:100%;margin-bottom:14px}
+.doc-paper .dp-lines th{background:color-mix(in srgb,var(--dp-acc) 14%,#fff);color:#132e27;text-align:left;padding:7px 8px;font-size:.8rem}
+.doc-paper .dp-lines th.amt{text-align:right}
+.doc-paper .dp-lines td{padding:7px 8px;border-bottom:1px solid #d5e2dc;vertical-align:top}
+.doc-paper .dp-tot{margin-left:auto;min-width:290px}
+.doc-paper .dp-tot td{padding:3px 8px;color:#5a716a}
+.doc-paper .dp-tot tr.b td{color:#132e27;font-weight:700}
+.doc-paper .dp-tot tr.due td{border-top:1px solid #132e27;padding-top:6px}
+.doc-paper .dp-note{margin:20px 0 0;white-space:pre-wrap}
+.dv-pays h3{margin:0 0 6px;font-size:1rem}
+@media (max-width:620px){.doc-paper{padding:20px}.doc-paper .dp-grid,.doc-paper .dp-top{flex-direction:column}}
+@media print{
+  body.print-doc > *:not(#ledger){display:none!important}
+  body.print-doc #ledger{position:static;inset:auto;margin:0;padding:0;border:0;box-shadow:none;max-width:none;width:auto;max-height:none;overflow:visible;background:#fff}
+  body.print-doc #ledger::backdrop{display:none}
+  body.print-doc #ledger .dlg-head,body.print-doc #ledger .dv-pays,body.print-doc #ledger .doc-view > p.hint{display:none}
+  body.print-doc #ledger .dlg-body{overflow:visible;max-height:none;padding:0}
+  body.print-doc .doc-paper{border:0;box-shadow:none;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+#np-terms-wrap[hidden]{display:none}

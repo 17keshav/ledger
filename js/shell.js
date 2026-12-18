@@ -356,7 +356,7 @@ function clipHints(main, v){
   }
 }
 // Money for Home and the lists: brackets for negatives, and the currency symbol when the company shows it (Settings, Company).
-const cur = c => { const s = (books && books.curSym ? "$" : "") + NF.format(Math.abs(c || 0) / 100); return c < 0 ? `(${s})` : s; };
+const cur = c => { const s = (books && books.curSym ? curSymbol() : "") + NF.format(Math.abs(c || 0) / 100); return c < 0 ? `(${s})` : s; };
 // Opens a form that appears on demand: scrolls to it and puts the cursor in its first field.
 function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.scrollIntoView({block:"start", behavior:"smooth"}); const i = f.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea"); if (i) i.focus({preventScroll:true}); }, 30); }
 // Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.
