@@ -40,11 +40,12 @@ function bxWaiting(pid, D){
     for (const l of e.lines){
       if (l.bc !== pid || !l.bid || used.has(l.bid)) continue;
       const cost = l.d - l.c, mk = +l.bm || 0, a = acctById(l.a);
-      out.push({key:l.bid, kind:"exp", date:e.date, desc:l.m || (a ? a.name : "Expense"), cost, mk, amt:Math.round(cost * (1 + mk / 100)), e, vendor, added:inD.has(l.bid)});
+      out.push({key:l.bid, kind:"exp", prj:e.prj || "", date:e.date, desc:l.m || (a ? a.name : "Expense"), cost, mk, amt:Math.round(cost * (1 + mk / 100)), e, vendor, added:inD.has(l.bid)});
     }
   }
-  for (const t of timeLog()) if (t.p === pid && t.bill && !used.has(t.id)) out.push({key:t.id, kind:t.kind, date:t.date, desc:t.desc || (t.kind === "time" ? "Time" : "Mileage"), qty:t.qty, rate:t.rate, amt:Math.round(t.qty * t.rate), added:inD.has(t.id)});
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  for (const t of timeLog()) if (t.p === pid && t.bill && !used.has(t.id)) out.push({key:t.id, kind:t.kind, prj:t.prj || "", date:t.date, desc:t.desc || (t.kind === "time" ? "Time" : "Mileage"), qty:t.qty, rate:t.rate, amt:Math.round(t.qty * t.rate), added:inD.has(t.id)});
+  // An invoice for a project lists only that project's lines and those with no project.
+  return out.filter(w => !D || !D.prj || !w.prj || w.prj === D.prj).sort((a, b) => a.date.localeCompare(b.date));
 }
 // Adds waiting expenses and time to an invoice form, before its trailing blank line.
 function bxAdd(D, keys){
@@ -57,6 +58,7 @@ function bxAdd(D, keys){
   let at = D.lines.length;
   while (at > 0){ const r = D.lines[at - 1]; if (String(r.t).trim() || r.a || String(r.p).trim() || String(r.desc).trim()) break; at--; }
   D.lines.splice(at, 0, ...rows);
+  const pj = [...new Set(list.map(w => w.prj))]; if (!D.prj && pj.length === 1 && pj[0] && prjById(pj[0])) D.prj = pj[0];
   if (!D.lines.length || D.lines[D.lines.length - 1] !== undefined && (D.lines[D.lines.length - 1].a || D.lines[D.lines.length - 1].t)) D.lines.push(blankDocLine(D));
   return rows.length;
 }
@@ -125,7 +127,7 @@ const cfPdfRows = (o, on) => cfList(on).filter(f => f.pdf && cfVal(o, f)).map(f 
 function tmState(){ return ui.tm || (ui.tm = {form:null, f:{p:"", st:""}, msg:"", post:null}); }
 function tmNew(kind = "time", pid = ""){
   const S = billSet();
-  return {id:null, date:TODAY, p:pid, kind, qty:"", rate:centsToInput(kind === "time" ? (S.timeRate || 0) : (S.mileRate || 7000)), desc:"", bill:!!pid};
+  return {id:null, date:TODAY, p:pid, prj:"", kind, qty:"", rate:centsToInput(kind === "time" ? (S.timeRate || 0) : (S.mileRate || 7000)), desc:"", bill:!!pid};
 }
 function tmStatus(t, used){
   const inv = used.get(t.id);
@@ -140,7 +142,7 @@ function tmProblem(F){
 }
 function tmSave(){
   const T = tmState(), F = T.form; if (!F || tmProblem(F)) return;
-  const row = {id:F.id || "t" + uid(), date:F.date, kind:F.kind, qty:parseQty(F.qty), rate:parseAmt(F.rate), desc:F.desc.trim(), bill:!!F.bill, ...(F.p ? {p:F.p} : {})};
+  const row = {id:F.id || "t" + uid(), date:F.date, kind:F.kind, qty:parseQty(F.qty), rate:parseAmt(F.rate), desc:F.desc.trim(), bill:!!F.bill, ...(F.p ? {p:F.p} : {}), ...(F.prj ? {prj:F.prj} : {})};
   const list = timeLog(), i = list.findIndex(x => x.id === row.id);
   if (i >= 0){ if (list[i].je) row.je = list[i].je; list[i] = row; } else list.push(row);
   list.sort((a, b) => a.date.localeCompare(b.date));
@@ -192,6 +194,7 @@ function renderTime(){
       <label><span class="lbl">Type${REQ}</span><select data-tm="kind"><option value="time" ${F.kind === "time" ? "selected" : ""}>Time</option><option value="miles" ${F.kind === "miles" ? "selected" : ""}>Mileage</option></select></label>
       <label><span class="lbl">Date${REQ}</span>${dateBox(`data-tm="date"`, F.date)}</label>
       <label>Customer<select data-tm="p"><option value="">None</option>${cust.map(x => `<option value="${x.id}" ${x.id === F.p ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      ${prjSelect(F.prj, `data-tm="prj"`, F.p)}
       <label><span class="lbl">${F.kind === "time" ? "Hours" : "Miles"}${REQ}</span><input data-tm="qty" inputmode="decimal" value="${esc(F.qty)}"></label>
       <label><span class="lbl">Rate per ${F.kind === "time" ? "hour" : "mile"}${REQ}</span><input data-tm="rate" inputmode="decimal" value="${esc(F.rate)}"></label>
       <label class="wide">Description<input data-tm="desc" value="${esc(F.desc)}" placeholder="${F.kind === "time" ? "For example, Store setup" : "For example, Delivery to the Dallas store"}"></label>

@@ -47,6 +47,32 @@ document.addEventListener("click", ev => {
   if (act === "pp-cancel"){ ui.pp = null; render(); return; }
   if (act === "pp-save"){ ppSave(); return; }
   if (act === "rat-csv"){ ratCsv(); return; }
+  if (act === "prj-new"){ prjEdit(null); return; }
+  if (act === "prj-edit"){ prjEdit(b.dataset.id); return; }
+  if (act === "prj-cancel"){ prjState().form = null; render(); return; }
+  if (act === "prj-save"){ prjSave(); return; }
+  if (act === "prj-open"){ const P = prjState(); P.open = b.dataset.id; P.form = null; P.msg = ""; render(); foFocus("#prj-detail"); return; }
+  if (act === "prj-close"){ prjState().open = ""; render(); return; }
+  if (act === "prj-del"){ if (!armed(b)) return; prjDel(b.dataset.id); return; }
+  if (act === "prj-inv"){ prjInvoice(b.dataset.id); return; }
+  if (act === "pay-tab"){ const P = payState(); P.tab = b.dataset.v; P.msg = ""; render(); return; }
+  if (act === "pay-emp-new"){ const P = payState(); P.tab = "emps"; P.form = empNew(); P.msg = ""; render(); foFocus("#emp-form"); return; }
+  if (act === "pay-emp-edit"){ const P = payState(), x = empById(b.dataset.id); if (!x) return; P.tab = "emps"; P.form = empToForm(x); P.msg = ""; render(); foFocus("#emp-form"); return; }
+  if (act === "pay-emp-cancel"){ payState().form = null; render(); return; }
+  if (act === "pay-emp-save"){ empSave(); return; }
+  if (act === "pay-run-new"){ const P = payState(); P.tab = "run"; P.run = payNewRun(); P.msg = ""; render(); return; }
+  if (act === "pay-run-cancel"){ payState().run = null; render(); return; }
+  if (act === "pay-run-post"){ payPost(); return; }
+  if (act === "pay-liab-open"){ payState().liab = {date:TODAY, amt:centsToInput(payLiabBal(TODAY)), bank:(payAcct("bank") || {}).id || "", memo:"", msg:""}; render(); return; }
+  if (act === "pay-liab-cancel"){ payState().liab = null; render(); return; }
+  if (act === "pay-liab-post"){ payLiabPost(); return; }
+  if (act === "pay-stub"){ payStubPdf(b.dataset.id, b.dataset.v || ""); return; }
+  if (act === "pay-year-csv"){ payYearCsv(payState().year); return; }
+  if (act === "rcpt-view"){ rcptView(b.dataset.id); return; }
+  if (act === "rcpt-bill"){ rcptBill(b.dataset.id); return; }
+  if (act === "rcpt-paid"){ rcptPaid(b.dataset.id); return; }
+  if (act === "rcpt-del"){ if (!armed(b)) return; rcptDel(b.dataset.id); return; }
+  if (act && act.startsWith("role-")){ if (act === "role-pin-clear" && !armed(b)) return; roleAction(act, b); return; }
   if (act === "rc-go"){ rcDo(); return; }
   if (act === "rc-all"){ const R = rcState(); if (R.off.size) R.off = new Set(); else R.off = new Set((rcRows() || []).map(r => r.key)); render(); return; }
   if (act === "mg-type"){ ui.mg = {type:b.dataset.v, from:"", into:"", msg:""}; render(); return; }
@@ -60,7 +86,7 @@ document.addEventListener("click", ev => {
   if (act === "cf-add"){ cfAdd(); return; }
   if (act === "cf-del"){ if (!armed(b)) return; cfDel(b.dataset.id); return; }
   if (act === "tm-new"){ const T = tmState(); T.form = tmNew(b.dataset.v || "time", T.f.p); T.msg = ""; render(); foFocus("#tm-form"); return; }
-  if (act === "tm-edit"){ const T = tmState(), t = timeLog().find(x => x.id === b.dataset.id); if (!t) return; T.form = {id:t.id, date:t.date, p:t.p || "", kind:t.kind, qty:String(t.qty), rate:centsToInput(t.rate), desc:t.desc || "", bill:!!t.bill}; T.msg = ""; render(); foFocus("#tm-form"); return; }
+  if (act === "tm-edit"){ const T = tmState(), t = timeLog().find(x => x.id === b.dataset.id); if (!t) return; T.form = {id:t.id, date:t.date, p:t.p || "", prj:t.prj || "", kind:t.kind, qty:String(t.qty), rate:centsToInput(t.rate), desc:t.desc || "", bill:!!t.bill}; T.msg = ""; render(); foFocus("#tm-form"); return; }
   if (act === "tm-cancel"){ tmState().form = null; render(); return; }
   if (act === "tm-save"){ tmSave(); return; }
   if (act === "tm-del"){ if (!armed(b)) return; books.timeLog = timeLog().filter(x => x.id !== b.dataset.id); tmState().msg = "Deleted."; persist(); render(); return; }
@@ -387,6 +413,8 @@ document.addEventListener("input", ev => {
   if (t.dataset.docCf && ui.doc){ cfSet(ui.doc, t.dataset.docCf, t.value); if (!ui.doc.cf) ui.doc.cf = {}; return; }
   if (t.dataset.cfn){ (ui.cf || (ui.cf = {}))[t.dataset.cfn] = t.value; ui.cf.msg = ""; return; }
   if (t.dataset.tm === "qty" || t.dataset.tm === "rate" || t.dataset.tm === "desc"){ tmInput(t, true); return; }
+  if (t.dataset.pj){ prjInput(t, true); return; }
+  if (t.dataset.pe){ payInput(t, true); return; }
   if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
   if (t.hasAttribute && t.hasAttribute("data-docq")){ ui.docQ = t.value; ui.docShown = 50; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-docq]", pos); }, 250); return; }
   if (t.dataset.it && ui.draft){
@@ -448,7 +476,7 @@ document.addEventListener("input", ev => {
     if (k === "date" || k === "bank" || k === "loc" || k === "dept"){ render(); return; }
     updateCashTotals();
   }
-  else if (["date","memo","no","invNo","due","revOn"].includes(t.dataset.f)){ ui.draft[t.dataset.f] = t.value; updateTotals(); }
+  else if (["date","memo","no","invNo","due","revOn","prj"].includes(t.dataset.f)){ ui.draft[t.dataset.f] = t.value; updateTotals(); }
   else if (t.dataset.f === "filter"){
     ui.filter = t.value; ui.shown = 60; clearTimeout(filterTimer);
     filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-f="filter"]', pos); }, 250);
@@ -478,6 +506,10 @@ document.addEventListener("change", ev => {
   if (t.dataset.cfn){ (ui.cf || (ui.cf = {}))[t.dataset.cfn] = t.value; return; }
   if (t.dataset.cfd){ const f = cfAll().find(x => x.id === t.dataset.id); if (f){ if (t.dataset.cfd === "pdf") f.pdf = t.checked; else if (t.value.trim()) f.name = t.value.trim(); persist(); render(); } return; }
   if (t.dataset.tmf || t.dataset.tmp || (t.dataset.tm && !["qty", "rate", "desc"].includes(t.dataset.tm))){ tmInput(t, false); return; }
+  if (t.dataset.pj || t.dataset.pjf){ prjInput(t, false); return; }
+  if (t.dataset.pe || t.dataset.prr || t.dataset.prh || t.dataset.pl || t.dataset.ps || t.hasAttribute("data-pyy")){ payInput(t, false); return; }
+  if (t.hasAttribute("data-rcpt-file")){ const f = [...(t.files || [])]; t.value = ""; rcptAdd(f); return; }
+  if (t.dataset.rc){ rcptInput(t); return; }
   if (t.dataset.rcf || t.dataset.rct || t.dataset.rcLine){ rcInput(t); return; }
   if (t.dataset.cr || t.dataset.crf || t.dataset.crcf || t.dataset.crCol){ crInput(t); return; }
   if (t.dataset.mg){ const M = mgState(); M[t.dataset.mg] = t.value; if (M.into === M.from) M.into = ""; M.msg = ""; M.ok = false; render(); return; }

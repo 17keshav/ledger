@@ -114,6 +114,8 @@ function renderJournal(){
           <label>Due date${dateBox(`data-f="due"`, d.due)}</label>
           <p class="hint" style="margin:0;align-self:end">Leave the due date blank to use the ${d.type === "ar" ? "customer" : "vendor"}’s payment terms. With no terms, it’s due on the ${d.type === "ar" ? "invoice" : "bill"} date.</p>` : ""}
         <label class="wide">Description<input data-f="memo" value="${esc(d.memo)}" placeholder="${isInv ? `For example, ${w} for March deliveries` : "For example, paid March rent"}"></label>
+        ${prjSelect(d.prj, `data-f="prj"`)}
+        ${d.rcpt ? `<p class="hint" style="margin:0;align-self:end">${rcptLink(d.rcpt)}</p>` : ""}
       </div>
       ${revBlock(d)}
       ${itemRowsBlock(d)}
@@ -257,8 +259,10 @@ function saveDraft(){
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
+  if (d.prj) entry.prj = d.prj;
+  if (d.rcpt) entry.rcpt = d.rcpt;
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type !== "je"){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
@@ -284,6 +288,8 @@ function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
     lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   if (e.cf) d.cf = {...e.cf};
+  if (e.prj) d.prj = e.prj;
+  if (e.rcpt) d.rcpt = e.rcpt;
   const ar = autoRevOf(e.id);
   if (ar){ d.autoRev = true; d.revOn = ar.date; }
   if (e.revOf){ d.revOf = e.revOf; d.revAuto = !!e.revAuto; }

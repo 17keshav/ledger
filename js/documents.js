@@ -10,7 +10,7 @@ const DOC_KINDS = {
 };
 const blankDocLine = prev => ({t:"", a:"", desc:"", q:"", p:"", loc:(prev && prev.loc) || "", dept:(prev && prev.dept) || ""});
 function newDoc(kind, pid){
-  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false, cf:{}};
+  const d = bkDefaultDims(), D = {kind, id:null, jeNo:"", party:pid || "", np:"", no:nextInvNo(kind), date:TODAY, due:"", apply:"", memo:"", dmg:false, loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[], att:[], msg:"", negOk:false, cf:{}, prj:""};
   D.lines = [blankDocLine({loc:D.loc, dept:D.dept}), blankDocLine({loc:D.loc, dept:D.dept})];
   return D;
 }
@@ -66,7 +66,7 @@ function docToDraft(D){
   const p = partyById(D.party);
   const memo = D.memo.trim() || `${DOC_KINDS[D.kind].short} ${D.no.trim()}${p ? `, ${p.name}` : ""}`;
   const cf = {}; for (const f of cfList("doc")) if (cfVal(D, f)) cf[f.id] = cfVal(D, f);
-  const draft = {cf, id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const draft = {cf, prj:D.prj || "", rcpt:D.rcpt || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
   return {draft, probs, total, taxes};
 }
 function docCheck(D){
@@ -108,7 +108,7 @@ function docTaxSummary(chk){
 function docFromEntry(e){
   const d = draftFromEntry(e), kind = d.type, sub = docSub(kind), ctrl = d.lines.find(l => subOf(l.a) === sub && l.p) || d.lines.find(l => subOf(l.a) === sub);
   const D = {kind, id:e.id, jeNo:e.no, party:ctrl ? ctrl.p : "", np:"", no:d.invNo, date:e.date, due:d.due || "", apply:ctrl ? ctrl.inv || "" : "", memo:e.memo, dmg:!!d.dmg,
-    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}};
+    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, prj:e.prj || "", rcpt:e.rcpt || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
   for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr)});
@@ -161,7 +161,9 @@ function renderDocs(){
       <label><span class="lbl">Location${REQ}</span><select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
       <label class="wide">Description<input data-doc="memo" value="${esc(D.memo)}" placeholder="${esc(`${K.short} ${D.no || ""}${p ? `, ${p.name}` : ""}`)}"></label>
+      ${prjSelect(D.prj, `data-doc="prj"`, docSub(D.kind) === "ar" ? D.party : "")}
       ${cfDocFields(D)}
+      ${D.rcpt ? `<p class="hint" style="margin:0;align-self:end">${rcptLink(D.rcpt)}</p>` : ""}
     </div>
     <p class="hint" style="margin:0 0 8px">${showTax && p ? `Sales tax: ${p.taxExempt ? `customer is exempt${p.taxCert ? ` (certificate ${esc(p.taxCert)})` : ""}` : rateById(p.taxRate) ? `customer’s rate, ${esc(rateById(p.taxRate).name)}` : "location’s default rate"}. ` : ""}${{ar:`Due date blank uses the customer’s terms${p ? ` (${termsText(p)})` : ""}.`, ap:`Due date blank uses the vendor’s terms${p ? ` (${termsText(p)})` : ""}.`,
       cn:"Returned items go back into stock at the cost they left at. Account lines (for example a price adjustment) reduce that account.", dn:"Returned items leave stock at FIFO cost; any difference from the credit goes to Inventory adjustments."}[D.kind]}

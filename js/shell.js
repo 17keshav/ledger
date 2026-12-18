@@ -124,7 +124,8 @@ function render(){
   const v = ui.view;
   // Opening the activity behind an amount changes the report filters; put them back when leaving the general ledger, however it's left.
   if (v !== "general-ledger" && ui.gl && ui.gl.restore){ Object.assign(ui, ui.gl.restore); delete ui.gl.restore; ui.gl.back = ""; }
-  if (v === "journal") main.innerHTML = renderJournal();
+  if (roleBlocked(v)) main.innerHTML = roleBlockedHtml(v);
+  else if (v === "journal") main.innerHTML = renderJournal();
   else if (v === "accounts") main.innerHTML = renderAccounts();
   else if (v === "setup") main.innerHTML = renderSetup();
   else if (v === "locations") main.innerHTML = renderDims("loc");
@@ -136,6 +137,10 @@ function render(){
   else if (v === "health-check") main.innerHTML = renderHealth();
   else if (v === "ratios") main.innerHTML = renderRatios();
   else if (v === "time") main.innerHTML = renderTime();
+  else if (v === "projects") main.innerHTML = renderProjects();
+  else if (v === "payroll") main.innerHTML = renderPayroll();
+  else if (v === "receipts") main.innerHTML = renderReceipts();
+  else if (v === "roles") main.innerHTML = renderRoles();
   else if (v === "reclassify") main.innerHTML = renderReclassify();
   else if (v === "merge") main.innerHTML = renderMerge();
   else if (v === "custom-report") main.innerHTML = renderCustomReport();
@@ -171,6 +176,7 @@ function render(){
   main.insertAdjacentHTML("afterbegin", pageHead(v));
   const firstH = main.querySelector(".page-head ~ * h2, .page-head ~ h2");
   if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
+  const rb = roleBanner(); if (rb){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", rb); else main.insertAdjacentHTML("afterbegin", rb); }
   const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
   clipHints(main, v);
   if (v === "journal") updateTotals();
@@ -286,6 +292,9 @@ function pageActions(v){
   if (svCan(v)) return ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save view…", false);
   if (v === "ratios") return b("rat-csv", "Download CSV", false);
   if (v === "custom-report") return b("cr-csv", "Download CSV", false);
+  if (v === "projects") return prjState().form ? "" : b("prj-new", "New project", true);
+  if (v === "payroll") return payActions(b);
+  if (v === "receipts") return `<label class="btn primary">Add receipts<input type="file" hidden multiple accept="image/*" data-rcpt-file></label>`;
   if (v === "time") return tmState().form ? "" : b("tm-new", "Log time", true, 'data-v="time"') + b("tm-new", "Log mileage", false, 'data-v="miles"');
   if (v === "month-end-close") return b("cl-edit", ui.close && ui.close.edit ? "Done editing" : "Edit steps", false);
   return "";

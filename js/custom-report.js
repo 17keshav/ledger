@@ -22,6 +22,7 @@ function crFields(src){
     f("cat", "Category", r => { const a = acctById(r.l.a); return a ? CATS[a.cat].label : ""; });
     f("loc", "Location", r => dimLabel(locById(r.l.loc))); f("dept", "Department", r => dimLabel(deptById(r.l.dept)));
     f("party", "Customer or vendor", r => { const p = partyById(r.l.p) || crParty(r.e); return p ? p.name : ""; });
+    f("prj", "Project", r => prjLabel(prjById(r.e.prj)));
     f("item", "Item", r => { const x = r.l.item && itemById(r.l.item); return x ? `${x.code} ${x.name}` : ""; });
     f("qty", "Quantity", r => r.l.item ? Math.abs(r.l.sq || r.l.qty || 0) : null, true);
     f("debit", "Debit", r => r.l.d || 0, true); f("credit", "Credit", r => r.l.c || 0, true); f("net", "Net (debit less credit)", r => r.l.d - r.l.c, true);
@@ -31,7 +32,7 @@ function crFields(src){
   } else {
     f("date", "Date", r => r.e.date); f("kind", "Type", r => crType(r.e)); f("no", "Number", r => (r.e.inv || r.e.cn).no);
     f("party", "Customer or vendor", r => r.p ? r.p.name : ""); f("due", "Due", r => r.e.inv ? r.e.inv.due || "" : "");
-    f("memo", "Description", r => r.e.memo || ""); f("entry", "Entry no.", r => r.e.no);
+    f("memo", "Description", r => r.e.memo || ""); f("entry", "Entry no.", r => r.e.no); f("prj", "Project", r => prjLabel(prjById(r.e.prj)));
     f("loc", "Location", r => dimLabel(locById((r.e.lines.find(l => subOf(l.a)) || {}).loc)));
     f("total", "Total", r => r.amt, true); f("open", "Open", r => r.open, true);
     f("status", "Status", r => r.e.cn ? "Credit" : r.open <= 0 ? "Paid" : r.late > 0 ? "Overdue" : "Open");
