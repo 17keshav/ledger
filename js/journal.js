@@ -273,7 +273,7 @@ function saveDraft(){
   if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
-  if (d.po && (d.type === "ar" || d.type === "ap")) entry.po = d.po;
+  if (d.po && ["ar", "ap", "cn", "dn", "sr"].includes(d.type)) entry.po = d.po;
   if (d.rcpt) entry.rcpt = d.rcpt;
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type === "sr"){ entry.sr = {no:d.invNo.trim(), a:d.srA, ...(d.srM ? {m:d.srM} : {})}; (books.srSet ||= {}).a = d.srA; }
