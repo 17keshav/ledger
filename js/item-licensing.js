@@ -49,7 +49,7 @@ const licOptions = sel => `<option value="">Choose</option>${Object.entries(LIC)
 function licFieldsAdd(){
   const none = !licensors().length;
   return `<label><span class="lbl">Licensed${REQ}</span><select id="ni-lic" data-nilic>${licOptions("")}</select></label>
-    <label>Collection<select id="ni-coll" data-catpick="ni-coll-new">${itemCollOptions("")}</select><input id="ni-coll-new" hidden placeholder="New collection name" aria-label="New collection name"></label>
+    <label><span class="lbl">Collection${REQ}</span><select id="ni-coll" data-catpick="ni-coll-new">${itemCollOptions("")}</select><input id="ni-coll-new" hidden placeholder="New collection name" aria-label="New collection name"></label>
     <div class="ni-licbox" id="ni-licbox" hidden>
       <label><span class="lbl">Licensor${REQ}</span><select id="ni-licensor" data-nilicensor>${licensorOptions("")}</select><input id="ni-licensor-new" ${none ? "" : "hidden"} placeholder="New licensor name" aria-label="New licensor name"></label>
       <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input id="ni-wr" inputmode="decimal" placeholder="For example, 12"></label>
@@ -62,6 +62,7 @@ function licFromAdd(){
   const lic = v("#ni-lic"); if (!LIC[lic]) return {err:"Choose Licensed or Non-licensed."};
   const cp = v("#ni-coll"); if (cp === "__new" && !v("#ni-coll-new")) return {err:"Enter the new collection’s name, or choose one from the list."};
   const coll = cp === "__new" ? v("#ni-coll-new") : cp;
+  if (!coll) return {err:"Choose a collection, or add a new one."};
   if (lic === "non") return {lic, coll};
   const lp = v("#ni-licensor"), licensor = lp && lp !== "__new" ? lp : (lp === "__new" || !licensors().length ? v("#ni-licensor-new") : "");
   if (!licensor) return {err:lp === "__new" || !licensors().length ? "Enter the new licensor’s name." : "Choose the licensor."};
@@ -73,13 +74,14 @@ function licFromAdd(){
 // The same fields in an item's window.
 function licFieldsDlg(x){
   return `<label><span class="lbl">Licensed${REQ}</span><select data-item="lic">${licOptions(x.lic || "")}</select></label>
-    <label>Collection<select data-item="coll">${itemCollOptions(x.coll || "")}</select>${ui.itemCollNew ? `<input data-item="collNew" placeholder="New collection name" aria-label="New collection name">` : ""}</label>
+    <label><span class="lbl">Collection${REQ}</span><select data-item="coll">${itemCollOptions(x.coll || "")}</select>${ui.itemCollNew ? `<input data-item="collNew" placeholder="New collection name" aria-label="New collection name">` : ""}</label>
     ${x.lic === "lic" ? `<label><span class="lbl">Licensor${REQ}</span><select data-item="licensor">${licensorOptions(x.licensor || "")}</select>${ui.itemLicNew ? `<input data-item="licensorNew" placeholder="New licensor name" aria-label="New licensor name">` : ""}</label>
     <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input data-item="wr" inputmode="decimal" value="${esc(fmtPct(x.wr))}"></label>
     <label><span class="lbl">Retail royalty rate (%)${REQ}</span><input data-item="rr" inputmode="decimal" value="${esc(fmtPct(x.rr))}"></label>` : ""}`;
 }
 // What an item still needs, for the message in its window.
 function licMissing(x){
+  if (!x.coll) return "Choose a collection for this item.";
   if (!LIC[x.lic]) return "Choose Licensed or Non-licensed for this item.";
   if (x.lic === "lic" && !x.licensor) return "Choose the licensor for this item.";
   if (x.lic === "lic" && (x.wr == null || x.rr == null)) return "Enter the wholesale and retail royalty rates for this item.";
@@ -120,7 +122,7 @@ function licItemChange0(x, k, t){
   const v = t.value.trim();
   if (k === "lic"){ if (!LIC[v]){ ui.itemMsg = "Choose Licensed or Non-licensed. The item keeps its old setting until you do."; return true; }
     x.lic = v; if (v === "non"){ delete x.licensor; delete x.wr; delete x.rr; } return true; }
-  if (k === "coll"){ if (v === "__new"){ ui.itemCollNew = true; return "new"; } if (v) x.coll = v; else delete x.coll; return true; }
+  if (k === "coll"){ if (v === "__new"){ ui.itemCollNew = true; return "new"; } if (v) x.coll = v; else ui.itemMsg = "Choose a collection. The item keeps its old collection until you do."; return true; }
   if (k === "collNew"){ ui.itemCollNew = false; if (v) x.coll = itemCollAdd(v); else ui.itemMsg = "Enter the new collection’s name, or choose one from the list."; return true; }
   if (k === "licensor"){ if (v === "__new"){ ui.itemLicNew = true; return "new"; }
     if (!v){ ui.itemMsg = "Choose the licensor. The item keeps its old licensor until you do."; return true; }
@@ -139,11 +141,11 @@ function itemCollsPanel(){
   const m = ui.itemCollMsg;
   return `<section class="panel stack">
     <h2>Collections <span class="hint">(${list.length})</span></h2>
-    <p class="hint" style="margin:0">An optional way to group items, such as a season or a product line. Rename one here to change it on all its items.</p>
+    <p class="hint" style="margin:0">Every item belongs to a collection, such as a season or a product line. Select Edit to rename a collection, which changes it on all its items (Cancel puts the old name back), or to delete one no item uses.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New collection${REQ}</span><input id="icoll-new" placeholder="For example, Holiday 2026"></label><button class="btn primary" data-act="icoll-add">Add collection</button></div>
     ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(c => `${rowEdTr("coll", c)}<td>${rowEdOn("coll", c) ? `<input class="nm" data-icoll="${esc(c)}" value="${esc(c)}" aria-label="Collection name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      ${rowEdCell("coll", c, c, [used.get(keyOf(c)) ? "" : rmItem("icoll-del", "", "Delete", `data-name="${esc(c)}"`, "danger")], "Rename")}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
+      ${rowEdCell("coll", c, c, [], "Edit", rowEdDel("icoll-del", c, used.get(keyOf(c)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
   </section>`;
 }
 function itemCollRename(old, v){
@@ -172,7 +174,7 @@ function licensorsPanel(){
       <td class="amt">${L.adv ? money(L.adv, false) : `<span class="hint">None</span>`}</td><td class="amt">${L.mg ? money(L.mg, false) : `<span class="hint">None</span>`}</td>
       <td>${esc(partyById(L.vendor) ? partyById(L.vendor).name : royVendorFor(L.name, true) ? royVendorFor(L.name, true).name : "New vendor, " + L.name)}</td>
       <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
-      ${rowEdCell("lic", L.name, L.name, [used.get(keyOf(L.name)) ? "" : rmItem("lic-del", "", "Delete", `data-name="${esc(L.name)}"`, "danger")])}</tr>` : `<tr class="row-ed">
+      ${rowEdCell("lic", L.name, L.name)}</tr>` : `<tr class="row-ed">
       <td><input class="nm" data-licname="${esc(L.name)}" value="${esc(L.name)}" aria-label="Licensor name"></td>
       <td class="amt"><input class="terms" data-licrate="wr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.wr))}" inputmode="decimal" aria-label="Wholesale royalty rate for ${esc(L.name)}"></td>
       <td class="amt"><input class="terms" data-licrate="rr" data-name="${esc(L.name)}" value="${esc(fmtPct(L.rr))}" inputmode="decimal" aria-label="Retail royalty rate for ${esc(L.name)}"></td>
@@ -180,7 +182,7 @@ function licensorsPanel(){
       <td class="amt"><input class="terms" style="width:7em" data-licmoney="mg" data-name="${esc(L.name)}" value="${L.mg ? centsToInput(L.mg) : ""}" placeholder="None" inputmode="decimal" aria-label="Yearly minimum royalty for ${esc(L.name)}"></td>
       <td><select data-licvendor="${esc(L.name)}" aria-label="Vendor for ${esc(L.name)}’s royalty bills"><option value="">${esc(royVendorFor(L.name, true) ? royVendorFor(L.name, true).name + " (same name)" : "New vendor, " + L.name)}</option>${partiesOf("vendor").map(p => `<option value="${p.id}" ${p.id === L.vendor ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>
       <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
-      ${rowEdCell("lic", L.name, L.name)}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
+      ${rowEdCell("lic", L.name, L.name, [], "Edit", rowEdDel("lic-del", L.name, used.get(keyOf(L.name)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
   </section>`;
 }
 function licensorAddFromPanel(){

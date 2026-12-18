@@ -299,10 +299,15 @@ function rowEdCancel(){
 const rowEdRename = (k, old, v) => { if (ui.rowEd && ui.rowEd.k === k && keyOf(String(ui.rowEd.id)) === keyOf(String(old))) ui.rowEd.id = v; };
 const rowEdTr = (k, id, cls = "") => `<tr class="${[cls, rowEdOn(k, id) ? "row-ed" : ""].filter(Boolean).join(" ")}">`;
 // The last cell: Edit (and a ⋯ menu for the rest), or Cancel and Done on the row being edited.
-function rowEdCell(k, id, name, more = [], editLabel = "Edit"){
-  if (rowEdOn(k, id)) return `<td class="amt row-ed-acts"><span class="row-acts"><button class="btn mini-btn" data-act="row-ed-cancel">Cancel</button><button class="btn mini-btn primary" data-act="row-ed-done">Done</button></span></td>`;
+// edExtra: more buttons shown beside Cancel and Done while the row is being edited (such as Delete).
+function rowEdCell(k, id, name, more = [], editLabel = "Edit", edExtra = ""){
+  if (rowEdOn(k, id)) return `<td class="amt row-ed-acts"><span class="row-acts">${edExtra}<button class="btn mini-btn" data-act="row-ed-cancel">Cancel</button><button class="btn mini-btn primary" data-act="row-ed-done">Done</button></span></td>`;
   return `<td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="row-ed" data-k="${k}" data-id="${esc(id)}" aria-label="${editLabel} ${esc(name)}">${editLabel}</button>`, more, `More actions for ${name}`)}</td>`;
 }
+// Delete for a name list's row being edited: a two-step button when nothing uses the name, otherwise why it can't go.
+const rowEdDel = (act, name, used, what = "item") => used
+  ? `<span class="hint" style="white-space:nowrap">Used by ${used} ${used === 1 ? what : what + "s"}, so it can’t be deleted</span>`
+  : `<button class="btn mini-btn danger" data-act="${act}" data-name="${esc(name)}" data-confirm="Delete ${esc(name)}?">Delete</button>`;
 const roNone = (v, none = "None") => v || v === 0 ? esc(String(v)) : `<span class="hint">${none}</span>`;
 function rowMenu(main, more, label = "More actions"){
   const items = more.filter(Boolean); if (!items.length) return main || "";

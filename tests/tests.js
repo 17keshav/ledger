@@ -91,7 +91,7 @@
     // The sample's Inventory account holds stock bought before it had items, so the test item gets an account of its own.
     const base = acctById(Df.inv), ia = {...base, id:"a" + uid(), code:"11299", name:"Test inventory"};
     books.accounts.push(ia); books.invDefaults.inv = ia.id; Df.inv = ia.id;
-    const x = {id:"i" + uid(), code:"TEST-SKU-1", name:"Test mug", cat:itemCatAdd("Test goods"), desc:"A mug made by the tests", lic:"non", wholesale:1200, price:2000, unit:"", reorder:null, inv:Df.inv, sales:Df.sales, cogs:Df.cogs};
+    const x = {id:"i" + uid(), code:"TEST-SKU-1", name:"Test mug", cat:itemCatAdd("Test goods"), desc:"A mug made by the tests", lic:"non", coll:itemCollAdd("Test line"), wholesale:1200, price:2000, unit:"", reorder:null, inv:Df.inv, sales:Df.sales, cogs:Df.cogs};
     items().push(x); persist();
     const D = newDoc("ap", v.id); D.no = "TEST-STOCK-1";
     D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:x.code, q:"10", p:"5.00"}];
@@ -105,7 +105,9 @@
   });
   test("selecting a SKU opens the item to view, and Edit opens its fields", () => {
     const x = itemById(state.item.id); show("inventory");
-    const open = document.createElement("button"); open.dataset.act = "item-open"; open.dataset.id = x.id; document.getElementById("main").appendChild(open); open.click();
+    invState().tab = "items"; show("inventory");
+    const sku = () => [...document.querySelectorAll('#main [data-act="item-open"]')].find(b => b.dataset.id === x.id);
+    ok(sku(), "the SKU isn't in the Items table"); sku().click();
     const dlg = document.getElementById("ledger");
     ok(dlg.open, "the item window isn't open");
     eq(dlg.querySelectorAll("[data-item]").length, 0, "fields to type in while viewing");
@@ -118,8 +120,44 @@
     document.querySelector('#ledger [data-act="item-view"]').click();
     eq(document.querySelectorAll("#ledger [data-item]").length, 0, "fields still showing after Done");
     ok(/Test mug, blue/.test(document.querySelector("#ledger .item-view").textContent), "the view doesn't show the new name");
-    open.click(); ok(!document.querySelector('#ledger [data-item="name"]'), "opening again didn't start in view");
-    closeDlg("#ledger"); open.remove(); show("home");
+    closeDlg("#ledger"); show("inventory"); sku().click();
+    ok(!document.querySelector('#ledger [data-item="name"]'), "opening again didn't start in view");
+    closeDlg("#ledger"); show("home");
+  });
+  test("the Items table shows category, collection and licensor columns", () => {
+    invState().tab = "items"; show("inventory");
+    const heads = [...document.querySelectorAll("#main table.aging thead th")].map(th => th.textContent.trim());
+    ok(["Category", "Collection", "Licensor"].every(h => heads.includes(h)), "columns: " + heads.join(", "));
+    const row = [...document.querySelectorAll("#main table.aging tbody tr")].find(tr => /TEST-SKU-1/.test(tr.textContent));
+    const cell = h => row.children[heads.indexOf(h)].textContent.trim();
+    eq([cell("Category"), cell("Collection"), cell("Licensor")], ["Test goods", "Test line", "Non-licensed"], "the test item's cells");
+    show("home");
+  });
+  test("a new item needs a collection", () => {
+    invState().tab = "items"; foSet("item", true); show("inventory");
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    set("ni-code", "TEST-SKU-2"); set("ni-name", "Test plate"); set("ni-desc", "A plate"); set("ni-cat", "Test goods"); set("ni-lic", "non");
+    set("ni-wholesale", "5"); set("ni-price", "9"); set("ni-coll", "");
+    const n0 = items().length; addItem();
+    eq(items().length, n0, "items added with no collection");
+    ok(/collection/i.test(document.getElementById("ni-msg").textContent), "message: " + document.getElementById("ni-msg").textContent);
+    foSet("item", false); show("home");
+  });
+  test("categories, collections and licensors are renamed or deleted from Edit", () => {
+    invState().tab = "items"; itemCatAdd("Test spare"); show("inventory");
+    const editBtn = name => document.querySelector(`#main [data-act="row-ed"][data-k="icat"][data-id="${name}"]`);
+    ok(editBtn("Test spare"), "no Edit button for a category");
+    ok(![...document.querySelectorAll("#main button")].some(b => b.textContent.trim() === "Rename"), "a Rename button is still showing");
+    editBtn("Test goods").click();
+    ok(!document.querySelector('#main [data-act="icat-del"]'), "Delete offered for a category in use");
+    ok(/can’t be deleted/.test(mainText()), "no note on why a used category can't be deleted");
+    document.querySelector('#main [data-act="row-ed-cancel"]').click();
+    editBtn("Test spare").click();
+    const del = () => document.querySelector('#main [data-act="icat-del"]'); ok(del(), "no Delete for an unused category");
+    del().click(); ok(itemCats().includes("Test spare"), "deleted on the first click");
+    del().click(); ok(!itemCats().includes("Test spare"), "not deleted after confirming");
+    eq(ui.rowEd, null, "the row is still being edited");
+    show("home");
   });
   test("an invoice posts receivables, takes stock and keeps the books balanced", () => {
     const p = customer(); ok(p, "a customer with every detail");

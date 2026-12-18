@@ -174,20 +174,21 @@ const acctPick = (attr, sel, test) => `<select ${attr}>${postable().filter(test)
 const isInvAcct = a => CATS[a.cat].t === "asset" && !a.sub && !a.ic && baseCat(a.cat) !== "asset-cash";
 const isSalesAcct = a => CATS[a.cat].t === "income";
 const isCogsAcct = a => CATS[a.cat].t === "expense";
-function itemMatches(x, q){ return !q || keyOf(x.code).includes(q) || keyOf(x.name).includes(q) || keyOf(x.barcode).includes(q) || keyOf(x.cat).includes(q) || keyOf(x.desc).includes(q); }
+function itemMatches(x, q){ return !q || [x.code, x.name, x.barcode, x.cat, x.coll, x.licensor, x.desc].some(v => keyOf(v).includes(q)); }
 function invItemsView(){
   const S = invState(), D = invDefaults(), stock = stockByItem(), q = keyOf(S.q);
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
   const onOrd = ordOnOrder();
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
-    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${[x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].some(Boolean) ? ` <span class="hint">${esc([x.cat, x.coll, x.lic === "lic" ? x.licensor || "Licensed" : ""].filter(Boolean).join(" · "))}</span>` : ""}${licBadge(x)}</td>
+    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${licBadge(x)}</td>
+      <td class="l">${roNone(x.cat, "–")}</td><td class="l">${roNone(x.coll, "–")}</td><td class="l">${x.lic === "lic" ? roNone(x.licensor, "–") : `<span class="hint">Non-licensed</span>`}</td>
       <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   const listHtml = `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
-        <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode or category" aria-label="Search items">
+        <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode, category, collection or licensor" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
-      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select an item to edit it and see its stock by location and its history. A quantity in red is at or below the reorder point. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:860px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select a SKU to see the item, its stock by location and its history; Edit there changes it. A quantity in red is at or below the reorder point. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:1000px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Category</th><th class="l">Collection</th><th class="l">Licensor</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : q ? `<p class="hint">No items match that search.</p>` : emptyState("No items yet", "Add the products you buy and sell to track stock, costs and margins.", `<button class="btn primary" data-act="item-new">New item</button><label class="btn">Import from CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>`)}
     </section>`;
@@ -551,11 +552,11 @@ function itemCatsPanel(){
   const m = ui.itemCatMsg;
   return `<section class="panel stack">
     <h2>Item categories <span class="hint">(${cats.length})</span></h2>
-    <p class="hint" style="margin:0">Every item belongs to a category. Rename a category here to change it on all its items; Cancel puts the old name back. A category can be deleted once no item uses it.</p>
+    <p class="hint" style="margin:0">Every item belongs to a category. Select Edit to rename a category, which changes it on all its items (Cancel puts the old name back), or to delete one no item uses.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New category${REQ}</span><input id="icat-new" placeholder="For example, Coffee"></label><button class="btn primary" data-act="icat-add">Add category</button></div>
     ${cats.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${cats.map(c => `${rowEdTr("icat", c)}<td>${rowEdOn("icat", c) ? `<input class="nm" data-icat="${esc(c)}" value="${esc(c)}" aria-label="Category name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      ${rowEdCell("icat", c, c, [used.get(keyOf(c)) ? "" : rmItem("icat-del", "", "Delete", `data-name="${esc(c)}"`, "danger")], "Rename")}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
+      ${rowEdCell("icat", c, c, [], "Edit", rowEdDel("icat-del", c, used.get(keyOf(c)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
   </section>`;
 }
 function itemCatRename(old, v){
@@ -586,7 +587,7 @@ function invImport(kind, rows, name){
   rows = rows.filter(r => r.some(c => String(c).trim()));
   const need = kind === "items" ? ["code", "name"] : kind === "opening" ? ["code", "qty"] : ["code", "qty"];
   const hm = csvMap(rows, need);
-  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "SKU, Name, Category and Description" : kind === "opening" ? "SKU, Quantity and Unit cost (Location code optional)" : "SKU and Counted quantity"}.`; render(); return; }
+  if (!hm){ S.msg = `Couldn’t find the columns in ${name}. It needs ${kind === "items" ? "SKU, Name, Category, Description and Collection" : kind === "opening" ? "SKU, Quantity and Unit cost (Location code optional)" : "SKU and Counted quantity"}.`; render(); return; }
   const {h, map} = hm, g = (r, k) => map[k] === undefined ? "" : String(r[map[k]] ?? "").trim(), acc = code => code ? (books.accounts.find(a => a.code === code && !a.header) || {}).id : "";
   const body = rows.slice(h + 1), D = invDefaults(); let added = 0, updated = 0; const bad = [];
   if (kind === "items"){
@@ -594,6 +595,7 @@ function invImport(kind, rows, name){
       const code = g(r, "code"), nm = g(r, "name"); if (!code){ return; } if (!nm){ bad.push(`row ${h + i + 2}: no name`); return; }
       if (!g(r, "cat") && !(itemByCode(code) || {}).cat){ bad.push(`row ${h + i + 2}: no category`); return; }
       if (!g(r, "desc") && !(itemByCode(code) || {}).desc){ bad.push(`row ${h + i + 2}: no description`); return; }
+      if (!g(r, "coll") && !(itemByCode(code) || {}).coll){ bad.push(`row ${h + i + 2}: no collection`); return; }
       const exI = itemByCode(code), lic = licFromText(g(r, "lic")) || (exI || {}).lic || "";
       if (!lic){ bad.push(`row ${h + i + 2}: say Licensed or Non-licensed`); return; }
       const lr = licensorByName(g(r, "licensor")), licensor = g(r, "licensor") ? (lr ? lr.name : g(r, "licensor")) : (exI || {}).licensor || "";
