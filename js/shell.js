@@ -185,6 +185,7 @@ function render(){
   clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
+  trackForms();
   addTopScrollbars();
 }
 // A table too wide for the page gets a second scrollbar above it, kept in step with the one below,
@@ -384,6 +385,47 @@ function leaveModule(){
   ui.filter = ""; ui.shown = 60; ui.flashId = null; ui.draft = null;
   if (changed) persist();
 }
+/* Unsaved work: each open form's state is compared with how it was when the form first drew (its baseline, kept per
+   object), so a form that was opened but not changed doesn't count. Messages and status fields are left out. */
+const unsavedBase = new WeakMap();
+const formJson = o => JSON.stringify(o, (k, v) => ["msg", "done", "match", "blank", "matchOk", "licOk"].includes(k) ? undefined : v);
+function openForms(){
+  const S = (k, f) => ui[k] && ui[k][f];
+  const docW = D => D ? (DOC_KINDS[D.kind] ? DOC_KINDS[D.kind].short.toLowerCase() : "document") : "";
+  return [
+    ui.draft && !ui.draft.blank && ["journal entry", ui.draft],
+    ui.doc && !ui.doc.blank && [docW(ui.doc), ui.doc],
+    ui.cash && [ui.cash.kind === "ap" ? "bill payment" : "customer payment", ui.cash],
+    S("ord", "form") && ["order", ui.ord.form], S("pay", "form") && ["employee", ui.pay.form], S("pay", "run") && ["pay run", ui.pay.run],
+    S("prj", "form") && ["project", ui.prj.form], S("tm", "form") && ["time or mileage entry", ui.tm.form],
+    ui.faForm && ["fixed asset", ui.faForm], ui.recForm && ["recurring schedule", ui.recForm], ui.wo && ["write-off", ui.wo], ui.pp && ["deposit or prepayment", ui.pp],
+    ui.budEdit && ["budget", ui.budEdit], ui.inv && ui.inv.asm && ui.inv.asm.form && ["bill of materials", ui.inv.asm.form], ui.inv && ui.inv.asm && ui.inv.asm.build && ["build", ui.inv.asm.build],
+  ].filter(Boolean);
+}
+function trackForms(){ for (const [, o] of openForms()) if (o && typeof o === "object" && !unsavedBase.has(o)) unsavedBase.set(o, formJson(o)); }
+// What would be lost by leaving this page, as short names ("invoice", "customer changes"); empty when nothing is.
+function unsavedList(){
+  const out = [];
+  for (const [w, o] of openForms()) if (unsavedBase.has(o) && unsavedBase.get(o) !== formJson(o)) out.push(w);
+  const E = ui.pEdit, p = E && partyById(E.id);
+  if (p && E.snap && JSON.stringify(p) !== JSON.stringify(E.snap)) out.push(`changes to ${p.name}`);
+  if (ui.rowEd && Object.entries(ui.rowEd.snap).some(([k, v]) => k !== "roy" && JSON.stringify(books[k]) !== JSON.stringify(v))) out.push("changes to a settings row");
+  const typed = sel => [...document.querySelectorAll(`#main ${sel} input:not([type=checkbox]):not([type=radio]):not([type=file]), #main ${sel} textarea`)].some(i => i.value.trim() && i.value !== i.defaultValue);
+  if (typed("#party-add")) out.push(`new ${ui.view === "payables" ? "vendor" : "customer"}`);
+  if (typed("#item-add")) out.push("new item");
+  return [...new Set(out)];
+}
+// Asks before a sidebar move would drop unsaved work; go() runs the move when there's none or the person chooses to leave.
+function leaveAsk(lost, attrs){
+  const d = $("#ledger");
+  d.innerHTML = `<div class="dlg-head"><h2>Leave without saving?</h2></div>
+    <div class="dlg-body stack"><p style="margin:0">Your ${esc(gapList(lost))} ${lost.length === 1 && !/^changes/.test(lost[0]) ? "isn’t" : "aren’t"} saved. If you leave this page, ${lost.length === 1 && !/^changes/.test(lost[0]) ? "it" : "they"} will be lost.</p>
+      <p style="margin:0"><b>Are you sure you want to leave?</b></p></div>
+    <div class="dlg-foot"><button class="btn" data-act="leave-stay">Stay on this page</button><button class="btn primary danger-fill" data-act="leave-confirm" ${attrs}>Leave without saving</button></div>`;
+  if (!d.open){ if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+  setTimeout(() => { const b = d.querySelector('[data-act="leave-stay"]'); if (b) b.focus(); }, 0);
+}
+window.addEventListener("beforeunload", ev => { if (books && unsavedList().length){ ev.preventDefault(); ev.returnValue = ""; } });
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets
