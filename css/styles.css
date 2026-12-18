@@ -835,3 +835,20 @@ dialog:has(.doc-view){max-width:min(940px,96vw);width:940px}
 .gap-note{font-size:.87rem;color:var(--warn);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 tr.p-inactive td{color:var(--muted)}
 .btn.danger-fill{background:var(--red);border-color:var(--red);color:var(--paper)}
+/* Reports menu (grouped) and the Reports page */
+.side-pop .menu-all{display:block;width:100%;text-align:left;font-weight:700;padding:8px 10px;margin-bottom:4px;border-bottom:1px solid var(--rule);border-radius:0}
+.menu-groups{display:grid;grid-template-columns:repeat(2,minmax(200px,1fr));gap:2px 14px}
+.menu-group .menu-head{margin-top:6px}
+@media (max-width:560px){.menu-groups{grid-template-columns:1fr}}
+.rep-search{max-width:520px}
+.rep-group h2{font-size:1.05rem;margin:6px 0 10px}
+.rep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.rep-card{position:relative;display:flex;border:1px solid var(--rule);border-radius:12px;background:var(--sheet)}
+.rep-card[hidden],.rep-group[hidden]{display:none}
+.rep-open{flex:1;display:flex;flex-direction:column;gap:4px;text-align:left;background:none;border:0;padding:14px 40px 14px 16px;font:inherit;color:var(--ink);cursor:pointer;border-radius:12px}
+.rep-open span{font-size:.86rem;color:var(--muted);line-height:1.4}
+.rep-open:hover,.rep-open:focus-visible{background:var(--hl)}
+.rep-card .fav{position:absolute;top:8px;right:8px}
+.rep-card button.fav{background:none;border:0;color:var(--muted);font-size:1.1rem;line-height:1;cursor:pointer;padding:4px 6px;border-radius:6px}
+.rep-card button.fav.on{color:var(--accent)}
+.side-pop{max-width:calc(100vw - 16px)}

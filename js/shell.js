@@ -53,7 +53,11 @@ function placeSideMenu(pop){
 }
 $("#side-wrap").addEventListener("scroll", () => { const m = document.querySelector(".side-pop:popover-open"); if (m) placeSideMenu(m); }, {passive:true});
 function sideMenuHtml(g, here){
-  if (g.id === "reports") return tabMenuHtml(g, here) + svMenuHtml();
+  if (g.id === "reports"){
+    const favs = favReports();
+    return `<button class="menu-all" data-act="go" data-view="reports" ${here("reports")}>All reports</button><div class="menu-groups">${REPORT_GROUPS.map(G =>
+      `<div class="menu-group"><div class="menu-head">${esc(G.label)}</div>${G.views.map(k => favRow(k, here, favs.includes(k))).join("")}</div>`).join("")}</div>`;
+  }
   if (g.id !== "favs") return tabMenuHtml(g, here);
   const favs = [...g.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]));
   return favs.length ? favs.map(k => favRow(k, here, true)).join("") : `<p class="side-empty">Star a page under Create, Reports or Settings to add it here. Custom reports are under Reports.</p>`;
@@ -148,6 +152,7 @@ function render(){
   else if (v === "merge") main.innerHTML = renderMerge();
   else if (v === "custom-report") main.innerHTML = renderCustomReport();
   else if (v === "saved-reports") main.innerHTML = renderSavedReports();
+  else if (v === "reports") main.innerHTML = renderReports();
   else if (v === "versions") main.innerHTML = renderVersions();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
@@ -426,6 +431,24 @@ function leaveAsk(lost, attrs){
   setTimeout(() => { const b = d.querySelector('[data-act="leave-stay"]'); if (b) b.focus(); }, 0);
 }
 window.addEventListener("beforeunload", ev => { if (books && unsavedList().length){ ev.preventDefault(); ev.returnValue = ""; } });
+// The Reports page: every report as a card, in REPORT_GROUPS, with a search box that filters the cards as you type.
+function renderReports(){
+  const favs = favReports(), nSaved = (books.savedViews || []).length;
+  const card = k => `<div class="rep-card" data-rep-q="${esc((VIEWS[k] + " " + (REPORT_DESC[k] || "")).toLowerCase())}">
+      <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(VIEWS[k])}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(REPORT_DESC[k] || "")}</span></button>
+      <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(VIEWS[k])} ${favs.includes(k) ? "from" : "to"} Favourites">★</button></div>`;
+  return `<div class="stack">
+    <label class="rep-search"><span class="lbl">Find a report</span><input type="search" data-rep-search placeholder="Search by name or what it shows, such as margin or stock" autocomplete="off"></label>
+    ${REPORT_GROUPS.map(G => `<section class="rep-group"><h2>${esc(G.label)}</h2><div class="rep-grid">${G.views.map(card).join("")}</div></section>`).join("")}
+    <p class="hint rep-none" hidden>No reports match. Try another word, or build one with Custom report.</p>
+    <p class="hint">The books health check is under Settings, and on the Month-end close checklist.</p>
+  </div>`;
+}
+function repFilter(q){
+  q = String(q || "").trim().toLowerCase(); let any = false;
+  document.querySelectorAll("#main .rep-group").forEach(g => { let n = 0; g.querySelectorAll(".rep-card").forEach(c => { const on = !q || q.split(/\s+/).every(w => c.dataset.repQ.includes(w)); c.hidden = !on; if (on) n++; }); g.hidden = !n; if (n) any = true; });
+  const none = document.querySelector("#main .rep-none"); if (none) none.hidden = any;
+}
 function setPreset(k){ const r = presetRange(k); ui.from = r.from; ui.to = r.to; ui.preset = k; savePeriod(); }
 function savePeriod(){ try { localStorage.setItem("ledger-period", JSON.stringify({from:ui.from, to:ui.to, preset:ui.preset, cmp:ui.cmp, pcmp:ui.pcmp, pn:ui.pn, pvar:ui.pvar, plView:ui.plView, budBy:ui.budBy})); } catch(e){} }
 // Two pickers: Fiscal year and Fiscal month. Each option's value is a date range "start|end", so choosing either one sets

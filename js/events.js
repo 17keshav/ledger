@@ -447,6 +447,7 @@ let filterTimer = null, glTimer = null;
 function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f.setSelectionRange(pos, pos); } catch(e){} }
 document.addEventListener("input", ev => {
   const t = ev.target;
+  if (t.hasAttribute && t.hasAttribute("data-rep-search")){ repFilter(t.value); return; }
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.sv === "name" && ui.svNew){ ui.svNew.name = t.value; return; }
   if (t.dataset.cl === "name" && ui.close){ ui.close.name = t.value; return; }

@@ -4,11 +4,33 @@ let books = null;
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["journal", "documents", "orders", "recurring", "time", "projects", "receipts"]},
-  {id:"reports", label:"Reports", views:["profit-and-loss", "balance-sheet", "cash-flow", "cash-forecast", "trial-balance", "general-ledger", "inventory-ledger", "inventory-valuation", "sales-report", "royalty-report", "health-check", "ratios", "custom-report", "saved-reports"]},
-  {id:"settings", label:"Settings", views:["accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles"]}
+  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
+  {id:"settings", label:"Settings", views:["accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]}
 ];
+// The Reports menu and the Reports page group reports by subject, in the order people reach for them (not A to Z).
+const REPORT_GROUPS = [
+  {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger"]},
+  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger"]},
+  {label:"Analysis", views:["cash-forecast", "ratios"]},
+  {label:"Your reports", views:["custom-report", "saved-reports"]},
+];
+const REPORT_DESC = {
+  "profit-and-loss":"Income and expenses for a period, by account, with comparisons by period, location, department or budget.",
+  "balance-sheet":"What the business owns and owes, and its equity, on a date.",
+  "cash-flow":"Where cash came from and went: operating, investing and financing.",
+  "trial-balance":"Every account’s debit or credit balance, to check the books balance.",
+  "general-ledger":"Every transaction on each account, with running balances.",
+  "sales-report":"Sales, cost and gross margin by item, category, collection, licensor or customer.",
+  "royalty-report":"Royalties owed to each licensor, with advances and yearly minimums, and booking royalty bills.",
+  "inventory-valuation":"Stock on hand at FIFO cost on a date, aged by when it came in, with slow-moving items.",
+  "inventory-ledger":"Each item’s opening stock, every movement and closing stock at FIFO cost.",
+  "cash-forecast":"Cash expected over the next 13 weeks from open invoices, bills and recurring entries.",
+  "ratios":"Liquidity, margins, days to collect and pay, and more, over the last 12 periods.",
+  "custom-report":"Build your own report from transaction lines or invoices and bills: pick columns, filters and grouping.",
+  "saved-reports":"Reports you saved with their filters, to open again in one click.",
+};
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 
