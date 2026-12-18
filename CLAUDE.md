@@ -27,6 +27,10 @@ users and roles (Settings, Users and roles; `js/roles.js`): each browser uses a 
 invoices, bills, customer credit notes and vendor credits; selecting any invoice, bill, credit note or sales receipt opens a preview (`js/doc-view.js`: `docView`, `docViewData`, which `invoicePdfBlob` also uses, `docPayments`) with an Actions menu (edit, receive or pay, email, print `docViewPrint`, download PDF, write off, repeat, reverse, open the journal entry, delete); the `edit` action opens the preview for documents unless the button has `data-je`; sales tax with multi-part rates; multiple companies;
 custom and 4-4-5 fiscal calendars; intercompany lines between locations; CSV/Excel import and export; invoice PDFs; P&L, balance sheet and cash flow downloads as Excel, CSV or PDF (`stXlsx`, `stCsv`, `stPdf` in `js/export.js`, read from the statement on screen).
 
+## Releasing
+
+index.html loads every script and the stylesheet with a version query (`?v=yyyymmddhhmm`). Change it on every push (`sed -i -E "s#\?v=[0-9]+#?v=$(date +%Y%m%d%H%M)#g" index.html`) so browsers fetch the new files instead of using ones they kept. Test pages built from index.html must match `main.js?v=…`.
+
 ## Running it
 
 Open `index.html` through a local web server (VS Code's Live Server extension, or `npx serve .`), or use the live site. On the website it saves to the
