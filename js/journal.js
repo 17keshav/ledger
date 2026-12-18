@@ -56,8 +56,8 @@ function partyPicker(l, i){
     return `<select data-l="p" aria-label="Name, line ${i+1}"><option value="">No name</option>${og("Customers","customer")}${og("Vendors","vendor")}</select>`;
   }
   const S = SUBS[sub], w = S.party.toLowerCase();
-  let html = `<select data-l="p" aria-label="${S.party}, line ${i+1}"><option value="">Choose ${w}</option>${partiesOf(S.kind).map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}<option value="__new" ${l.p==="__new"?"selected":""}>New ${w}…</option></select>`;
-  if (l.p === "__new") html += `<div class="newparty"><input data-l="np" value="${esc(l.np||"")}" placeholder="${S.party} name" aria-label="New ${w} name"><button class="btn" data-act="addparty-inline" data-i="${i}">Add</button></div>`;
+  let html = `<select data-l="p" aria-label="${S.party}, line ${i+1}"><option value="">Choose ${w}</option>${partiesOf(S.kind).map(p => `<option value="${p.id}" ${p.id===l.p?"selected":""}>${esc(p.name)}</option>`).join("")}</select>`;
+  if (!partiesOf(S.kind).length) html += `<div class="hint bad">${esc(partyMissing(S.kind))}</div>`;
   else if (partyById(l.p) && ui.draft.type !== sub){
     const items = openInvoices(sub, l.p, ui.draft.id), cur = keyOf(l.inv);
     html += `<select class="party" data-l="inv" aria-label="${S.doc} that line ${i+1} pays"><option value="">Apply to oldest ${S.doc}s</option>${items.map(o => `<option value="${esc(o.no)}" ${keyOf(o.no) === cur ? "selected" : ""}>${esc(o.no)}, ${NF.format(o.open/100)} open</option>`).join("")}${l.inv && !items.some(o => keyOf(o.no) === cur) ? `<option value="${esc(l.inv)}" selected>${esc(l.inv)}</option>` : ""}</select>`;

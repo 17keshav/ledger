@@ -71,15 +71,12 @@ function docToDraft(D){
   return {draft, probs, total, taxes};
 }
 function docCheck(D){
-  // A customer or vendor being added on this form is checked as if it already existed.
-  let temp = null;
-  if (D.party === "__new" && String(D.np).trim()){ temp = {id:"__new", name:String(D.np).trim(), kind:SUBS[docSide(D.kind)].kind, terms:null}; books.parties.push(temp); }
   let draft, probs, total, taxes, s; const keep = ui.draft;
   try { ({draft, probs, total, taxes} = docToDraft(D)); ui.draft = draft; s = draftState(); }
-  finally { ui.draft = keep; if (temp) books.parties.splice(books.parties.indexOf(temp), 1); }
+  finally { ui.draft = keep; }
   const w = DOC_KINDS[D.kind].party;
   let msg = "";
-  if (D.party === "__new" && !String(D.np).trim()) msg = `Enter the new ${w}’s name.`;
+  if (D.party && !partyById(D.party)) msg = partyMissing(SUBS[docSide(D.kind)].kind, D.np);
   else if (!D.party && D.kind !== "sr") msg = `Choose a ${w}.`;
   else if (probs.length) msg = probs[0] + ".";
   else if (!D.date) msg = "Pick a date.";
@@ -153,8 +150,7 @@ function renderDocs(){
   const form = `<section class="panel" id="doc-form">${itemList()}
     <div class="ent-head"><h2>${D.id ? "Edit" : "New"} ${K.label.toLowerCase()}</h2>${D.id ? `<span class="hint">${esc(D.jeNo)}</span>` : ""}</div>
     <div class="fields hdr">
-      <label><span class="lbl">${cap}${D.kind === "sr" ? "" : REQ}</span><select data-doc="party"><option value="">${D.kind === "sr" ? "No customer (walk-in sale)" : `Choose ${pw}`}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}<option value="__new" ${D.party === "__new" ? "selected" : ""}>New ${pw}…</option></select>
-        ${D.party === "__new" ? `<input data-doc="np" value="${esc(D.np)}" placeholder="New ${pw}’s name" style="margin-top:5px">` : ""}</label>
+      <label><span class="lbl">${cap}${D.kind === "sr" ? "" : REQ}</span><select data-doc="party"><option value="">${D.kind === "sr" ? "No customer (walk-in sale)" : `Choose ${pw}`}</option>${parties.map(x => `<option value="${x.id}" ${x.id === D.party ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
       <label><span class="lbl">${K.noLabel}${REQ}</span><input data-doc="no" value="${esc(D.no)}" autocomplete="off" placeholder="${D.kind === "ap" ? "As on the vendor’s bill" : ""}"></label>
       <label>PO number<input data-doc="po" value="${esc(D.po || "")}" autocomplete="off" placeholder="${docSide(D.kind) === "ar" ? "The customer’s purchase order" : "Your purchase order"}"></label>
       <label><span class="lbl">Date${REQ}</span>${dateBox(`data-doc="date"`, D.date)}</label>
@@ -234,11 +230,6 @@ function docRefresh(){
 }
 function docSave(andNew){
   const D = ui.doc; if (!D) return;
-  if (D.party === "__new"){
-    const name = String(D.np).trim(); if (!name){ docRefresh(); return; }
-    const kind = SUBS[docSide(D.kind)].kind, ex = books.parties.find(x => x.kind === kind && keyOf(x.name) === keyOf(name));
-    if (ex) D.party = ex.id; else { const np = {id:"p" + uid(), name, kind, terms:null}; books.parties.push(np); D.party = np.id; }
-  }
   const chk = docCheck(D); if (chk.msg){ render(); return; }
   const keep = ui.draft, kind = D.kind, pm = poMatch(D);
   ui.flashId = null; ui.draft = chk.draft; saveDraft();

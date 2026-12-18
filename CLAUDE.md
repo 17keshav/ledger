@@ -78,7 +78,7 @@ Excel and PDF use SheetJS and jsPDF, loaded from cdnjs when needed.
   `taxRates` (`{id, name, parts:[{name, rate}], acct}`), `bankFeeds`, `bankRules`, `calendar`, `invDefaults`.
 
 - `currency`: an ISO code (Settings, Company; `CURRENCIES`, `curCode`, `curSymbol`; PDFs use `pdfCur`, the code when the standard fonts lack the sign). It only labels amounts; nothing is converted.
-- New customers need a name, terms (`TERMS_OPTS`, `termsSelect`: due upon receipt = 0, 7 to 90 days or custom), an email, a channel and a bill to address (`ADDR_REQ`: street, city, ZIP and country; `addrMissing`), and the ship to address too when it differs; vendors the same without the channel. This is checked on the New customer and New vendor form (`addParty`); customers made on the fly (invoice form, journal, imports) are not.
+- New customers need a name, terms (`TERMS_OPTS`, `termsSelect`: due upon receipt = 0, 7 to 90 days or custom), an email, a channel and a bill to address (`ADDR_REQ`: street, city, ZIP and country; `addrMissing`), and the ship to address too when it differs; vendors the same without the channel. This is checked on the New customer and New vendor form (`addParty`). That form is the only way to add one: the invoice and bill form, journal lines, CSV imports, receipts and royalty bookings never create customers or vendors, and a name not in the books is an error (`partyMissing(kind, name)`).
 
 ## Invariants (keep these true)
 

@@ -90,7 +90,8 @@ function rcptLastAcct(pid){
 }
 const rcptEntry = id => books.entries.find(e => e.rcpt === id);
 function rcptProblem(r, paid){
-  if (!r.vendor) return "Choose or type the vendor.";
+  if (!r.vendor) return "Choose the vendor.";
+  if (!partyById(r.vendor) && !partiesOf("vendor").some(x => keyOf(x.name) === keyOf(r.vendor))) return partyMissing("vendor", r.vendor);
   if (!r.date) return "Enter the receipt’s date.";
   if (!r.amt || r.amt <= 0) return "Enter the total.";
   if (!acctById(r.a)) return "Choose the expense account.";
@@ -101,7 +102,7 @@ function rcptBill(id){
   const r = receipts().find(x => x.id === id); if (!r || rcptProblem(r)) return;
   const pid = partyById(r.vendor) ? r.vendor : "";
   ui.doc = newDoc("ap", pid); const D = ui.doc;
-  if (!pid){ D.party = "__new"; D.np = r.vendor; }
+  if (!pid){ const ex = partiesOf("vendor").find(x => keyOf(x.name) === keyOf(r.vendor)); if (ex) D.party = ex.id; else { D.party = "__missing"; D.np = r.vendor; } }
   D.date = r.date; D.no = "R-" + id.slice(-6).toUpperCase(); D.rcpt = id; D.memo = "";
   Object.assign(D.lines[0], {a:r.a, desc:"Receipt", q:"1", p:centsToInput(r.amt)});
   ui.docDone = "Check the bill made from the receipt, then save it.";
@@ -111,7 +112,7 @@ function rcptPaid(id){
   const r = receipts().find(x => x.id === id); if (!r) return;
   const why = rcptProblem(r, true); if (why){ ui.rcptMsg = why; render(); return; }
   let p = partyById(r.vendor);
-  if (!p){ p = books.parties.find(x => x.kind === "vendor" && keyOf(x.name) === keyOf(r.vendor)) || null; if (!p){ p = {id:"p" + uid(), name:r.vendor.trim(), kind:"vendor", terms:null}; books.parties.push(p); } r.vendor = p.id; }
+  if (!p){ p = books.parties.find(x => x.kind === "vendor" && keyOf(x.name) === keyOf(r.vendor)) || null; if (!p){ ui.rcptMsg = partyMissing("vendor", r.vendor); render(); return; } r.vendor = p.id; }
   const d = bkDefaultDims(), loc = onlyId(books.locations) || d.loc, dept = onlyId(books.departments) || d.dept;
   const e = {id:uid(), no:nextJeNo(), date:r.date, memo:`Receipt, ${p.name}`, rcpt:id, lines:[{a:r.a, d:r.amt, c:0, loc, dept, p:p.id}, {a:r.paid, d:0, c:r.amt, loc, dept}]};
   books.entries.push(e); sortEntries(books.entries);
@@ -145,8 +146,7 @@ function renderReceipts(){
         <div class="ent-head"><strong>${esc(known ? known.name : r.vendor || r.name)}</strong>${r.st === "reading" ? stPill("Reading…", "muted") : r.st === "failed" ? stPill("Couldn’t read it", "warn") : e ? stPill(`${e.inv ? `Bill ${e.inv.no}` : e.no}`, "ok") : stPill("To record", "warn")}</div>
         ${e ? `<p class="hint" style="margin:0">${fmtDate(e.date)}, ${money(entryAmt(e))}. <button class="linkish" data-act="edit" data-id="${e.id}">Open the entry</button></p>` : `
         <div class="fields hdr rcpt-fields">
-          <label><span class="lbl">Vendor${REQ}</span><select data-rc="vendor" data-id="${r.id}"><option value="">Choose</option>${!known && r.vendor ? `<option value="${esc(r.vendor)}" selected>New vendor: ${esc(r.vendor)}</option>` : ""}${vendors.map(v => `<option value="${v.id}" ${v.id === r.vendor ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>
-          <label>Or a new vendor<input data-rc="newv" data-id="${r.id}" value="" placeholder="Type a name"></label>
+          <label><span class="lbl">Vendor${REQ}</span><select data-rc="vendor" data-id="${r.id}"><option value="">Choose</option>${!known && r.vendor ? `<option value="${esc(r.vendor)}" selected>Read as ${esc(r.vendor)} (not a vendor yet)</option>` : ""}${vendors.map(v => `<option value="${v.id}" ${v.id === r.vendor ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>
           <label><span class="lbl">Date${REQ}</span>${dateBox(`data-rc="date" data-id="${r.id}"`, r.date)}</label>
           <label><span class="lbl">Total${REQ}</span><input class="amt" data-rc="amt" data-id="${r.id}" inputmode="decimal" value="${r.amt ? centsToInput(r.amt) : ""}"></label>
           <label><span class="lbl">Expense account${REQ}</span><select data-rc="a" data-id="${r.id}"><option value="">Choose</option>${exp.map(a => `<option value="${a.id}" ${a.id === r.a ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select></label>

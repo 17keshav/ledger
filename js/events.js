@@ -403,12 +403,6 @@ document.addEventListener("click", ev => {
   else if (act === "row-ed-cancel"){ rowEdCancel(); render(); setStatus("No changes kept."); }
   else if (act === "party-done"){ edFlush(); const p = ui.pEdit && partyById(ui.pEdit.id); ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
   else if (act === "party-undo"){ const E = ui.pEdit, p = E && partyById(E.id); ui.pEdit = null; if (p){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`No changes kept for ${p.name}.`}; persist(); } render(); }
-  else if (act === "addparty-inline"){
-    const i = +b.dataset.i, line = ui.draft.lines[i], name = (line.np || "").trim(), sub = subOf(line.a);
-    if (!name || !sub){ b.previousElementSibling.focus(); return; }
-    const p = {id:"p"+uid(), name, kind:SUBS[sub].kind, terms:null};
-    books.parties.push(p); line.p = p.id; line.np = ""; persist(); render();
-  }
 });
 $("#ledger").addEventListener("click", e => { if (e.target.id === "ledger") e.target.close(); });
 

@@ -91,7 +91,7 @@ function royBookPanel(D){
   const dd = bkDefaultDims(), loc = locById(R.loc) ? R.loc : dd.loc, dept = deptById(R.dept) ? R.dept : dd.dept;
   const rows = D.plans.map(p => {
     const v = royVendorFor(p.name), over = p.due < 0;
-    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">Bills go to ${v ? esc(v.name) : `a new vendor, ${esc(p.name)}`}</div></td>
+    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Inventory, Items, Licensors.</span>` : "No vendor set"}</div></td>
       <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
       <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} earned of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
@@ -127,10 +127,11 @@ function royBook(only){
   if (!A.exp) R.exp = royMakeAcct("Royalty expense", "exp-cogs");
   if (!A.pre && plans.some(p => p.rec > 0)) R.pre = royMakeAcct("Prepaid royalties", "asset-op");
   A = royAccts();
+  const noV = plans.find(p => p.bill > 0 && !royVendorFor(p.name));
+  if (noV) return say(`${partyMissing("vendor", noV.name)} Or pick the vendor royalty bills go to under Inventory, Items, Licensors.`, true);
   let total = 0;
   for (const p of plans){
     let v = royVendorFor(p.name);
-    if (!v && p.bill > 0){ v = {id:"p" + uid(), name:p.name, kind:"vendor", terms:30}; books.parties.push(v); }
     if (v && !partyById(royLicRec(p.name).vendor)) licRecord(p.name).vendor = v.id;
     const memo = `Royalties, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}${p.short ? `, with the shortfall below the yearly minimum` : ""}`;
     const lines = [{a:A.exp, d:p.amt, c:0, loc, dept, m:memo}];

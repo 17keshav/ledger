@@ -189,12 +189,10 @@ function lineProblems(l, cur){
   if (!u.create) cur.probs.push(`Account ${u.label} isn’t being created`);
   return true;
 }
-function partyFor(kind, name, newParties, terms){
+// Customers and vendors are never added by an import: a name that isn't in the books is a problem on that row.
+function partyFor(kind, name){
   const ex = books.parties.find(p => p.kind === kind && keyOf(p.name) === keyOf(name));
-  if (ex) return {pid:ex.id};
-  const pkey = kind + "|" + keyOf(name);
-  if (!newParties[pkey]){ const t = parseInt(terms, 10); newParties[pkey] = {name, kind, terms: isFinite(t) && t >= 0 && t <= 365 ? t : null}; }
-  return {pkey};
+  return ex ? {pid:ex.id} : null;
 }
 function buildJournal(){
   const groups = [], byRef = new Map(), hasRef = imp.cols.ref !== undefined; let cur = null;
@@ -252,15 +250,23 @@ function buildJournal(){
     if (g.probs.length) g.status = "bad"; else if (!g.status) g.status = "ok";
   }
   const newParties = {}, usedUnknown = new Set(), missingNames = new Set(); let unassigned = 0;
-  for (const g of groups) if (g.status === "ok") for (const l of g.lines){
-    if (l.key) usedUnknown.add(l.key);
-    const sub = l.acct && l.acct.sub;
-    if (!sub){
-      if (l.party){ const ex = books.parties.find(p => keyOf(p.name) === keyOf(l.party)); if (ex) l.pid = ex.id; else missingNames.add(l.party); }
-      continue;
+  for (const g of groups) if (g.status === "ok"){
+    for (const l of g.lines){
+      const sub = l.acct && l.acct.sub;
+      if (!sub || !l.party) continue;
+      const f = partyFor(SUBS[sub].kind, l.party);
+      if (f) Object.assign(l, f); else g.probs.push(partyMissing(SUBS[sub].kind, l.party).replace(/\.$/, ""));
     }
-    if (!l.party){ unassigned++; continue; }
-    Object.assign(l, partyFor(SUBS[sub].kind, l.party, newParties));
+    if (g.probs.length){ g.status = "bad"; continue; }
+    for (const l of g.lines){
+      if (l.key) usedUnknown.add(l.key);
+      const sub = l.acct && l.acct.sub;
+      if (!sub){
+        if (l.party){ const ex = books.parties.find(p => keyOf(p.name) === keyOf(l.party)); if (ex) l.pid = ex.id; else missingNames.add(l.party); }
+        continue;
+      }
+      if (!l.party){ unassigned++; continue; }
+    }
   }
   return {groups, newParties, unassigned, usedUnknown, missingNames, ...newDims(groups)};
 }
@@ -317,10 +323,12 @@ function buildInvoices(){
       else g.probs.push(kind === "ap" ? `Bill number ${g.no} is already used for ${g.party} in your books` : `${D} number ${g.no} is already used in your books`);
     }
     if (isLocked(g.date)) g.probs.push(`It’s dated in a closed period: the books are closed through ${fmtDate(lockDate())}`);
+    const f = g.party ? partyFor(S.kind, g.party) : null;
+    if (g.party && !f && g.status !== "dup") g.probs.push(partyMissing(S.kind, g.party).replace(/\.$/, ""));
     if (g.probs.length) g.status = "bad"; else if (!g.status) g.status = "ok";
     if (g.status === "ok"){
       for (const l of g.lines) if (l.key) usedUnknown.add(l.key);
-      Object.assign(g, partyFor(S.kind, g.party, newParties, g.terms));
+      Object.assign(g, f);
     }
   }
   return {groups, newParties, unassigned:0, usedUnknown, ctrl, missingNames:new Set(), ...newDims(groups)};
@@ -354,7 +362,7 @@ function templateCols(type){
   const ar = type === "ar", D = ar ? "invoice" : "bill";
   return [
     [ar ? "*Invoice no." : "*Bill no.", `Required. Unique per ${D}; rows with the same number become one ${D} with several lines.`],
-    [ar ? "*Customer" : "*Vendor","Required. New names are added automatically."],
+    [ar ? "*Customer" : "*Vendor","Required. Must match a customer or vendor already in the books; add new ones on the Receivables or Payables page first."],
     ["*Date",`Required. ${y}-01-31, 01/31/${y} or 31 Jan ${y}`],
     ["Due date",`Optional. If left out, the due date comes from Terms, then the ${ar ? "customer" : "vendor"}’s saved terms; with neither, it’s the ${D} date.`],
     ["Terms","Optional. Net days, such as 30."], ["*Description",`Required on every row. Each line’s description; the first also describes the ${D}.`],
