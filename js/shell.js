@@ -33,7 +33,9 @@ function tabMenuHtml(m, here){
   return az.map(k => favRow(k, here, favs.includes(k))).join("");
 }
 // A page with its star: in its menu and in Favourites.
-const favRow = (k, here, on) => `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${on ? "★" : "☆"}</button></div>`;
+// The favourite star: an outline when the page isn't a favourite, filled when it is.
+const favStar = on => `<svg viewBox="0 0 24 24" width="18" height="18" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>`;
+const favRow = (k, here, on) => `<div class="menu-row"><button data-act="go" data-view="${k}" ${here(k)}>${VIEWS[k]}</button><button class="fav${on ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${on}" aria-label="${on ? "Remove" : "Add"} ${esc(VIEWS[k])} ${on ? "from" : "to"} favourites" title="${on ? "Remove from favourites" : "Add to favourites"}">${favStar(on)}</button></div>`;
 /* Sidebar groups (Favourites, then each menu in TAB_MENUS) open as fly-out menus beside the sidebar: popovers made once, whose
    contents are redrawn, so a redraw (such as starring a report) doesn't close the open one. */
 const SIDE_GROUPS = () => [{id:"favs", label:"Favourites", views:favReports()}, ...TAB_MENUS];
@@ -449,7 +451,7 @@ function renderHub(hub){
   const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(pageName(a), pageName(b)))}] : []) : HUB_OF[hub];
   const card = k => `<div class="rep-card" data-rep-q="${esc((pageName(k) + " " + pageDesc(k)).toLowerCase())}">
       <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(pageName(k))}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(pageDesc(k))}</span></button>
-      <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(pageName(k))} ${favs.includes(k) ? "from" : "to"} Favourites">★</button></div>`;
+      <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(pageName(k))} ${favs.includes(k) ? "from" : "to"} Favourites" title="${favs.includes(k) ? "Remove from favourites" : "Add to favourites"}">${favStar(favs.includes(k))}</button></div>`;
   return `<div class="stack">
     ${!groups.length ? emptyState("No favourites yet", "Star a page on the Create, Reports or Settings pages to keep it here, and on Home.", `<button class="btn" data-act="go" data-view="reports">Go to Reports</button>`) : `
     <label class="rep-search"><span class="lbl">Find a page</span><input type="search" data-rep-search placeholder="${hub === "reports" ? "Search by name or what it shows, such as margin or stock" : "Search by name or what it’s for"}" autocomplete="off"></label>
