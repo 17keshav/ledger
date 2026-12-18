@@ -64,6 +64,8 @@ document.addEventListener("click", ev => {
   if (act === "pay-emp-new"){ const P = payState(); P.tab = "emps"; P.form = empNew(); P.msg = ""; render(); foFocus("#emp-form"); return; }
   if (act === "pay-emp-edit"){ const P = payState(), x = empById(b.dataset.id); if (!x) return; P.tab = "emps"; P.form = empToForm(x); P.msg = ""; render(); foFocus("#emp-form"); return; }
   if (act === "pay-emp-cancel"){ payState().form = null; render(); return; }
+  if (act === "pay-emp-off" || act === "pay-emp-on"){ empSetActive(b.dataset.id, act === "pay-emp-on"); return; }
+  if (act === "pay-emp-del"){ if (!armed(b)) return; empDelete(b.dataset.id); return; }
   if (act === "pay-emp-save"){ empSave(); return; }
   if (act === "pay-run-new"){ const P = payState(); P.tab = "run"; P.run = payNewRun(); P.msg = ""; render(); return; }
   if (act === "pay-run-cancel"){ payState().run = null; render(); return; }

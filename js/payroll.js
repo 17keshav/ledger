@@ -120,7 +120,7 @@ function payLiabPost(){
 }
 /* Employees */
 function empNew(){ const d = bkDefaultDims(); return {id:null, name:"", email:"", address:"", pay:"hourly", rate:"", freq:"biweekly", hours:"80", fed:"10", st:"0", ded:"", loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, start:TODAY, tin4:"", inactive:false, title:"", mgr:""}; }
-function empToForm(x){ return {id:x.id, name:x.name, email:x.email || "", address:x.address || "", pay:x.pay, rate:centsToInput(x.rate), freq:x.freq || "biweekly", hours:x.hours ? String(x.hours) : "", fed:String(x.fed ?? ""), st:String(x.st ?? ""), ded:x.ded ? centsToInput(x.ded) : "", loc:x.loc || "", dept:x.dept || "", start:x.start || "", tin4:x.tin4 || "", inactive:!!x.inactive, title:x.title || "", mgr:x.mgr || ""}; }
+function empToForm(x){ return {id:x.id, name:x.name, email:x.email || "", address:x.address || "", pay:x.pay, rate:centsToInput(x.rate), freq:x.freq || "biweekly", hours:x.hours ? String(x.hours) : "", fed:String(x.fed ?? ""), st:String(x.st ?? ""), ded:x.ded ? centsToInput(x.ded) : "", loc:x.loc || "", dept:x.dept || "", start:x.start || "", tin4:x.tin4 || "", inactive:!!x.inactive, title:x.title || "", mgr:x.mgr || (x.top ? "__top" : "")}; }
 // True when making id report to mgr would loop back to id.
 function orgLoop(id, mgr){ const seen = new Set(); for (let m = mgr; m; m = (empById(m) || {}).mgr){ if (m === id || seen.has(m)) return true; seen.add(m); } return false; }
 function empProblem(F){
@@ -131,7 +131,10 @@ function empProblem(F){
   if (F.pay === "hourly" && String(F.hours).trim() && isNaN(parseQty(F.hours))) return "Usual hours must be a number.";
   if (!F.loc || !F.dept) return "Choose the location and department their pay is charged to.";
   if (F.tin4 && !/^\d{4}$/.test(F.tin4)) return "Enter only the last 4 digits of the SSN, or leave it blank.";
-  if (F.mgr && F.id && orgLoop(F.id, F.mgr)) return `${(empById(F.mgr) || {}).name || "That person"} reports to ${F.name.trim() || "this employee"}, directly or through others. Choose someone else.`;
+  // Every employee needs a job title and a manager; the person at the top of the chart reports to no one ("__top", saved as top: true).
+  if (!String(F.title || "").trim()) return "Enter the employee’s job title.";
+  if (!F.mgr) return "Choose who they report to, or No one if they’re at the top of the org chart.";
+  if (F.mgr && F.mgr !== "__top" && F.id && orgLoop(F.id, F.mgr)) return `${(empById(F.mgr) || {}).name || "That person"} reports to ${F.name.trim() || "this employee"}, directly or through others. Choose someone else.`;
   return "";
 }
 function empSave(){
@@ -140,11 +143,37 @@ function empSave(){
   if (F.pay === "hourly" && parseQty(F.hours)) row.hours = parseQty(F.hours);
   if (parseAmt(F.ded)) row.ded = parseAmt(F.ded);
   for (const k of ["email", "address", "start", "tin4", "title", "mgr"]) if (String(F[k] || "").trim()) row[k] = String(F[k]).trim();
+  if (row.mgr === "__top"){ delete row.mgr; row.top = true; }
   if (F.inactive) row.inactive = true;
   const list = employees(), i = list.findIndex(x => x.id === row.id);
   if (i >= 0) list[i] = row; else list.push(row);
   books.employees = sortByName(list);
   P.form = null; P.msg = `Saved ${row.name}.`;
+  persist(); render();
+}
+/* Inactive and deleted employees. Anyone paid in a pay run is kept for their stubs and year-end totals: they can be made
+   inactive (left out of pay runs and the org chart) but not deleted. Their direct reports move up to their manager. */
+const empPaid = id => payRuns().some(e => e.pr.emps.some(r => r.id === id));
+function empReportsUp(x){
+  const kids = employees().filter(e => e.mgr === x.id);
+  for (const k of kids){ if (x.mgr && empById(x.mgr)){ k.mgr = x.mgr; delete k.top; } else { delete k.mgr; k.top = true; } }
+  return kids.length;
+}
+const empUpTo = x => x.mgr && empById(x.mgr) ? empById(x.mgr).name : "no one, at the top of the org chart";
+function empSetActive(id, on){
+  const x = empById(id); if (!x) return;
+  const P = payState(); let moved = 0;
+  if (on) delete x.inactive; else { x.inactive = true; moved = empReportsUp(x); }
+  if (P.form && P.form.id === id) P.form = null;
+  P.msg = on ? `${x.name} is active again.` : `${x.name} is inactive, so they’re left out of pay runs and the org chart.${moved ? ` ${plural(moved, "person who reported", "people who reported")} to them now report${moved === 1 ? "s" : ""} to ${empUpTo(x)}.` : ""}`;
+  persist(); render();
+}
+function empDelete(id){
+  const x = empById(id); if (!x || empPaid(id)) return;
+  const P = payState(), moved = empReportsUp(x);
+  books.employees = employees().filter(e => e.id !== id);
+  if (P.form && P.form.id === id) P.form = null;
+  P.msg = `Deleted ${x.name}.${moved ? ` ${plural(moved, "person who reported", "people who reported")} to them now report${moved === 1 ? "s" : ""} to ${empUpTo(x)}.` : ""}`;
   persist(); render();
 }
 /* Pay stubs */
@@ -295,8 +324,8 @@ function payEmpsHtml(P){
   const form = F ? `<section class="panel stack" id="emp-form"><h2>${F.id ? "Change employee" : "New employee"}</h2>
     <div class="fields hdr">
       <label class="wide"><span class="lbl">Name${REQ}</span><input data-pe="name" value="${esc(F.name)}"></label>
-      <label>Job title<input data-pe="title" value="${esc(F.title)}" placeholder="For example, Head roaster"></label>
-      <label>Reports to<select data-pe="mgr"><option value="">No one</option>${sortByName(employees().filter(x => x.id !== F.id && (!x.inactive || x.id === F.mgr))).map(x => `<option value="${x.id}" ${x.id === F.mgr ? "selected" : ""}>${esc(x.name)}${x.title ? `, ${esc(x.title)}` : ""}</option>`).join("")}</select></label>
+      <label><span class="lbl">Job title${REQ}</span><input data-pe="title" value="${esc(F.title)}" placeholder="For example, Head roaster"></label>
+      <label><span class="lbl">Reports to${REQ}</span><select data-pe="mgr"><option value="">Choose</option><option value="__top" ${F.mgr === "__top" ? "selected" : ""}>No one, top of the org chart</option>${sortByName(employees().filter(x => x.id !== F.id && (!x.inactive || x.id === F.mgr))).map(x => `<option value="${x.id}" ${x.id === F.mgr ? "selected" : ""}>${esc(x.name)}${x.title ? `, ${esc(x.title)}` : ""}</option>`).join("")}</select></label>
       <label>Paid<select data-pe="pay"><option value="hourly" ${F.pay === "hourly" ? "selected" : ""}>By the hour</option><option value="salary" ${F.pay === "salary" ? "selected" : ""}>Salary</option></select></label>
       <label><span class="lbl">${F.pay === "hourly" ? "Hourly rate" : "Yearly salary"}${REQ}</span><input class="amt" data-pe="rate" inputmode="decimal" value="${esc(F.rate)}"></label>
       <label><span class="lbl">How often${REQ}</span><select data-pe="freq">${Object.entries(PAY_FREQ).map(([k, v]) => `<option value="${k}" ${F.freq === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label>
@@ -315,9 +344,11 @@ function payEmpsHtml(P){
     <p class="hint" style="margin:0">Withholding is a flat percentage of gross pay. Work it out from the employee’s W-4 with IRS Publication 15-T, and from your state’s form. Other deductions, such as benefits or a retirement plan, are held in payroll liabilities until you pay them over. Only the last 4 digits of the SSN are kept.</p>
     <div class="form-foot"><span class="msg ${why ? "bad" : ""}" id="emp-msg">${esc(why)}</span><button class="btn" data-act="pay-emp-cancel">Cancel</button><button class="btn primary" data-act="pay-emp-save" id="emp-save" ${why ? "disabled" : ""}>Save</button></div>
   </section>` : "";
-  const table = list.length ? `<section class="panel"><div class="st-wrap"><table class="aging"><thead><tr><th class="l">Name</th><th class="l">Job title</th><th class="l">Reports to</th><th class="l">Pay</th><th class="l">How often</th><th class="amt">Federal %</th><th class="amt">State %</th><th class="l">Location</th><th>Status</th><th></th></tr></thead><tbody>
+  const table = list.length ? `<section class="panel"><p class="hint" style="margin:0 0 10px">From an employee’s ⋯ menu, make them inactive when they leave: they’re kept for their pay stubs and year-end totals but left out of pay runs and the org chart. Only employees who’ve never been paid can be deleted. Anyone who reported to them moves up to their manager.</p><div class="st-wrap"><table class="aging"><thead><tr><th class="l">Name</th><th class="l">Job title</th><th class="l">Reports to</th><th class="l">Pay</th><th class="l">How often</th><th class="amt">Federal %</th><th class="amt">State %</th><th class="l">Location</th><th>Status</th><th></th></tr></thead><tbody>
     ${list.map(e => `<tr><td class="l">${esc(e.name)}</td><td class="l">${esc(e.title || "")}</td><td class="l">${esc((empById(e.mgr) || {}).name || "")}</td><td class="l">${e.pay === "hourly" ? `${money(e.rate)} an hour` : `${money(e.rate)} a year`}</td><td class="l">${PAY_FREQ[e.freq || "biweekly"][0]}</td><td class="amt">${e.fed}</td><td class="amt">${e.st}</td><td class="l">${esc(dimLabel(locById(e.loc)))}</td>
-      <td>${e.inactive ? stPill("Inactive", "muted") : stPill("Active", "ok")}</td><td><button class="btn mini-btn" data-act="pay-emp-edit" data-id="${e.id}">Change</button></td></tr>`).join("")}</tbody></table></div></section>`
+      <td>${e.inactive ? stPill("Inactive", "muted") : stPill("Active", "ok")}</td><td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="pay-emp-edit" data-id="${e.id}">Change</button>`, [
+        e.inactive ? rmItem("pay-emp-on", e.id, "Make active") : rmItem("pay-emp-off", e.id, "Make inactive", `title="Leave them out of pay runs and the org chart"`),
+        empPaid(e.id) ? "" : rmItem("pay-emp-del", e.id, "Delete", "", "danger")], `More actions for ${e.name}`)}</td></tr>`).join("")}</tbody></table></div></section>`
     : F ? "" : `<section class="panel">${emptyState("No employees yet", "Add each employee with their pay, withholding and where their pay is charged.", `<button class="btn primary" data-act="pay-emp-new">New employee</button>`)}</section>`;
   const acctSel = (k, label, test) => `<label>${label}<select data-ps="${k}"><option value="">${k === "liab" || k === "wages" || k === "taxes" ? "Made on the first pay run" : "Choose"}</option>${postable().filter(test).map(a => `<option value="${a.id}" ${a.id === (payAcct(k) || {}).id ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select></label>`;
   const settings = `<section class="panel stack"><h2>Payroll settings</h2>
