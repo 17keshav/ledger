@@ -388,7 +388,10 @@ document.addEventListener("click", ev => {
   else if (act === "party") openParty(b.dataset.sub, b.dataset.id);
   else if (act === "prefill") prefill(b.dataset.sub, b.dataset.id, b.dataset.kind);
   else if (act === "addparty") addParty(b.dataset.sub);
-  else if (act === "delparty"){ if (!armed(b)) return; books.parties = books.parties.filter(p => p.id !== b.dataset.id); persist(); render(); }
+  else if (act === "delparty"){ if (!armed(b)) return; books.parties = books.parties.filter(p => p.id !== b.dataset.id); if (ui.pEdit && ui.pEdit.id === b.dataset.id) ui.pEdit = null; persist(); render(); }
+  else if (act === "party-edit"){ const p = partyById(b.dataset.id); if (!p) return; ui.partyMsg = null; ui.pEdit = {sub:b.dataset.sub, id:p.id, snap:JSON.parse(JSON.stringify(p))}; render(); const n = document.querySelector(`#party-edit [data-party="name"]`); if (n){ n.focus(); n.scrollIntoView({block:"nearest"}); } }
+  else if (act === "party-done"){ const p = ui.pEdit && partyById(ui.pEdit.id); ui.pEdit = null; if (p) ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`Saved ${p.name}.`}; render(); }
+  else if (act === "party-undo"){ const E = ui.pEdit, p = E && partyById(E.id); ui.pEdit = null; if (p){ for (const k of Object.keys(p)) delete p[k]; Object.assign(p, E.snap); ui.partyMsg = {sub:p.kind === "vendor" ? "ap" : "ar", text:`No changes kept for ${p.name}.`}; persist(); } render(); }
   else if (act === "addparty-inline"){
     const i = +b.dataset.i, line = ui.draft.lines[i], name = (line.np || "").trim(), sub = subOf(line.a);
     if (!name || !sub){ b.previousElementSibling.focus(); return; }

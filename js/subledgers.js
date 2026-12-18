@@ -122,19 +122,42 @@ function renderSub(sub){
 function renderParties(sub){
   const S = SUBS[sub], w = S.party.toLowerCase(), parties = partiesOf(S.kind);
   const used = new Set(); for (const e of books.entries) for (const l of e.lines) if (l.p) used.add(l.p);
-  const manage = parties.map(p => `<tr>
-      <td><input class="nm" data-party="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="Name of ${esc(p.name)}"></td>
-      <td class="amt"><input class="terms" inputmode="numeric" data-party="terms" data-id="${p.id}" value="${termsOk(p) ? p.terms : ""}" placeholder="None" aria-label="Payment terms for ${esc(p.name)}, in days"></td>
-      ${sub === "ar" && taxRates().length ? `<td><select data-party="tax" data-id="${p.id}" aria-label="Sales tax for ${esc(p.name)}"><option value="">Location default</option>${sortByName(taxRates()).map(r => `<option value="${r.id}" ${p.taxRate === r.id && !p.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${p.taxExempt ? "selected" : ""}>Exempt</option></select>
-        ${p.taxExempt ? `<input data-party="cert" data-id="${p.id}" value="${esc(p.taxCert || "")}" placeholder="Certificate no." style="margin-top:4px;width:100%" aria-label="Exemption certificate for ${esc(p.name)}">` : ""}</td>` : ""}
-      ${sub === "ar" ? `<td class="amt"><input class="terms" style="width:7em" inputmode="decimal" data-party="limit" data-id="${p.id}" value="${p.limit ? centsToInput(p.limit) : ""}" placeholder="None" aria-label="Credit limit for ${esc(p.name)}"></td>` : ""}
-      ${sub === "ar" ? `<td><select data-party="channel" data-id="${p.id}" aria-label="Sales channel for ${esc(p.name)}"><option value="">Wholesale</option><option value="retail" ${p.channel === "retail" ? "selected" : ""}>Retail</option></select></td>` : ""}
-      <td><input class="pc-email" type="email" data-party="email" data-id="${p.id}" value="${esc(p.email || "")}" placeholder="None" aria-label="Email for ${esc(p.name)}"></td>
-      <td><input class="pc-phone" type="tel" data-party="phone" data-id="${p.id}" value="${esc(p.phone || "")}" placeholder="None" aria-label="Phone for ${esc(p.name)}"></td>
-      <td><textarea class="pc-addr" rows="2" data-party="address" data-id="${p.id}" placeholder="None" aria-label="Address for ${esc(p.name)}">${esc(p.address || "")}</textarea></td>
-      ${sub === "ap" ? `<td class="t99-cell"><label class="inline"><input type="checkbox" data-party="t1099" data-id="${p.id}" ${p.t1099 ? "checked" : ""} aria-label="${esc(p.name)} gets a 1099"> 1099</label>${p.t1099 ? `<select data-party="f1099" data-id="${p.id}" aria-label="1099 form for ${esc(p.name)}"><option value="nec" ${p.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${p.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select><input data-party="tin" data-id="${p.id}" value="${esc(p.tin || "")}" placeholder="Tax ID (EIN or SSN)" autocomplete="off" aria-label="Tax ID for ${esc(p.name)}">` : ""}</td>` : ""}
-      ${cfPartyCells(p)}
-      <td>${used.has(p.id) ? "" : `<button class="x" data-act="delparty" data-id="${p.id}" aria-label="Delete ${esc(p.name)}">×</button>`}</td></tr>`).join("");
+  // Rows are read-only; Edit opens that one in a panel above the list (ui.pEdit {sub, id, snap}), saved as each field changes, and Cancel puts back the snapshot.
+  const E = ui.pEdit && ui.pEdit.sub === sub && partyById(ui.pEdit.id) ? ui.pEdit : null;
+  const ro = v => v ? esc(v) : `<span class="hint">–</span>`;
+  const viewRow = (p, on) => `<tr class="${on ? "p-editing" : ""}">
+      <td class="l"><b>${esc(p.name)}</b></td>
+      <td class="amt">${termsOk(p) ? p.terms : `<span class="hint">None</span>`}</td>
+      ${sub === "ar" && taxRates().length ? `<td>${p.taxExempt ? `Exempt${p.taxCert ? ` <span class="hint">${esc(p.taxCert)}</span>` : ""}` : rateById(p.taxRate) ? esc(rateById(p.taxRate).name) : `<span class="hint">Location default</span>`}</td>` : ""}
+      ${sub === "ar" ? `<td class="amt">${p.limit ? money(p.limit, false) : `<span class="hint">None</span>`}</td><td>${p.channel === "retail" ? "Retail" : "Wholesale"}</td>` : ""}
+      <td>${ro(p.email)}</td><td>${ro(p.phone)}</td><td class="pc-addr-ro">${p.address ? esc(p.address).replace(/\n/g, "<br>") : `<span class="hint">–</span>`}</td>
+      ${sub === "ap" ? `<td>${p.t1099 ? `${p.f1099 === "misc" ? "MISC" : "NEC"}${p.tin ? "" : ` <span class="hint">no tax ID</span>`}` : `<span class="hint">No</span>`}</td>` : ""}
+      ${cfList(p.kind).map(f => `<td>${ro(cfVal(p, f))}</td>`).join("")}
+      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="party-edit" data-sub="${sub}" data-id="${p.id}">Edit</button>`, [
+        rmItem("party", p.id, "Open ledger", `data-sub="${sub}"`), used.has(p.id) ? "" : rmItem("delparty", p.id, "Delete", "", "danger")], `More actions for ${p.name}`)}</td></tr>`;
+  // The one being edited opens in a panel above the list, so the table stays narrow and read-only.
+  const ep = E ? partyById(E.id) : null;
+  const editPanel = !ep ? "" : `<section class="panel stack" id="party-edit">
+    <div class="ent-head"><h2>Edit ${esc(ep.name)}</h2></div>
+    <p class="hint" style="margin:0">Each change saves as you make it. Cancel puts ${esc(ep.name)} back as it was when you chose Edit.</p>
+    <div class="fields hdr">
+      <label><span class="lbl">Name${REQ}</span><input data-party="name" data-id="${ep.id}" value="${esc(ep.name)}"></label>
+      <label>Terms (days)<input inputmode="numeric" data-party="terms" data-id="${ep.id}" value="${termsOk(ep) ? ep.terms : ""}" placeholder="None: due on the ${S.doc} date"></label>
+      ${sub === "ar" && taxRates().length ? `<label>Sales tax<select data-party="tax" data-id="${ep.id}"><option value="">Location default</option>${sortByName(taxRates()).map(r => `<option value="${r.id}" ${ep.taxRate === r.id && !ep.taxExempt ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="exempt" ${ep.taxExempt ? "selected" : ""}>Exempt</option></select></label>
+        ${ep.taxExempt ? `<label>Exemption certificate<input data-party="cert" data-id="${ep.id}" value="${esc(ep.taxCert || "")}" placeholder="Certificate no."></label>` : ""}` : ""}
+      ${sub === "ar" ? `<label>Credit limit<input inputmode="decimal" data-party="limit" data-id="${ep.id}" value="${ep.limit ? centsToInput(ep.limit) : ""}" placeholder="None"></label>
+        <label>Channel<select data-party="channel" data-id="${ep.id}"><option value="">Wholesale</option><option value="retail" ${ep.channel === "retail" ? "selected" : ""}>Retail</option></select></label>` : ""}
+      <label>Email<input type="email" data-party="email" data-id="${ep.id}" value="${esc(ep.email || "")}" placeholder="name@example.com"></label>
+      <label>Phone<input type="tel" data-party="phone" data-id="${ep.id}" value="${esc(ep.phone || "")}" placeholder="None"></label>
+      <label class="wide">Address<textarea rows="2" data-party="address" data-id="${ep.id}" placeholder="Street, city, state and ZIP code, on one or more lines">${esc(ep.address || "")}</textarea></label>
+      ${sub === "ap" ? `<label class="inline" style="align-self:end"><input type="checkbox" data-party="t1099" data-id="${ep.id}" ${ep.t1099 ? "checked" : ""}> Gets a 1099</label>
+        ${ep.t1099 ? `<label>1099 form<select data-party="f1099" data-id="${ep.id}"><option value="nec" ${ep.f1099 !== "misc" ? "selected" : ""}>NEC, services</option><option value="misc" ${ep.f1099 === "misc" ? "selected" : ""}>MISC, rent and other</option></select></label>
+          <label>Tax ID<input data-party="tin" data-id="${ep.id}" value="${esc(ep.tin || "")}" placeholder="EIN or SSN" autocomplete="off"></label>` : ""}` : ""}
+      ${cfList(ep.kind).map(f => `<label>${esc(f.name)}<input data-party="cf:${f.id}" data-id="${ep.id}" value="${esc(cfVal(ep, f))}" placeholder="None"></label>`).join("")}
+    </div>
+    <div class="form-foot"><button class="btn" data-act="party-undo">Cancel</button><button class="btn primary" data-act="party-done">Done</button></div>
+  </section>`;
+  const manage = parties.map(p => viewRow(p, E && E.id === p.id)).join("");
   const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
   return `<div class="sub-wrap">
     ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
@@ -151,9 +174,10 @@ function renderParties(sub){
       </div>
       ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
     </section>`}
+    ${editPanel}
     <section class="panel" id="party-list">
       <h2>${S.parties}</h2>
-      <p class="hint">Change names, payment terms and contact details. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
+      <p class="hint">Choose Edit on a row to change its name, payment terms or contact details; each change saves as you make it, and Cancel puts the row back as it was. Leave terms blank when ${S.doc}s are due on their ${S.doc} date. The address, email and phone print under the name on ${S.doc}s${sub === "ar" ? " and statements" : ""}. ${S.parties} with transactions can’t be deleted.</p>
       ${manage ? `<div class="st-wrap"><table class="accts parties"><thead><tr><th>Name</th><th class="amt">Terms (days)</th>${sub === "ar" && taxRates().length ? "<th>Sales tax</th>" : ""}${sub === "ar" ? `<th class="amt" title="New invoices warn when they would take the customer’s balance over this">Credit limit</th><th title="Which royalty rate their sales use: wholesale or retail">Channel</th>` : ""}<th>Email</th><th>Phone</th><th>Address</th>${sub === "ap" ? `<th title="Contractors and landlords you file a 1099 for">1099</th>` : ""}${cfPartyHead(S.kind)}<th></th></tr></thead><tbody>${manage}</tbody></table></div>` : `<p class="hint">No ${S.parties.toLowerCase()} yet. Add one at the top of this page.</p>`}
     </section>
   </div>`;

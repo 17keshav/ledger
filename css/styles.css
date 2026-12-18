@@ -113,6 +113,8 @@ tr.total td{font-weight:800;font-size:1.05rem;padding-top:14px !important}
 tr.total td.amt{border-top:1px solid var(--ink);border-bottom:3px double var(--ink)}
 .neg{color:var(--red)}
 button.acct{background:none;border:0;padding:0;text-align:left;cursor:pointer;color:inherit}
+#party-list tr.p-editing td{background:var(--hl)}
+#party-list td.pc-addr-ro{white-space:normal;min-width:12em;font-size:.88rem}
 button.age-link{text-align:right;font:inherit;border-bottom:1px dotted var(--muted)}
 button.age-link:hover,button.age-link:focus-visible{color:var(--accent);border-bottom-color:var(--accent)}
 button.acct:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
