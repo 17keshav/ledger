@@ -71,7 +71,8 @@ function docView(id){
   const V = docViewData(id); if (!V) return;
   ui.docView = id;
   const {e, DD, p} = V, B = brand(), acc = brandAcc(), pays = docPayments(V);
-  const extra = V.items ? [["sku", "SKU", ""], ["qty", "Qty", "amt"], ["price", "Unit price", "amt"]] : [];
+  // SKU, Qty and Unit price always show; lines without an item leave them blank.
+  const extra = [["sku", "SKU", ""], ["qty", "Qty", "amt"], ["price", "Unit price", "amt"]];
   const ship = V.ar && !V.credit ? partyShipLines(p) : [];
   const sum = (k, v, cls = "") => `<tr class="${cls}"><td>${esc(k)}</td><td class="amt">${curFmt(v)}</td></tr>`;
   const totals = [

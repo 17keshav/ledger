@@ -122,23 +122,23 @@ async function invoicePdfBlob(id){
   if (p) for (const [k, v] of cfPdfRows(p, p.kind)){ const ls = doc.splitTextToSize(pdfText(`${k}: ${v}`), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
   if (e.memo){ const ls = doc.splitTextToSize(pdfText(e.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + (cy > 137 ? 6 : 2)); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;
-  // With items: Description, SKU, Qty and Unit price before Amount; otherwise the description takes the room.
-  const cSku = M + 250, cQty = W - M - 150, cPrice = W - M - 75, descW = V.items ? cSku - M - 10 : W - 2*M - 90;
+  // Description, SKU, Qty and Unit price before Amount, always; lines without an item leave SKU, Qty and Unit price blank.
+  const cSku = M + 250, cQty = W - M - 150, cPrice = W - M - 75, descW = cSku - M - 10;
   const head = () => {
     doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(9);
     T("Description", M, y);
-    if (V.items){ T("SKU", cSku, y); T("Qty", cQty, y, {align:"right"}); T("Unit price", cPrice, y, {align:"right"}); }
+    T("SKU", cSku, y); T("Qty", cQty, y, {align:"right"}); T("Unit price", cPrice, y, {align:"right"});
     T("Amount", W - M, y, {align:"right"});
     doc.setFont("helvetica","normal"); y += 20;
   };
   head();
   for (const L of V.lines){
-    const amt = L.amt, desc = doc.splitTextToSize(pdfText(L.desc), descW), sku = V.items ? doc.splitTextToSize(pdfText(L.sku), cQty - cSku - 50) : [];
+    const amt = L.amt, desc = doc.splitTextToSize(pdfText(L.desc), descW), sku = doc.splitTextToSize(pdfText(L.sku), cQty - cSku - 50);
     const h = Math.max(desc.length, sku.length, 1) * 12;
     if (y + h > 700){ doc.addPage(); y = 72; head(); }
     doc.setTextColor(...ink); doc.text(desc, M, y);
-    if (V.items){ doc.setTextColor(...muted); doc.text(sku, cSku, y); doc.setTextColor(...ink); T(L.qty, cQty, y, {align:"right"}); T(L.price, cPrice, y, {align:"right"}); }
+    doc.setTextColor(...muted); doc.text(sku, cSku, y); doc.setTextColor(...ink); T(L.qty, cQty, y, {align:"right"}); T(L.price, cPrice, y, {align:"right"});
     doc.setTextColor(...ink); T(NF.format(amt/100), W - M, y, {align:"right"});
     y += h + 6; doc.setDrawColor(188, 210, 224); doc.line(M - 6, y - 12, W - M + 6, y - 12);
   }
