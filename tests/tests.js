@@ -1,0 +1,340 @@
+"use strict";
+/* ---------- Ledger tests ----------
+   Runs inside the app (runner.js adds this file to the app's frame), so it uses books, ui and the app's functions
+   directly. It loads the sample company and checks:
+   - the invariants in CLAUDE.md (entries balance, balance sheet balanced, stock at FIFO equals the inventory accounts,
+     subledgers agree with their control accounts, the health check finds no serious problems);
+   - the main flows (invoice, bill, payment, closed periods, the audit log, all-or-nothing imports, inactive customers,
+     unsaved work);
+   - every page draws without an error;
+   - Home (expense breakdown and its comparison, Recent entries, Hide amounts).
+   Tests run in order and later ones build on earlier ones (the payment pays the invoice the invoice test made).
+   Add a test with test("what it checks", () => { … }); throw (or use ok/eq) to fail. */
+(async () => {
+  const tests = [], errors = [];
+  const test = (name, fn) => tests.push({name, fn});
+  const ok = (cond, msg) => { if (!cond) throw new Error(msg || "check failed"); };
+  const eq = (got, want, msg) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${msg || "not equal"}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`); };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const until = async (cond, ms = 8000) => { const t0 = Date.now(); while (!cond()){ if (Date.now() - t0 > ms) throw new Error("timed out waiting"); await sleep(50); } };
+  const show = v => { ui.view = v; render(); return document.getElementById("main"); };
+  const mainText = () => document.getElementById("main").textContent;
+  window.addEventListener("error", e => errors.push(e.message));
+  window.addEventListener("unhandledrejection", e => errors.push(String(e.reason && e.reason.message || e.reason)));
+
+  // Helpers that work the numbers out another way than the app does.
+  const isCat = (a, t) => CATS[a.cat] && CATS[a.cat].t === t;
+  const sumBal = (bal, pred) => books.accounts.filter(a => !a.header && pred(a)).reduce((t, a) => t + (bal[a.id] || 0), 0);
+  const arBal = () => sumBal(balancesAt("9999-12-31"), a => a.sub === "ar");
+  const stockQ = (item, loc) => { const s = stockSums().get(item + "|" + loc); return s ? s.q : 0; };
+  const badChecks = () => hcChecks().filter(c => c.sev === "bad" && c.items.length).map(c => `${c.title}: ${c.items.length}`);
+  const customer = () => partiesOf("customer").find(p => !p.inactive && !partyGaps(p).length);
+  const vendor = () => partiesOf("vendor").find(p => !p.inactive && !partyGaps(p).length);
+  const state = {};
+
+  /* ---------- The sample company ---------- */
+  test("the sample company loads", async () => {
+    await until(() => document.querySelector('[data-act="sample"]'));
+    document.querySelector('[data-act="sample"]').click();
+    await until(() => books && books.entries.length > 50);
+    await sleep(300);
+    ok(books.accounts.length && books.parties.length, `accounts ${books.accounts.length}, parties ${books.parties.length}`);
+  });
+
+  /* ---------- Invariants ---------- */
+  test("every entry balances, in total and for each location", () => {
+    const bad = [];
+    for (const e of books.entries){
+      let t = 0; const byLoc = new Map();
+      for (const l of e.lines){ t += (l.d || 0) - (l.c || 0); byLoc.set(l.loc || "", (byLoc.get(l.loc || "") || 0) + (l.d || 0) - (l.c || 0)); }
+      if (t || [...byLoc.values()].some(v => v)) bad.push(e.no);
+    }
+    eq(bad, [], "entries that don't balance");
+  });
+  test("money is whole cents everywhere", () => {
+    const bad = books.entries.filter(e => e.lines.some(l => !Number.isInteger(l.d || 0) || !Number.isInteger(l.c || 0))).map(e => e.no);
+    eq(bad, [], "entries with fractions of a cent");
+  });
+  test("the trial balance balances", () => {
+    let d = 0, c = 0; for (const e of books.entries) for (const l of e.lines){ d += l.d || 0; c += l.c || 0; }
+    eq(d, c, "total debits and credits");
+  });
+  test("the balance sheet says Balanced", () => {
+    ui.loc = ""; ui.dept = ""; ui.cmp = "";
+    show("balance-sheet");
+    { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
+  });
+  test("stock at FIFO equals the inventory accounts", () => {
+    let v = 0; for (const s of stockSums().values()) v += s.v;
+    const inv = new Set(books.items.map(x => x.inv).filter(Boolean));
+    eq(v, sumBal(balancesAt("9999-12-31"), a => inv.has(a.id)), "stock value against the inventory accounts");
+  });
+  test("receivables and payables agree with their control accounts", () => {
+    const bal = balancesAt("9999-12-31");
+    for (const sub of ["ar", "ap"]){
+      const ctl = sumBal(bal, a => a.sub === sub);
+      const byParty = Object.values(subTxns(sub, "9999-12-31")).flat().reduce((t, x) => t + x.amt, 0);
+      eq(byParty, ctl, `${sub} subledger against its control accounts`);
+    }
+  });
+  test("the health check finds no serious problems", () => eq(badChecks(), [], "serious problems"));
+  test("invoice numbers are unique", () => {
+    const seen = new Set(), dup = [];
+    for (const e of books.entries) if (e.inv && e.inv.kind === "ar"){ if (seen.has(e.inv.no)) dup.push(e.inv.no); seen.add(e.inv.no); }
+    eq(dup, [], "repeated invoice numbers");
+  });
+
+  /* ---------- Invoices, bills and payments ---------- */
+  test("a bill for an item brings in stock at its cost", () => {
+    const v = vendor(), Df = invDefaults(); ok(v, "a vendor with every detail");
+    ok(Df.inv && Df.sales && Df.cogs, `default item accounts: ${JSON.stringify(Df)}`);
+    // The sample's Inventory account holds stock bought before it had items, so the test item gets an account of its own.
+    const base = acctById(Df.inv), ia = {...base, id:"a" + uid(), code:"11299", name:"Test inventory"};
+    books.accounts.push(ia); books.invDefaults.inv = ia.id; Df.inv = ia.id;
+    const x = {id:"i" + uid(), code:"TEST-SKU-1", name:"Test mug", cat:itemCatAdd("Test goods"), desc:"A mug made by the tests", lic:"non", wholesale:1200, price:2000, unit:"", reorder:null, inv:Df.inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(x); persist();
+    const D = newDoc("ap", v.id); D.no = "TEST-STOCK-1";
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:x.code, q:"10", p:"5.00"}];
+    const inv0 = sumBal(balancesAt("9999-12-31"), a => a.id === x.inv);
+    eq(docCheck(D).msg, "", "the bill form's message");
+    ui.doc = D; docSave(); ui.doc = null;
+    eq(stockQ(x.id, D.loc), 10, "stock on hand after the bill");
+    eq(sumBal(balancesAt("9999-12-31"), a => a.id === x.inv) - inv0, 5000, "inventory account went up by 50.00");
+    eq(badChecks(), [], "serious problems after the bill");
+    state.item = {id:x.id, loc:D.loc};
+  });
+  test("selecting a SKU opens the item to view, and Edit opens its fields", () => {
+    const x = itemById(state.item.id); show("inventory");
+    const open = document.createElement("button"); open.dataset.act = "item-open"; open.dataset.id = x.id; document.getElementById("main").appendChild(open); open.click();
+    const dlg = document.getElementById("ledger");
+    ok(dlg.open, "the item window isn't open");
+    eq(dlg.querySelectorAll("[data-item]").length, 0, "fields to type in while viewing");
+    ok(/Test mug/.test(dlg.querySelector(".item-view").textContent), "the view doesn't show the name");
+    dlg.querySelector('[data-act="item-edit"]').click();
+    const name = dlg.querySelector('[data-item="name"]'); ok(name, "Edit didn't open the fields");
+    name.value = "Test mug, blue"; name.dispatchEvent(new Event("change", {bubbles:true}));
+    eq(itemById(x.id).name, "Test mug, blue", "the name wasn't saved");
+    ok(document.querySelector('#ledger [data-item="name"]'), "the window left edit mode after a change");
+    document.querySelector('#ledger [data-act="item-view"]').click();
+    eq(document.querySelectorAll("#ledger [data-item]").length, 0, "fields still showing after Done");
+    ok(/Test mug, blue/.test(document.querySelector("#ledger .item-view").textContent), "the view doesn't show the new name");
+    open.click(); ok(!document.querySelector('#ledger [data-item="name"]'), "opening again didn't start in view");
+    closeDlg("#ledger"); open.remove(); show("home");
+  });
+  test("an invoice posts receivables, takes stock and keeps the books balanced", () => {
+    const p = customer(); ok(p, "a customer with every detail");
+    const withStock = [...stockSums().values()].filter(s => s.q >= 2 && s.v > 0 && itemById(s.item));
+    const stock = withStock.find(s => itemById(s.item).lic !== "lic") || withStock[0];
+    ok(stock, `an item with stock (${stockSums().size} item and location pairs)`);
+    const x = itemById(stock.item), D = newDoc("ar", p.id);
+    D.loc = stock.loc; D.lines = [{...blankDocLine({loc:stock.loc, dept:D.dept}), t:x.code, q:"1", p:"123.45"}];
+    const ar0 = arBal(), q0 = stockQ(x.id, stock.loc), n0 = books.entries.length, no = D.no;
+    const chk = docCheck(D); eq(chk.msg, "", "the invoice form's message");
+    ui.doc = D; docSave(); ui.doc = null;
+    eq(books.entries.length, n0 + 1, "entries added");
+    const e = books.entries.find(z => z.inv && z.inv.kind === "ar" && z.inv.no === no); ok(e, "the invoice is in the books");
+    eq(arBal() - ar0, chk.total, "receivables went up by the invoice total");
+    ok(chk.total >= 12345, "the total includes the line");
+    eq(stockQ(x.id, stock.loc), q0 - 1, "stock on hand");
+    const cogs = e.lines.filter(l => l.auto === "cogs").reduce((t, l) => t + l.d - l.c, 0);
+    if (x.id === state.item.id) eq(cogs, 500, "cost of sales at FIFO for one mug bought at 5.00");
+    eq(badChecks(), [], "serious problems after the invoice");
+    state.inv = {no, pid:p.id, total:chk.total, ar0, id:e.id};
+  });
+  test("the audit log records the invoice", () => {
+    const e = books.entries.find(z => z.id === state.inv.id);
+    ok(books.audit.some(r => r.k === "add" && r.id === e.id), "no add record for the invoice");
+  });
+  test("an invoice number already used is refused", () => {
+    const D = newDoc("ar", state.inv.pid); D.no = state.inv.no;
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:books.accounts.find(a => !a.header && isCat(a, "income")).id, q:"1", p:"10"}];
+    const n0 = books.entries.length; ui.doc = D; docSave(); ui.doc = null;
+    eq(books.entries.length, n0, "entries after saving a repeated number");
+  });
+  test("a customer that isn't in the books is an error, not a new customer", () => {
+    const D = newDoc("ar"); D.np = "Nobody Such Trading Co";
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:books.accounts.find(a => !a.header && isCat(a, "income")).id, q:"1", p:"10"}];
+    const n0 = books.parties.length, msg = docCheck(D).msg;
+    ok(msg, "no message for an unknown customer");
+    eq(books.parties.length, n0, "customers after the check");
+  });
+  test("receiving payment settles the invoice", () => {
+    const amt = (state.inv.total / 100).toFixed(2);
+    ui.cash = null; cashState("ar"); Object.assign(ui.cash, {pid:state.inv.pid, amount:amt, apply:{[state.inv.no]:amt}, loc:ui.cash.loc || books.locations[0].id, dept:ui.cash.dept || books.departments[0].id});
+    ok(ui.cash.bank, "a bank account for the payment");
+    eq(cashProblem(ui.cash, cashTotals(ui.cash)) || "", "", "the payment form's problem");
+    const n0 = books.entries.length; cashSave(); ui.cash = null;
+    eq(books.entries.length, n0 + 1, "entries after the payment");
+    eq(arBal(), state.inv.ar0, "receivables are back where they were");
+    const p = partyById(state.inv.pid), A = ageItems(subTxns("ar", "9999-12-31")[p.id] || [], p.terms, TODAY);
+    ok(A.items.some(i => i.no === state.inv.no), "the invoice isn't in the aging");
+    eq(A.open.filter(i => i.no === state.inv.no).length, 0, "the invoice is still open");
+    eq(badChecks(), [], "serious problems after the payment");
+  });
+  test("a bill posts payables, and a bill number is unique per vendor", () => {
+    const v = vendor(); ok(v, "a vendor with every detail");
+    const exp = books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub); ok(exp, "an expense account");
+    const mk = () => { const D = newDoc("ap", v.id); D.no = "TEST-BILL-1"; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:exp.id, q:"1", p:"250"}]; return D; };
+    const ap0 = sumBal(balancesAt("9999-12-31"), a => a.sub === "ap"), n0 = books.entries.length;
+    ui.doc = mk(); docSave(); ui.doc = null;
+    eq(books.entries.length, n0 + 1, "entries after the bill");
+    eq(sumBal(balancesAt("9999-12-31"), a => a.sub === "ap") - ap0, 25000, "payables went up by 250.00");
+    ui.doc = mk(); docSave(); ui.doc = null;
+    eq(books.entries.length, n0 + 1, "entries after the same bill number again");
+  });
+
+  /* ---------- Closed periods ---------- */
+  test("a change in a closed period is refused and put back", () => {
+    const first = books.entries[0], memo = first.memo;
+    books.lockDate = first.date; persist();
+    first.memo = "Changed by a test"; persist();
+    const again = books.entries.find(e => e.id === first.id);
+    eq(again.memo, memo, "the memo of an entry in the closed period");
+    books.lockDate = ""; persist();
+  });
+
+  /* ---------- Imports ---------- */
+  const HDR = ["Name", "Terms", "Email", "Channel", "Bill street", "Bill city", "Bill ZIP", "Bill country"];
+  const row = (n, email = "a@example.com") => [n, "30", email, "Wholesale", "1 Main St", "Springfield", "12345", "United States"];
+  test("a customer import with one bad row adds nothing", () => {
+    const n0 = books.parties.length;
+    imp = {type:"cust"}; piLoad([HDR, row("Test Import One"), row("Test Import Two", "")], "test.csv");
+    const R = piBuild();
+    ok(R.some(x => x.status === "bad"), "the row with no email isn't a problem");
+    piDo(); eq(books.parties.length, n0, "customers after a file with a problem");
+    closeDlg("#import"); imp = null;
+  });
+  test("a clean customer import adds every row", () => {
+    const n0 = books.parties.length;
+    imp = {type:"cust"}; piLoad([HDR, row("Test Import One"), row("Test Import Two")], "test.csv");
+    piDo(); eq(books.parties.length, n0 + 2, "customers after a clean file");
+    if (imp){ closeDlg("#import"); imp = null; }
+  });
+
+  /* ---------- Customers ---------- */
+  test("an inactive customer is left out of pickers but kept when already chosen", () => {
+    const p = books.parties.find(x => x.name === "Test Import One"); ok(p, "the imported customer");
+    p.inactive = true;
+    ok(!pickParties("customer").some(x => x.id === p.id), "inactive customer offered");
+    ok(pickParties("customer", p.id).some(x => x.id === p.id), "inactive customer dropped when already chosen");
+    delete p.inactive; persist();
+  });
+
+  /* ---------- Unsaved work ---------- */
+  test("an invoice being typed counts as unsaved work", () => {
+    ui.doc = newDoc("ar"); show("documents");
+    eq(unsavedList(), [], "unsaved work before typing");
+    ui.doc.memo = "Typed by a test";
+    ok(unsavedList().length, "typing isn't noticed");
+    ui.doc = null; show("home");
+  });
+
+  /* ---------- Every page ---------- */
+  test("every page draws without an error", () => {
+    const failed = [];
+    for (const v of Object.keys(VIEWS)){
+      const n = errors.length;
+      try { show(v); if (!document.getElementById("main").children.length) failed.push(`${v}: empty`); }
+      catch (e){ failed.push(`${v}: ${e.message}`); }
+      if (errors.length > n) failed.push(`${v}: ${errors.slice(n).join("; ")}`);
+    }
+    show("home");
+    eq(failed, [], "pages that failed");
+  });
+  test("search finds invoices", () => {
+    const r = gsResults(state.inv.no);
+    ok(r && (Array.isArray(r) ? r.length : Object.values(r).flat().length), "nothing found for " + state.inv.no);
+  });
+
+  /* ---------- Home ---------- */
+  const expBetween = (from, to) => {
+    const a = balancesAt(to), b = balancesAt(addDays(from, -1));
+    return books.accounts.filter(x => !x.header && isCat(x, "expense")).reduce((t, x) => t + (a[x.id] || 0) - (b[x.id] || 0), 0);
+  };
+  test("the expense breakdown totals match the general ledger for each period", () => {
+    for (const [k] of EXB_PERIODS){
+      const R = exbRange(k), D = exbData(R.from, R.to);
+      eq(D.total, expBetween(R.from, R.to), `${k}: expenses`);
+      for (const map of [D.byA, D.byD]){
+        const S = exbSlices(map, String);
+        ok(S.s.length <= 6, `${k}: more than six slices`);
+        eq(S.s.reduce((t, x) => t + x.v, 0) - S.credits, D.total, `${k}: slices less credits against the total`);
+        ok(S.s.every((x, i) => i === 0 || x.other || x.v <= S.s[i - 1].v), `${k}: slices aren't largest first`);
+      }
+    }
+  });
+  test("changes are worked out and written plainly", () => {
+    eq(exbChg(150, 100), "+50%"); eq(exbChg(75, 100), "−25%"); eq(exbChg(105, 100), "+5.0%");
+    eq(exbChg(100, 100), "0%"); eq(exbChg(100, 0), "New"); eq(exbChg(100, -5), "New"); eq(exbChg(100, null), "");
+  });
+  test("the comparison dates match day for day", () => {
+    const cur = monthAt(TODAY), prev = monthAt(addDays(cur.m.start, -1)).m;
+    const R = exbCmpRange("this", "prev");
+    eq(R.from, prev.start, "previous period start");
+    eq(daysBetween(R.from, R.to), Math.min(daysBetween(cur.m.start, TODAY), daysBetween(prev.start, prev.end)), "days compared");
+    const L = exbCmpRange("last", "prev"), before = monthAt(addDays(prev.start, -1)).m;
+    eq([L.from, L.to], [before.start, before.end], "last period against the one before");
+    const ly = fiscalYearOf(addDays(cur.fy.start, -1)), Y = exbCmpRange("ytd", "yoy");
+    eq(Y.from, ly.start, "last year's start");
+    eq(exbCmpKey("ytd"), "yoy", "year to date compares with last year");
+    eq(exbCmpRange("this", ""), null, "no comparison");
+  });
+  test("the comparison adds each slice's change to Home", () => {
+    ui.exbPer = "last"; ui.exbCmp = "prev"; show("home");
+    const R = exbCmpRange("last", "prev"), C = exbData(R.from, R.to), cells = document.querySelectorAll("#exb-a .exb-c");
+    if (C.total > 0){
+      const P = exbRange("last"), S = exbSlices(exbData(P.from, P.to).byA, String, C.byA);
+      eq(cells.length, S.s.length, "change cells");
+      S.s.forEach((x, i) => eq(cells[i].textContent, exbChg(x.v, x.c), `change for slice ${i + 1}`));
+      ok(/previous period/.test(document.querySelector(".exb-head .hint").textContent), "the heading doesn't name the comparison");
+    } else {
+      eq(cells.length, 0, "change cells with nothing to compare");
+      ok(/to compare with/.test(document.querySelector(".exb-head .hint").textContent), "the heading doesn't say there's nothing to compare");
+    }
+    const sel = document.querySelector("[data-exb-cmp]"); sel.value = ""; sel.dispatchEvent(new Event("change", {bubbles:true}));
+    eq(document.querySelectorAll(".exb-c").length, 0, "change cells with Compare with Nothing");
+    ui.exbPer = "ytd"; show("home");
+    ok(![...document.querySelectorAll("[data-exb-cmp] option")].some(o => o.value === "prev"), "year to date offers Previous period");
+    ui.exbPer = "this"; ui.exbCmp = null; show("home");
+  });
+  test("selecting an account opens its general ledger for the period", async () => {
+    const b = document.querySelector('#exb-a [data-act="exb-gl"]'); ok(b, "an account row");
+    b.click(); await until(() => ui.view === "general-ledger", 3000).catch(() => {}); eq(ui.view, "general-ledger", "page opened"); eq(ui.gl.ids, [b.dataset.id], "account shown");
+    show("home");
+  });
+  test("Recent entries folds and starts closed", () => {
+    const d = document.querySelector('details[data-fold="home-recent"]'); ok(d, "the fold");
+    ok(!d.open, "Recent entries starts open");
+  });
+  test("Hide amounts blurs every figure and comes back", () => {
+    document.querySelector('[data-act="home-priv"]').click();
+    ok(document.querySelector(".home.private"), "Home isn't marked private");
+    for (const s of [".kpi-v", ".exb-v", ".exb-donut", ".hc-bars"]){
+      const el = document.querySelector(s); if (el) ok(getComputedStyle(el).filter.includes("blur"), `${s} isn't blurred`);
+    }
+    eq(document.querySelectorAll(".exb-arc title").length, 0, "slice tooltips while hidden");
+    eq(localStorage.getItem("ledger-hide-amounts"), "1", "the choice isn't remembered");
+    document.querySelector('[data-act="home-priv"]').click();
+    ok(!document.querySelector(".home.private"), "amounts still hidden");
+    ok(document.querySelectorAll(".exb-arc title").length > 0, "slice tooltips didn't come back");
+  });
+
+  /* ---------- After everything ---------- */
+  test("the books still balance and stay healthy after all of the above", () => {
+    show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
+    eq(badChecks(), [], "serious problems");
+    show("home");
+  });
+
+  const lines = []; let failed = 0;
+  for (const t of tests){
+    const n = errors.length;
+    try {
+      await t.fn();
+      if (errors.length > n) throw new Error("page error: " + errors.slice(n).join("; "));
+      lines.push("PASS  " + t.name);
+    } catch (e){ failed++; lines.push("FAIL  " + t.name + "\n      " + (e && e.message || e)); }
+  }
+  if (parent && parent.reportTests) parent.reportTests(lines, failed, tests.length);
+  else console.log(lines.join("\n"));
+})();

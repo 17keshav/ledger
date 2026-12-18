@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledger tests</title>
+<style>
+  body{font:14px/1.45 system-ui,sans-serif;margin:20px;color:#1b2a22}
+  #state{font-weight:600}
+  #results{background:#f4f7f5;border:1px solid #d6dfda;border-radius:6px;padding:12px;white-space:pre-wrap}
+  iframe{width:1280px;height:800px;border:1px solid #d6dfda;border-radius:6px;margin-top:12px}
+</style>
+</head>
+<body>
+<h1>Ledger tests</h1>
+<p id="state">Starting…</p>
+<pre id="results"></pre>
+<iframe id="app" title="The app under test"></iframe>
+<script src="runner.js"></script>
+</body>
+</html>
