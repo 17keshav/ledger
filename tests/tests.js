@@ -126,12 +126,30 @@
   });
   test("the Items table shows category, collection and licensor columns", () => {
     invState().tab = "items"; show("inventory");
-    const heads = [...document.querySelectorAll("#main table.aging thead th")].map(th => th.textContent.trim());
+    const heads = [...document.querySelectorAll("#main table.aging thead th")].map(th => th.textContent.replace(/[↑↓↕]/g, "").trim());
     ok(["Category", "Collection", "Licensor"].every(h => heads.includes(h)), "columns: " + heads.join(", "));
     const row = [...document.querySelectorAll("#main table.aging tbody tr")].find(tr => /TEST-SKU-1/.test(tr.textContent));
     const cell = h => row.children[heads.indexOf(h)].textContent.trim();
     eq([cell("Category"), cell("Collection"), cell("Licensor")], ["Test goods", "Test line", "Non-licensed"], "the test item's cells");
     show("home");
+  });
+  test("the Items table sorts by any column and reverses", () => {
+    const Df = invDefaults();
+    items().push({id:"i" + uid(), code:"TEST-SKU-0", name:"Aardvark bowl", cat:"Test goods", coll:"Test line", desc:"A bowl", lic:"non", wholesale:900, price:1500, inv:Df.inv, sales:Df.sales, cogs:Df.cogs});
+    persist(); invState().tab = "items"; invState().sort = ""; invState().desc = false; show("inventory");
+    const col = h => { const heads = [...document.querySelectorAll("#main table.aging thead th")].map(t => t.textContent.replace(/[↑↓↕]/g, "").trim()); const i = heads.indexOf(h);
+      return [...document.querySelectorAll("#main table.aging tbody tr")].map(tr => tr.children[i].textContent.trim()); };
+    const click = k => document.querySelector(`#main [data-act="item-sort"][data-k="${k}"]`).click();
+    eq(col("SKU"), [...col("SKU")].sort((a, b) => a.localeCompare(b, undefined, {numeric:true})), "SKU order at first");
+    click("name"); eq(col("Name")[0], "Aardvark bowl", "first by name");
+    ok(document.querySelector('#main th[aria-sort="ascending"] [data-k="name"]'), "Name isn't marked ascending");
+    click("name"); eq(col("Name").slice(-1)[0], "Aardvark bowl", "last by name, reversed");
+    click("q"); const q = col("On hand").map(v => parseFloat(v.replace(/,/g, "")) || 0);
+    eq(q, [...q].sort((a, b) => b - a), "On hand, largest first");
+    ok(document.querySelector('#main th[aria-sort="descending"] [data-k="q"]'), "On hand isn't marked descending");
+    click("q"); const q2 = col("On hand").map(v => parseFloat(v.replace(/,/g, "")) || 0);
+    eq(q2, [...q2].sort((a, b) => a - b), "On hand, smallest first");
+    invState().sort = ""; invState().desc = false; show("home");
   });
   test("a new item needs a collection", () => {
     invState().tab = "items"; foSet("item", true); show("inventory");

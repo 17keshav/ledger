@@ -175,20 +175,42 @@ const isInvAcct = a => CATS[a.cat].t === "asset" && !a.sub && !a.ic && baseCat(a
 const isSalesAcct = a => CATS[a.cat].t === "income";
 const isCogsAcct = a => CATS[a.cat].t === "expense";
 function itemMatches(x, q){ return !q || [x.code, x.name, x.barcode, x.cat, x.coll, x.licensor, x.desc].some(v => keyOf(v).includes(q)); }
+/* The Items table sorts by any column (S.sort, S.desc): select a heading to sort by it, again to reverse. Text sorts A to Z
+   first, numbers largest first; blanks go last either way, and ties fall back to SKU. */
+const ITEM_COLS = [
+  ["code", "SKU", "t", x => x.code], ["name", "Name", "t", x => x.name], ["cat", "Category", "t", x => x.cat], ["coll", "Collection", "t", x => x.coll],
+  ["licensor", "Licensor", "t", x => x.lic === "lic" ? x.licensor : ""], ["unit", "Unit", "t", x => x.unit],
+  ["q", "On hand", "n", (x, s) => s.q], ["ord", "On order", "n", (x, s, o) => o || null], ["v", "Value", "n", (x, s) => s.v],
+  ["uc", "Unit cost", "n", (x, s) => s.q ? unitCost(s.v, s.q) : null], ["wholesale", "Wholesale", "n", x => x.wholesale || null], ["price", "MSRP", "n", x => x.price || null],
+  ["mg", "Margin", "n", (x, s) => itemMargin(x, s, x.wholesale)], ["reorder", "Reorder at", "n", x => x.reorder],
+];
+function itemsSorted(list, stock, onOrd, S){
+  const col = ITEM_COLS.find(c => c[0] === S.sort) || ITEM_COLS[0], [, , type, get] = col;
+  const val = x => { const v = get(x, stock.get(x.id) || {q:0, v:0}, onOrd.get(x.id)); return v === "" || v == null || (type === "n" && isNaN(v)) ? null : v; };
+  const dir = (type === "n" ? -1 : 1) * (S.desc ? -1 : 1);
+  return list.map(x => ({x, v:val(x)})).sort((a, b) => {
+    if (a.v === null || b.v === null) return a.v === b.v ? byCodeStr(a.x, b.x) : a.v === null ? 1 : -1;
+    const c = type === "n" ? a.v - b.v : nameCmp(String(a.v), String(b.v));
+    return c ? c * dir : byCodeStr(a.x, b.x);
+  }).map(r => r.x);
+}
 function invItemsView(){
   const S = invState(), D = invDefaults(), stock = stockByItem(), q = keyOf(S.q);
-  const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr), shown = list.slice(0, S.shown);
   const onOrd = ordOnOrder();
+  const list = itemsSorted(items().filter(x => itemMatches(x, q)), stock, onOrd, S), shown = list.slice(0, S.shown);
+  const sortCol = (ITEM_COLS.find(c => c[0] === S.sort) || ITEM_COLS[0])[0];
+  const th = ([k, label, type]) => { const on = k === sortCol, up = on && ((type === "n") === !!S.desc);
+    return `<th class="${type === "t" ? "l" : ""}" ${on ? `aria-sort="${up ? "ascending" : "descending"}"` : ""}${k === "mg" ? ` title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)"` : ""}><button class="th-sort${on ? " on" : ""}" data-act="item-sort" data-k="${k}">${label}<span class="th-arrow" aria-hidden="true">${on ? (up ? "↑" : "↓") : "↕"}</span></button></th>`; };
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
-    return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${licBadge(x)}</td>
+    return `<tr><td class="l" style="white-space:nowrap"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${licBadge(x)}</td>
       <td class="l">${roNone(x.cat, "–")}</td><td class="l">${roNone(x.coll, "–")}</td><td class="l">${x.lic === "lic" ? roNone(x.licensor, "–") : `<span class="hint">Non-licensed</span>`}</td>
       <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
   const listHtml = `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode, category, collection or licensor" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
-      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select a SKU to see the item, its stock by location and its history; Edit there changes it. A quantity in red is at or below the reorder point. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:1000px"><thead><tr><th class="l">SKU</th><th class="l">Name</th><th class="l">Category</th><th class="l">Collection</th><th class="l">Licensor</th><th class="l">Unit</th><th>On hand</th><th>On order</th><th>Value</th><th>Unit cost</th><th>Wholesale</th><th>MSRP</th><th title="Gross margin at the wholesale price, over the unit cost (or the last purchase cost when none is on hand)">Margin</th><th>Reorder at</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select a SKU to see the item, its stock by location and its history; Edit there changes it. A quantity in red is at or below the reorder point. Select a column heading to sort by it, and again to reverse. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:1000px"><thead><tr>${ITEM_COLS.map(th).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : q ? `<p class="hint">No items match that search.</p>` : emptyState("No items yet", "Add the products you buy and sell to track stock, costs and margins.", `<button class="btn primary" data-act="item-new">New item</button><label class="btn">Import from CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>`)}
     </section>`;

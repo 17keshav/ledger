@@ -300,6 +300,7 @@ document.addEventListener("click", ev => {
   else if (act === "cash-auto"){ cashAuto(); render(); }
   else if (act === "cash-clear"){ ui.cash.apply = {}; render(); }
   else if (act === "cash-save") cashSave();
+  else if (act === "item-sort"){ const S = invState(), k = b.dataset.k; if ((S.sort || "code") === k) S.desc = !S.desc; else { S.sort = k; S.desc = false; } render(); const f = document.querySelector(`#main [data-act="item-sort"][data-k="${k}"]`); if (f) f.focus(); }
   else if (act === "inv-tab"){ const S = invState(); S.tab = b.dataset.v; S.msg = ""; S.done = ""; S.shown = 200; render(); }
   else if (act === "inv-more"){ invState().shown += 500; render(); }
   else if (act === "item-edit"){ ui.itemEdit = b.dataset.id; ui.itemMsg = ""; openItem(b.dataset.id); const f = document.querySelector('#ledger [data-item="code"]'); if (f) f.focus(); }
