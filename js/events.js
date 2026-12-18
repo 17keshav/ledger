@@ -47,6 +47,10 @@ document.addEventListener("click", ev => {
   if (act === "pp-cancel"){ ui.pp = null; render(); return; }
   if (act === "pp-save"){ ppSave(); return; }
   if (act === "rat-csv"){ ratCsv(); return; }
+  if (act === "rat-pick"){ ratPick(b.dataset.k, +b.dataset.i); return; }
+  if (act === "rat-step"){ if (ui.rat){ ui.rat.i += +b.dataset.v; render(); } return; }
+  if (act === "rat-close"){ ui.rat = null; render(); return; }
+  if (act === "rat-gl"){ ratGl(b.dataset.id, b.dataset.from, b.dataset.to); return; }
   if (act === "ver-save"){ verSaveNow(); return; }
   if (act === "ver-cmp"){ verCompare(b.dataset.id); return; }
   if (act === "ver-close"){ verState().sel = null; render(); return; }
@@ -441,6 +445,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.ppPick || (t.dataset.pp && t.dataset.pp !== "amt" && t.dataset.pp !== "memo")){ ppInput(t, false); return; }
   if (t.dataset.wo && t.dataset.wo !== "amt" && t.dataset.wo !== "memo"){ woInput(t); return; }
   if (t.dataset.p === "basis"){ ui.basis = t.value; render(); return; }
+  if (t.dataset.rat === "k" && ui.rat){ ui.rat.k = t.value; render(); return; }
   if (t.dataset.rec === "date" && ui.rec){ ui.rec.date = t.value; ui.rec.msg = null; render(); return; }
   if (t.dataset.cl === "end" && ui.close){ ui.close.end = t.value; ui.close.msg = null; render(); return; }
   if (t.dataset.fa === "cat" && ui.faForm){ ui.faForm.cat = t.value; faApplyCat(); render(); return; }
