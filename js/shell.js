@@ -27,6 +27,11 @@ function pageSub(view, sub){
   if (!sub) return;
   if (view === "documents" && DOC_KINDS[sub]){ ui.docFilter = sub; ui.docShown = 50; }
   else if (view === "orders" && ORD[sub]) ordState().tab = sub;
+  else if (view === "receivables" || view === "payables") ui.subView = {...(ui.subView || {}), [view === "receivables" ? "ar" : "ap"]:sub};
+  else if (view === "bank-import") ui.bankTab = sub === "import" ? "" : sub;
+  else if (view === "fixed-assets") ui.faTab = sub;
+  else if (view === "inventory"){ const S = invState(); S.tab = sub; S.msg = ""; S.done = ""; }
+  else if (view === "payroll"){ const P = payState(); P.tab = sub; P.msg = ""; }
 }
 function tabMenuHtml(m, here){
   const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), favs = favReports();
@@ -458,7 +463,7 @@ function renderHub(hub){
       <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(pageName(k))}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(pageDesc(k))}</span></button>
       <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(pageName(k))} ${favs.includes(k) ? "from" : "to"} Favourites" title="${favs.includes(k) ? "Remove from favourites" : "Add to favourites"}">${favStar(favs.includes(k))}</button></div>`;
   return `<div class="stack">
-    ${!groups.length ? emptyState("No favourites yet", "Star a page on the Create, Reports or Settings pages to keep it here, and on Home.", `<button class="btn" data-act="go" data-view="reports">Go to Reports</button>`) : `
+    ${!groups.length ? emptyState("No favourites yet", "Star a page on any page of cards, such as Create, Reports, Receivables or Inventory, to keep it here and on Home.", `<button class="btn" data-act="go" data-view="reports">Go to Reports</button>`) : `
     <label class="rep-search"><span class="lbl">Find a page</span><input type="search" data-rep-search placeholder="${hub === "reports" ? "Search by name or what it shows, such as margin or stock" : "Search by name or what it’s for"}" autocomplete="off"></label>
     ${groups.map(G => `<section class="rep-group">${G.label ? `<h2>${esc(G.label)}</h2>` : ""}<div class="rep-grid">${G.views.map(card).join("")}</div></section>`).join("")}
     <p class="hint rep-none" hidden>Nothing matches. Try another word.</p>`}

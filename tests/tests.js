@@ -279,6 +279,35 @@
     show("home");
     eq(failed, [], "pages that failed");
   });
+  test("each module opens on a page of cards, and a card opens the module on that tab", async () => {
+    const mods = [["receivables-home", "receivables", () => ui.subView.ar], ["payables-home", "payables", () => ui.subView.ap], ["bank-home", "bank-import", () => ui.bankTab || "import"],
+      ["fixed-assets-home", "fixed-assets", () => ui.faTab], ["inventory-home", "inventory", () => invState().tab], ["payroll-home", "payroll", () => payState().tab]];
+    for (const [hub, view, tabNow] of mods){
+      const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === hub);
+      ok(side, `no sidebar item for ${hub}`);
+      side.click(); await until(() => ui.view === hub, 3000);
+      const cards = [...document.querySelectorAll("#main .rep-open")];
+      const want = HUB_OF[hub].flatMap(G => G.views);
+      eq(cards.map(c => c.dataset.view).sort(), [...want].sort(), `${hub} cards`);
+      for (const k of want){
+        const card = [...document.querySelectorAll("#main .rep-open")].find(c => c.dataset.view === k);
+        card.click(); await until(() => ui.view === view, 3000);
+        eq(tabNow(), k.split(":")[1], `${k} opened on the wrong tab`);
+        const on = document.querySelector("#main .sub-tabs .btn.on"); ok(on, `${k}: no tab marked`);
+        const crumb = document.querySelector("#main .page-crumb"); ok(crumb && crumb.dataset.view === hub, `${k}: no link back to ${hub}`);
+        ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === hub).getAttribute("aria-current") === "page", `${k}: sidebar item not marked`);
+        crumb.click(); await until(() => ui.view === hub, 3000);
+      }
+    }
+    eq(VIEWS["bank-import"], "Bank", "the bank page's name");
+    ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Bank"), "the sidebar doesn't say Bank");
+    show("home");
+  });
+  test("a module page can be starred as a favourite", () => {
+    favToggle("inventory:reorder"); show("favourites");
+    ok([...document.querySelectorAll("#main .rep-open")].some(c => c.dataset.view === "inventory:reorder"), "Reorder isn't on Favourites");
+    favToggle("inventory:reorder"); show("home");
+  });
   test("search finds invoices", () => {
     const r = gsResults(state.inv.no);
     ok(r && (Array.isArray(r) ? r.length : Object.values(r).flat().length), "nothing found for " + state.inv.no);
