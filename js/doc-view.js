@@ -16,19 +16,22 @@ function docViewData(id){
   const rowNow = rowAll ? invoiceList(kind, e.date > TODAY ? e.date : TODAY).find(r => r.e.id === e.id) : null;
   const row = rowAll ? {...(rowNow || rowAll), open} : null;
   const title = sr ? "Sales receipt" : credit ? (ar ? "Credit note" : "Vendor credit") : ar ? "Invoice" : "Vendor bill";
-  const meta = sr ? [["Receipt no.", DD.no], ["Date", fmtDate(e.date)], ["Paid by", e.sr.m || "Paid in full"], ["Entry", e.no]] : credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"], ["Entry", e.no]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsOk(p) ? `Net ${p.terms} days` : "Due on receipt"], ["Entry", e.no]];
-  if (!brandCols().entry) meta.pop();
+  // The journal entry number stays off invoices and bills; a PO number shows when there is one.
+  const meta = sr ? [["Receipt no.", DD.no], ["Date", fmtDate(e.date)], ["Paid by", e.sr.m || "Paid in full"]] : credit ? [[ar ? "Credit note no." : "Vendor credit no.", DD.no], ["Date", fmtDate(e.date)], ["Applies to", (ctl.find(l => l.inv) || {}).inv || "Account balance"]] : [[ar ? "Invoice no." : "Bill no.", e.inv.no], [ar ? "Invoice date" : "Bill date", fmtDate(e.date)], ["Due date", e.inv.due ? fmtDate(e.inv.due) : "On receipt"], ["Terms", termsText(p)]];
+  if (e.po) meta.push(["PO number", e.po]);
   meta.push(...cfPdfRows(e, "doc"));
   const partyLbl = sr ? "Sold to" : ar ? (credit ? "Credit to" : "Bill to") : "Vendor";
   const lines = body.map(l => {
     const a = acctById(l.a), amt = amtOf(l);
     const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
-    return {desc:it ? `${it.code} ${it.name}, ${fmtQty(iq)} ${it.unit || ""} at ${NF.format(Math.abs(amt) / iq / 100)}` : (l.m || e.memo || (a ? a.name : "")),
-      acct:a ? `${a.code} ${a.name}` : "", loc:dimLabel(locById(l.loc)), dept:dimLabel(deptById(l.dept)), amt};
+    // Invoices and bills show the item's SKU, quantity and unit price; accounts, locations and departments stay off them.
+    return it ? {desc:it.name, sku:it.code, qty:`${fmtQty(iq)}${it.unit ? " " + it.unit : ""}`, price:NF.format(amt / iq / 100), amt}
+      : {desc:l.m || e.memo || (a ? a.name : ""), sku:"", qty:"", price:"", amt};
   });
+  const items = lines.some(l => l.sku);
   const byRate = new Map(); for (const l of e.lines.filter(l => l.tx)){ const r = rateById(l.tx.r), k = r ? r.name : "Sales tax"; byRate.set(k, (byRate.get(k) || 0) + Math.abs(l.c - l.d)); }
   const taxes = [...byRate], tt = taxes.reduce((x, t) => x + t[1], 0);
-  return {e, DD, kind, S, ar, credit, sr, p, total, row, open, title, meta, partyLbl, lines, taxes, tt};
+  return {e, DD, kind, S, ar, credit, sr, p, total, row, open, title, meta, partyLbl, lines, items, taxes, tt};
 }
 // Payments, credits, write-offs and reversals applied to an invoice or bill: lines on its control account naming it.
 function docPayments(V){
@@ -67,8 +70,8 @@ function docViewActions(V){
 function docView(id){
   const V = docViewData(id); if (!V) return;
   ui.docView = id;
-  const {e, DD, p} = V, show = brandCols(), B = brand(), acc = brandAcc(), pays = docPayments(V);
-  const extra = [["acct", "Account"], ["loc", "Location"], ["dept", "Department"]].filter(c => show[c[0]]);
+  const {e, DD, p} = V, B = brand(), acc = brandAcc(), pays = docPayments(V);
+  const extra = V.items ? [["sku", "SKU", ""], ["qty", "Qty", "amt"], ["price", "Unit price", "amt"]] : [];
   const ship = V.ar && !V.credit ? partyShipLines(p) : [];
   const sum = (k, v, cls = "") => `<tr class="${cls}"><td>${esc(k)}</td><td class="amt">${curFmt(v)}</td></tr>`;
   const totals = [
@@ -83,8 +86,8 @@ function docView(id){
         ${e.memo ? `<div class="dp-memo">${esc(e.memo)}</div>` : ""}</div>
       <table class="dp-meta"><tbody>${V.meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="amt">${esc(v)}</td></tr>`).join("")}</tbody></table>
     </div>
-    <table class="dp-lines"><thead><tr><th>Description</th>${extra.map(c => `<th>${c[1]}</th>`).join("")}<th class="amt">Amount</th></tr></thead>
-      <tbody>${V.lines.map(l => `<tr><td>${esc(l.desc)}</td>${extra.map(c => `<td class="dp-m">${esc(l[c[0]])}</td>`).join("")}<td class="amt">${NF.format(l.amt / 100)}</td></tr>`).join("") || `<tr><td colspan="${extra.length + 2}" class="dp-m">No lines</td></tr>`}</tbody></table>
+    <table class="dp-lines"><thead><tr><th>Description</th>${extra.map(c => `<th class="${c[2]}">${c[1]}</th>`).join("")}<th class="amt">Amount</th></tr></thead>
+      <tbody>${V.lines.map(l => `<tr><td>${esc(l.desc)}</td>${extra.map(c => `<td class="${c[2]}${c[0] === "sku" ? " dp-m" : ""}">${esc(l[c[0]])}</td>`).join("")}<td class="amt">${NF.format(l.amt / 100)}</td></tr>`).join("") || `<tr><td colspan="${extra.length + 2}" class="dp-m">No lines</td></tr>`}</tbody></table>
     <table class="dp-tot"><tbody>${totals}</tbody></table>
     ${String(B.note || "").trim() ? `<p class="dp-note">${esc(B.note)}</p>` : ""}
   </div>`;

@@ -122,24 +122,23 @@ async function invoicePdfBlob(id){
   if (p) for (const [k, v] of cfPdfRows(p, p.kind)){ const ls = doc.splitTextToSize(pdfText(`${k}: ${v}`), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
   if (e.memo){ const ls = doc.splitTextToSize(pdfText(e.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + (cy > 137 ? 6 : 2)); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;
-  // Account, location and department columns can be hidden (Settings, Company, Invoice styling); the description takes their room.
-  const extra = [["acct", "Account", 120], ["loc", "Location", 92], ["dept", "Department", 70]].filter(c => show[c[0]]), xs = {};
-  let cx = M + 454; for (const c of [...extra].reverse()){ cx -= c[2]; xs[c[0]] = cx; }
-  const descW = cx - M - 10;
+  // With items: Description, SKU, Qty and Unit price before Amount; otherwise the description takes the room.
+  const cSku = M + 250, cQty = W - M - 150, cPrice = W - M - 75, descW = V.items ? cSku - M - 10 : W - 2*M - 90;
   const head = () => {
     doc.setFillColor(...brandTint()); doc.rect(M - 6, y - 13, W - 2*M + 12, 20, "F");
     doc.setTextColor(...ink); doc.setFont("helvetica","bold"); doc.setFontSize(9);
-    T("Description", M, y); for (const c of extra) T(c[1], xs[c[0]], y); T("Amount", W - M, y, {align:"right"});
+    T("Description", M, y);
+    if (V.items){ T("SKU", cSku, y); T("Qty", cQty, y, {align:"right"}); T("Unit price", cPrice, y, {align:"right"}); }
+    T("Amount", W - M, y, {align:"right"});
     doc.setFont("helvetica","normal"); y += 20;
   };
   head();
   for (const L of V.lines){
-    const amt = L.amt, desc = doc.splitTextToSize(pdfText(L.desc), descW);
-    const parts = extra.map(c => [xs[c[0]], doc.splitTextToSize(pdfText(L[c[0]]), c[2] - 8)]);
-    const h = Math.max(desc.length, ...parts.map(x => x[1].length)) * 12;
+    const amt = L.amt, desc = doc.splitTextToSize(pdfText(L.desc), descW), sku = V.items ? doc.splitTextToSize(pdfText(L.sku), cQty - cSku - 50) : [];
+    const h = Math.max(desc.length, sku.length, 1) * 12;
     if (y + h > 700){ doc.addPage(); y = 72; head(); }
-    doc.setTextColor(...ink); doc.text(desc, M, y); doc.setTextColor(...muted);
-    for (const [x, t] of parts) doc.text(t, x, y);
+    doc.setTextColor(...ink); doc.text(desc, M, y);
+    if (V.items){ doc.setTextColor(...muted); doc.text(sku, cSku, y); doc.setTextColor(...ink); T(L.qty, cQty, y, {align:"right"}); T(L.price, cPrice, y, {align:"right"}); }
     doc.setTextColor(...ink); T(NF.format(amt/100), W - M, y, {align:"right"});
     y += h + 6; doc.setDrawColor(188, 210, 224); doc.line(M - 6, y - 12, W - M + 6, y - 12);
   }

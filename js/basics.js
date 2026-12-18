@@ -47,7 +47,13 @@ function parseAmt(s){
   const n = Number(s);
   return isFinite(n) && n >= 0 ? Math.round(n*100) : NaN;
 }
-const centsToInput = c => c ? (c/100).toFixed(2) : "";
+// Amounts put into boxes carry comma separators (1,234.50); every reader (parseAmt, parseQty, budParse) ignores them.
+const centsToInput = c => c ? NF.format(c/100) : "";
+// Adds comma separators to a typed number, keeping its decimals as typed: "1234567.5" → "1,234,567.5". Anything else is left alone.
+function numGroup(s){
+  const m = String(s ?? "").trim().replace(/,/g, "").match(/^(-?)(\d+)(\.\d*)?$/);
+  return m ? m[1] + BigInt(m[2]).toLocaleString("en-US") + (m[3] || "") : s;
+}
 // Dates are shown, and typed, in the format chosen under Settings, Company (mm-dd-yyyy unless changed); they're stored, and exported, as yyyy-mm-dd.
 const DATE_FORMATS = ["MM-DD-YYYY","MM/DD/YYYY","DD-MM-YYYY","DD/MM/YYYY","DD.MM.YYYY","YYYY-MM-DD"];
 const dateFmt = () => (typeof books !== "undefined" && books && DATE_FORMATS.includes(books.dateFormat)) ? books.dateFormat : "MM-DD-YYYY";

@@ -273,6 +273,7 @@ function saveDraft(){
   if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
+  if (d.po && (d.type === "ar" || d.type === "ap")) entry.po = d.po;
   if (d.rcpt) entry.rcpt = d.rcpt;
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type === "sr"){ entry.sr = {no:d.invNo.trim(), a:d.srA, ...(d.srM ? {m:d.srM} : {})}; (books.srSet ||= {}).a = d.srA; }
@@ -301,6 +302,7 @@ function draftFromEntry(e){
     lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
+  if (e.po) d.po = e.po;
   if (e.rcpt) d.rcpt = e.rcpt;
   const ar = autoRevOf(e.id);
   if (ar){ d.autoRev = true; d.revOn = ar.date; }

@@ -439,7 +439,7 @@ document.addEventListener("input", ev => {
   if (t.dataset.tm === "qty" || t.dataset.tm === "rate" || t.dataset.tm === "desc"){ tmInput(t, true); return; }
   if (t.dataset.pj){ prjInput(t, true); return; }
   if (t.dataset.pe){ payInput(t, true); return; }
-  if (t.dataset.doc && ui.doc && ["no", "memo", "np"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
+  if (t.dataset.doc && ui.doc && ["no", "memo", "np", "po"].includes(t.dataset.doc)){ ui.doc[t.dataset.doc] = t.value; docRefresh(); return; }
   if (t.hasAttribute && t.hasAttribute("data-docq")){ ui.docQ = t.value; ui.docShown = 50; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-docq]", pos); }, 250); return; }
   if (t.dataset.it && ui.draft){
     const i = +t.closest("tr").dataset.ii, r = ui.draft.items[i], k = t.dataset.it; if (!r) return;
@@ -525,6 +525,15 @@ function edFlush(){
   const a = document.activeElement;
   if (a && a.matches("input:not([type=checkbox]),select,textarea") && a.closest("tr.row-ed,#party-edit")) a.dispatchEvent(new Event("change", {bubbles:true}));
 }
+/* Number boxes (inputmode="decimal": amounts, quantities, rates) get comma separators when you leave them. This runs
+   before the page's own handlers, and passes the new text on as an input event so forms keeping the typed text keep it too.
+   Codes and day counts use inputmode="numeric" and are left alone. */
+document.addEventListener("change", ev => {
+  const t = ev.target;
+  if (!(t instanceof HTMLInputElement) || t.getAttribute("inputmode") !== "decimal") return;
+  const g = numGroup(t.value);
+  if (g !== t.value){ t.value = g; t.dispatchEvent(new Event("input", {bubbles:true})); }
+}, true);
 document.addEventListener("change", ev => {
   const t = ev.target;
   if (t.id === "np-terms-sel"){ const w = $("#np-terms-wrap"); if (w) w.hidden = t.value !== "custom"; if (t.value === "custom"){ const c = $("#np-terms"); if (c) c.focus(); } return; }

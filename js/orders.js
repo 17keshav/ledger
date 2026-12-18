@@ -89,7 +89,7 @@ function ordSave(){
 function ordConvert(id){
   const o = ordById(id); if (!o || ordStatus(o) !== "open") return;
   const K = ORD[o.kind], D = newDoc(K.doc, o.party);
-  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id;
+  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.kind === "po") D.po = o.no;
   D.lines = [...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.item ? "" : (l.a || ""), desc:l.item ? "" : l.desc, q:String(l.q), p:String(l.p / 100), loc:o.loc, dept:o.dept})), blankDocLine({loc:o.loc, dept:o.dept})];
   ui.doc = D; ui.docDone = `Filled in from ${K.label.toLowerCase()} ${o.no}. Check it${o.kind === "po" ? ", enter the vendor’s bill number" : ""} and save.`;
   go("documents"); scrollTo(0, 0);

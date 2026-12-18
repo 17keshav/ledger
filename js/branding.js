@@ -1,7 +1,7 @@
 "use strict";
 /* ---------- Invoice styling: logo, brand colour, footer note and which columns invoices show ----------
    books.brand {logo (PNG data URL, downscaled), lw, lh (its size in pixels), color ("#rrggbb"), note (printed under the totals),
-   acct, loc, dept, entry (false hides that column or line on invoice, bill and credit note PDFs)}.
+   entry (false hides the entry number on invoice, bill and credit note PDFs)}. Accounts, locations and departments never show on them; items show their SKU, quantity and unit price.
    Every PDF (invoices, statements, quotes and orders, remittances) draws its heading with pdfBrandHead and its colours from
    brandAcc and brandTint. */
 const BRAND_DEF = "#1c6a4d";
@@ -58,8 +58,6 @@ function brandPanel(){
       ${b.logo ? `<button class="btn" data-act="brand-logo-rm">Remove</button>` : ""}</div>
     <div class="row"><label class="inline">Brand colour <input type="color" data-brand="color" value="${esc(b.color || BRAND_DEF)}"></label>
       ${b.color && b.color !== BRAND_DEF ? `<button class="btn mini-btn" data-act="brand-color-rm">Use the standard green</button>` : ""}</div>
-    <div class="stack" style="gap:4px"><span class="lbl">Show on invoices and bills</span>
-      <div class="row">${box("acct", "Account")}${box("loc", "Location")}${box("dept", "Department")}${box("entry", "Entry number")}</div></div>
     <label>Note under the totals<textarea data-brand="note" rows="2" placeholder="For example, payment instructions or a thank-you">${esc(b.note || "")}</textarea></label>
     ${ui.brandMsg ? `<p class="msg bad" style="margin:0">${esc(ui.brandMsg)}</p>` : ""}
     ${last && downloads ? `<div class="row"><button class="btn" data-act="pdf" data-id="${last.id}">Preview with invoice ${esc(last.inv.no)}</button></div>` : ""}

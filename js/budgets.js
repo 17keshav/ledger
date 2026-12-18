@@ -137,7 +137,7 @@ function renderBudEditor(bud){
   const sumOf = id => { const m = Array(12).fill(0); let any = false; for (const l of bud.lines) if (l.a === id && budIn(E, l)){ any = true; l.m.forEach((v, i) => { m[i] += v || 0; }); } return any ? m : null; };
   const head = fy.months.map(m => `<th class="amt">${esc(m.label.replace(/^(\w{3})\w* (\d{4})$/, "$1 $2"))}</th>`).join("");
   const cell = combined ? (id, i, v) => `<td class="amt">${money(v || 0)}</td>`
-    : (id, i, v) => `<td><input class="bud-in" data-bc="${id}" data-i="${i}" value="${v ? (v/100).toFixed(2) : ""}" inputmode="decimal" aria-label="${esc(acctLabel(acctById(id)))}, ${i === "t" ? "total" : esc(fy.months[i].label)}"></td>`;
+    : (id, i, v) => `<td><input class="bud-in" data-bc="${id}" data-i="${i}" value="${v ? NF.format(v/100) : ""}" inputmode="decimal" aria-label="${esc(acctLabel(acctById(id)))}, ${i === "t" ? "total" : esc(fy.months[i].label)}"></td>`;
   const mixed = new Set(budUnassigned(bud).map(l => l.a));
   let body = "";
   for (const [k, label] of BUD_SECS){
