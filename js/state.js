@@ -3,11 +3,24 @@
 let books = null;
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
-  {id:"create", label:"Create", views:["journal", "documents", "orders", "recurring", "time", "projects", "receipts"]},
+  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts"]},
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
-  {id:"settings", label:"Settings", views:["accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]}
+  {id:"settings", label:"Settings", views:["settings", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]}
 ];
-// The Reports menu and the Reports page group reports by subject, in the order people reach for them (not A to Z).
+// Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject in
+// the order people reach for them, not A to Z. Favourites opens a page of the starred ones.
+const HUB_GROUPS = {
+  create:[
+    {label:"Sales & purchases", views:["documents", "orders", "receipts"]},
+    {label:"Accounting entries", views:["journal", "recurring"]},
+    {label:"Projects & time", views:["projects", "time"]},
+  ],
+  settings:[
+    {label:"Company", views:["setup", "roles", "audit-log", "versions"]},
+    {label:"Accounts & structure", views:["accounts", "locations", "departments", "calendar", "budgets", "sales-tax"]},
+    {label:"Clean-up & checks", views:["health-check", "reclassify", "merge"]},
+  ],
+};
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger"]},
   {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger"]},
@@ -28,9 +41,30 @@ const REPORT_DESC = {
   "ratios":"Liquidity, margins, days to collect and pay, and more, over the last 12 periods.",
   "custom-report":"Build your own report from transaction lines or invoices and bills: pick columns, filters and grouping.",
   "saved-reports":"Reports you saved with their filters, to open again in one click.",
+  "documents":"Invoices, bills, credit notes, vendor credits and sales receipts.",
+  "orders":"Quotes and purchase orders, which post nothing until made into an invoice or bill.",
+  "receipts":"Photos of receipts, read for vendor, date and total, to make bills or record as paid.",
+  "journal":"Journal entries, and every entry in the books with search.",
+  "recurring":"Journal entries, invoices and bills that repeat weekly, monthly, quarterly or yearly.",
+  "projects":"Jobs with their income, costs, profit, hours and unbilled work.",
+  "time":"Hours and mileage, billable to customers or expensed.",
+  "setup":"Company name, currency, date format, invoice styling, custom fields, Dropbox sync and backups.",
+  "roles":"Owner, bookkeeper or read-only use of this company, and the owner PIN.",
+  "audit-log":"Every entry added, changed or deleted, and who closed or reopened the books.",
+  "versions":"Copies of the books kept in this browser, to compare with now or restore.",
+  "accounts":"The chart of accounts and account categories.",
+  "locations":"Locations, each with a 3-digit code; entries balance by location.",
+  "departments":"Departments, each with a 3-digit code.",
+  "calendar":"The fiscal calendar, and closing the books through a date.",
+  "budgets":"Budgets by account and fiscal period, typed in, copied from actuals or uploaded.",
+  "sales-tax":"Sales tax rates and their parts, and the sales tax report.",
+  "health-check":"Checks the books for problems: unbalanced entries, subledgers that don’t agree, stock below zero and more.",
+  "reclassify":"Move transaction lines to another account, location or department in bulk.",
+  "merge":"Merge duplicate customers, vendors, items or accounts into one.",
 };
+const HUB_OF = {reports:REPORT_GROUPS, ...HUB_GROUPS};
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","reports":"Reports","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank import","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 

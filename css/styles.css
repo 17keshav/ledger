@@ -852,3 +852,4 @@ tr.p-inactive td{color:var(--muted)}
 .rep-card button.fav{background:none;border:0;color:var(--muted);font-size:1.1rem;line-height:1;cursor:pointer;padding:4px 6px;border-radius:6px}
 .rep-card button.fav.on{color:var(--accent)}
 .side-pop{max-width:calc(100vw - 16px)}
+.page-crumb{flex-basis:100%;text-align:left;font-size:.87rem;margin-bottom:-8px;width:auto}

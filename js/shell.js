@@ -72,10 +72,11 @@ function favToggle(v){
   books.favReports = on ? f.filter(x => x !== v) : [...f, v];
   if (!books.favReports.length) delete books.favReports;
   persist(); renderTabs();
-  if (ui.view === "home") render();
+  if (ui.view === "home" || ui.view === "favourites" || HUB_OF[ui.view]) render();
   setStatus(on ? `Removed ${VIEWS[v]} from favourites.` : `Added ${VIEWS[v]} to favourites.`);
   const open = document.querySelector(".side-pop:popover-open"), b = open && (open.querySelector(`[data-act="fav-rep"][data-view="${v}"]`) || open.querySelector("button")); if (b) b.focus();
   if (open) placeSideMenu(open);
+  if (!open){ const s = document.querySelector(`#main .rep-card [data-act="fav-rep"][data-view="${v}"]`); if (s) s.focus(); }
 }
 /* Sidebar icons (24px line drawings in the text colour), one for each view outside a menu and each heading. */
 const SIDE_ICONS = {
@@ -111,8 +112,11 @@ function renderTabs(){
     cb.innerHTML = `<svg class="side-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${mini ? '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>' : '<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>'}</svg><span class="side-label">Collapse</span>`; }
   // Home and Favourites first; then the other views and the menu headings, A to Z.
   const item = k => `<button class="side-item" data-act="go" data-view="${k}" ${here(k)} ${mini ? `title="${esc(VIEWS[k])}"` : ""}>${sideIcon(k)}<span class="side-label">${VIEWS[k]}</span></button>`;
-  const rest = [...Object.keys(VIEWS).filter(k => k !== "home" && !menuOf(k)).map(k => ({label:VIEWS[k], html:item(k)})), ...TAB_MENUS.map(m => ({label:m.label, html:sideHeadHtml(m)}))];
-  $("#tabs").innerHTML = item("home") + sideHeadHtml(favs) + rest.sort((a, b) => nameCmp(a.label, b.label)).map(x => x.html).join("");
+  // No fly-outs: Favourites, Create, Reports and Settings each open a page listing their pages, and stay marked on any of them.
+  const hubItem = (view, label, ico, on) => `<button class="side-item" data-act="go" data-view="${view}" ${on && books ? 'aria-current="page"' : ""} ${mini ? `title="${esc(label)}"` : ""}>${sideIcon(ico)}<span class="side-label">${esc(label)}</span></button>`;
+  const hubs = ["home", "favourites", ...Object.keys(HUB_OF)];
+  const rest = [...Object.keys(VIEWS).filter(k => !hubs.includes(k) && !menuOf(k)).map(k => ({label:VIEWS[k], html:item(k)})), ...TAB_MENUS.map(m => ({label:m.label, html:hubItem(m.views[0], m.label, m.id, menuOf(ui.view) === m)}))];
+  $("#tabs").innerHTML = item("home") + hubItem("favourites", "Favourites", "favs", ui.view === "favourites") + rest.sort((a, b) => nameCmp(a.label, b.label)).map(x => x.html).join("");
   for (const g of groups){ const pop = $(`#side-${g.id}`); if (pop) pop.innerHTML = sideMenuHtml(g, here); }
   $("#side-wrap").hidden = !books; $("#gsearch").hidden = !books; $("#nav-toggle").hidden = !books;
   if (!books) navOpen(false);
@@ -152,7 +156,7 @@ function render(){
   else if (v === "merge") main.innerHTML = renderMerge();
   else if (v === "custom-report") main.innerHTML = renderCustomReport();
   else if (v === "saved-reports") main.innerHTML = renderSavedReports();
-  else if (v === "reports") main.innerHTML = renderReports();
+  else if (HUB_OF[v] || v === "favourites") main.innerHTML = renderHub(v);
   else if (v === "versions") main.innerHTML = renderVersions();
   else if (v === "inventory") main.innerHTML = renderInventory();
   else if (v === "documents") main.innerHTML = renderDocs();
@@ -341,7 +345,8 @@ function pageHead(v){
   if (v === "home" || !VIEWS[v]) return "";
   const acts = pageActions(v), n = (acts.match(/<button/g) || []).length, id = "pm" + (++rmSeq);
   const phone = n > 2 ? `<div class="page-acts phone"><button class="btn primary" popovertarget="${id}" aria-haspopup="menu">New<span class="caret" aria-hidden="true"> ▾</span></button><div id="${id}" class="tab-pop row-pop" popover role="menu">${acts.replace(/class="btn( primary)?" /g, "")}</div></div>` : "";
-  return `<header class="page-head"><h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts${phone ? " desk" : ""}">${acts}</div>${phone}` : ""}</header>`;
+  const m = menuOf(v), crumb = m && m.views[0] !== v ? `<button class="linkish page-crumb" data-act="go" data-view="${m.views[0]}">‹ ${esc(m.label)}</button>` : "";
+  return `<header class="page-head">${crumb}<h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts${phone ? " desk" : ""}">${acts}</div>${phone}` : ""}</header>`;
 }
 // A list with nothing in it yet: what it is for and the first thing to do.
 const emptyState = (title, text, acts = "") => `<div class="empty-state"><strong>${title}</strong>${text ? `<p>${text}</p>` : ""}${acts ? `<div class="row">${acts}</div>` : ""}</div>`;
@@ -431,17 +436,20 @@ function leaveAsk(lost, attrs){
   setTimeout(() => { const b = d.querySelector('[data-act="leave-stay"]'); if (b) b.focus(); }, 0);
 }
 window.addEventListener("beforeunload", ev => { if (books && unsavedList().length){ ev.preventDefault(); ev.returnValue = ""; } });
-// The Reports page: every report as a card, in REPORT_GROUPS, with a search box that filters the cards as you type.
-function renderReports(){
+// A landing page (Create, Reports, Settings, or Favourites): each page as a card with what it's for and a star, in its
+// groups, with a search box that filters the cards as you type.
+function renderHub(hub){
   const favs = favReports(), nSaved = (books.savedViews || []).length;
+  const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b]))}] : []) : HUB_OF[hub];
   const card = k => `<div class="rep-card" data-rep-q="${esc((VIEWS[k] + " " + (REPORT_DESC[k] || "")).toLowerCase())}">
       <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(VIEWS[k])}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(REPORT_DESC[k] || "")}</span></button>
       <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(VIEWS[k])} ${favs.includes(k) ? "from" : "to"} Favourites">★</button></div>`;
   return `<div class="stack">
-    <label class="rep-search"><span class="lbl">Find a report</span><input type="search" data-rep-search placeholder="Search by name or what it shows, such as margin or stock" autocomplete="off"></label>
-    ${REPORT_GROUPS.map(G => `<section class="rep-group"><h2>${esc(G.label)}</h2><div class="rep-grid">${G.views.map(card).join("")}</div></section>`).join("")}
-    <p class="hint rep-none" hidden>No reports match. Try another word, or build one with Custom report.</p>
-    <p class="hint">The books health check is under Settings, and on the Month-end close checklist.</p>
+    ${!groups.length ? emptyState("No favourites yet", "Star a page on the Create, Reports or Settings pages to keep it here, and on Home.", `<button class="btn" data-act="go" data-view="reports">Go to Reports</button>`) : `
+    <label class="rep-search"><span class="lbl">Find a page</span><input type="search" data-rep-search placeholder="${hub === "reports" ? "Search by name or what it shows, such as margin or stock" : "Search by name or what it’s for"}" autocomplete="off"></label>
+    ${groups.map(G => `<section class="rep-group">${G.label ? `<h2>${esc(G.label)}</h2>` : ""}<div class="rep-grid">${G.views.map(card).join("")}</div></section>`).join("")}
+    <p class="hint rep-none" hidden>Nothing matches. Try another word.</p>`}
+    ${hub === "reports" ? `<p class="hint">The books health check is under Settings, and on the Month-end close checklist.</p>` : ""}
   </div>`;
 }
 function repFilter(q){
