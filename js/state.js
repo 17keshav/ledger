@@ -7,8 +7,8 @@ const TAB_MENUS = [
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
   {id:"settings", label:"Settings", views:["settings", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]}
 ];
-// Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject in
-// the order people reach for them, not A to Z. Favourites opens a page of the starred ones.
+// Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
+// groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
 const HUB_GROUPS = {
   create:[
     {label:"Sales", views:["documents:ar", "documents:sr", "documents:cn", "orders:qt"]},

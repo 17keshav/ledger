@@ -448,7 +448,7 @@ window.addEventListener("beforeunload", ev => { if (books && unsavedList().lengt
 // groups, with a search box that filters the cards as you type.
 function renderHub(hub){
   const favs = favReports(), nSaved = (books.savedViews || []).length;
-  const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(pageName(a), pageName(b)))}] : []) : HUB_OF[hub];
+  const groups = hub === "favourites" ? (favs.length ? [{label:"", views:[...favs].sort((a, b) => nameCmp(pageName(a), pageName(b)))}] : []) : [...HUB_OF[hub]].sort((a, b) => nameCmp(a.label, b.label)).map(G => ({...G, views:[...G.views].sort((a, b) => nameCmp(pageName(a), pageName(b)))}));
   const card = k => `<div class="rep-card" data-rep-q="${esc((pageName(k) + " " + pageDesc(k)).toLowerCase())}">
       <button class="rep-open" data-act="go" data-view="${k}"><b>${esc(pageName(k))}${k === "saved-reports" && nSaved ? ` <span class="side-n">${nSaved}</span>` : ""}</b><span>${esc(pageDesc(k))}</span></button>
       <button class="fav${favs.includes(k) ? " on" : ""}" data-act="fav-rep" data-view="${k}" aria-pressed="${favs.includes(k)}" aria-label="${favs.includes(k) ? "Remove" : "Add"} ${esc(pageName(k))} ${favs.includes(k) ? "from" : "to"} Favourites" title="${favs.includes(k) ? "Remove from favourites" : "Add to favourites"}">${favStar(favs.includes(k))}</button></div>`;
