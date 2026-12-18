@@ -204,6 +204,7 @@ function render(){
   if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
   const rb = roleBanner(); if (rb){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", rb); else main.insertAdjacentHTML("afterbegin", rb); }
   const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
+  if (v === "inventory") invFolds(main);
   clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
@@ -313,6 +314,10 @@ function rowEdCell(k, id, name, more = [], editLabel = "Edit", edExtra = ""){
 const rowEdDel = (act, name, used, what = "item") => used
   ? `<span class="hint" style="white-space:nowrap">Used by ${used} ${used === 1 ? what : what + "s"}, so it can’t be deleted</span>`
   : `<button class="btn mini-btn danger" data-act="${act}" data-name="${esc(name)}" data-confirm="Delete ${esc(name)}?">Delete</button>`;
+// For a name in use, instead of Delete: move every item using it to another name, then delete it.
+const rowEdMove = (kind, name, used, others, what = "item") => !others.length
+  ? `<span class="hint" style="white-space:nowrap">Used by ${used} ${used === 1 ? what : what + "s"}. Add another to move ${used === 1 ? "it" : "them"} to, then delete this one.</span>`
+  : `<label class="mv-to"><span class="hint">Move ${used === 1 ? `its ${what}` : `its ${used} ${what}s`} to</span><select data-mv="${kind}" aria-label="Move the ${what}s using ${esc(name)} to"><option value="">Choose…</option>${others.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select></label><button class="btn mini-btn danger" data-act="mv-del" data-k="${kind}" data-name="${esc(name)}" data-confirm="1">Move and delete</button>`;
 const roNone = (v, none = "None") => v || v === 0 ? esc(String(v)) : `<span class="hint">${none}</span>`;
 function rowMenu(main, more, label = "More actions"){
   const items = more.filter(Boolean); if (!items.length) return main || "";

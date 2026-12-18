@@ -574,12 +574,41 @@ function itemCatsPanel(){
   const m = ui.itemCatMsg;
   return `<section class="panel stack">
     <h2>Item categories <span class="hint">(${cats.length})</span></h2>
-    <p class="hint" style="margin:0">Every item belongs to a category. Select Edit to rename a category, which changes it on all its items (Cancel puts the old name back), or to delete one no item uses.</p>
+    <p class="hint" style="margin:0">Every item belongs to a category. Select Edit to rename a category, which changes it on all its items (Cancel puts the old name back), or to delete it. If items use it, Edit lets you move them to another category and delete it in one step.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New category${REQ}</span><input id="icat-new" placeholder="For example, Coffee"></label><button class="btn primary" data-act="icat-add">Add category</button></div>
     ${cats.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${cats.map(c => `${rowEdTr("icat", c)}<td>${rowEdOn("icat", c) ? `<input class="nm" data-icat="${esc(c)}" value="${esc(c)}" aria-label="Category name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      ${rowEdCell("icat", c, c, [], "Edit", rowEdDel("icat-del", c, used.get(keyOf(c)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
+      ${rowEdCell("icat", c, c, [], "Edit", used.get(keyOf(c)) ? rowEdMove("icat", c, used.get(keyOf(c)), cats.filter(o => keyOf(o) !== keyOf(c))) : rowEdDel("icat-del", c, 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No categories yet.</p>`}
   </section>`;
+}
+// Moves every item using a category, collection or licensor (k: icat, icoll, lic) to another, then deletes the old one.
+// A licensor change goes through licTrack, so items with sales keep the old licensor in their royalty history.
+function itemsMove(k, from, to){
+  const f = keyOf(from), field = k === "icat" ? "cat" : k === "icoll" ? "coll" : "licensor";
+  const target = k === "icat" ? itemCatAdd(to) : k === "icoll" ? itemCollAdd(to) : licensorAdd(to);
+  let n = 0;
+  for (const x of items()) if (keyOf(x[field]) === f){ n++; if (k === "lic") licTrack(x, () => { x.licensor = target; }); else x[field] = target; }
+  if (k === "icat") books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== f);
+  else if (k === "icoll") books.itemColls = (books.itemColls || []).filter(c => keyOf(c) !== f);
+  else books.licensors = (books.licensors || []).filter(L => keyOf(L.name) !== f);
+  return n;
+}
+// Every section on the Inventory pages folds: its heading becomes the summary. Sections start open and stay as folded by
+// hand (ui.folds, keyed by tab and heading). The Add an item form, opened on demand, doesn't fold.
+function invFolds(main){
+  const tab = invState().tab;
+  for (const sec of main.querySelectorAll("section.panel")){
+    if (sec.id === "item-add") continue;
+    const h = [...sec.querySelectorAll("h2")].find(e => e.closest(".panel") === sec); if (!h) continue;
+    const name = h.cloneNode(true); name.querySelectorAll(".hint").forEach(s => s.remove());
+    const key = `inv:${tab}:${keyOf(name.textContent)}`;
+    const d = document.createElement("details");
+    d.className = sec.className + " fold"; if (sec.id) d.id = sec.id; d.dataset.fold = key; d.open = foldOpenDef(key, true);
+    const sum = document.createElement("summary"); d.appendChild(sum);
+    while (sec.firstChild) d.appendChild(sec.firstChild);
+    sum.appendChild(h);
+    sec.replaceWith(d);
+  }
 }
 function itemCatRename(old, v){
   v = String(v || "").trim();

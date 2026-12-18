@@ -168,13 +168,50 @@
     ok(![...document.querySelectorAll("#main button")].some(b => b.textContent.trim() === "Rename"), "a Rename button is still showing");
     editBtn("Test goods").click();
     ok(!document.querySelector('#main [data-act="icat-del"]'), "Delete offered for a category in use");
-    ok(/can’t be deleted/.test(mainText()), "no note on why a used category can't be deleted");
+    ok(document.querySelector("#main [data-mv]"), "no choice to move the items of a category in use");
     document.querySelector('#main [data-act="row-ed-cancel"]').click();
     editBtn("Test spare").click();
     const del = () => document.querySelector('#main [data-act="icat-del"]'); ok(del(), "no Delete for an unused category");
     del().click(); ok(itemCats().includes("Test spare"), "deleted on the first click");
     del().click(); ok(!itemCats().includes("Test spare"), "not deleted after confirming");
     eq(ui.rowEd, null, "the row is still being edited");
+    show("home");
+  });
+  test("a category, collection or licensor in use can have its items moved, then be deleted", () => {
+    const Df = invDefaults();
+    const y = {id:"i" + uid(), code:"TEST-SKU-9", name:"Test tote", cat:itemCatAdd("Test bags"), coll:itemCollAdd("Test old line"), desc:"A tote", lic:"lic", licensor:licensorAdd("Test Licensor A", 10, 12), wr:10, rr:12, wholesale:800, price:1600, inv:Df.inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(y); licensorAdd("Test Licensor B", 5, 6); itemCatAdd("Test spare bags"); persist();
+    invState().tab = "items"; show("inventory");
+    const move = (k, id, to) => {
+      document.querySelector(`#main [data-act="row-ed"][data-k="${k}"][data-id="${id}"]`).click();
+      const sel = document.querySelector("#main [data-mv]"); ok(sel, `${id}: no Move to list`);
+      ok(![...sel.options].some(o => o.value === id), `${id} is offered as a place to move to`);
+      sel.value = to;
+      const b = () => document.querySelector('#main [data-act="mv-del"]');
+      b().click(); ok(document.querySelector('#main [data-act="mv-del"]'), "moved on the first click");
+      b().click();
+    };
+    move("icat", "Test bags", "Test spare bags");
+    eq(itemById(y.id).cat, "Test spare bags", "the item's category"); ok(!itemCats().includes("Test bags"), "the old category is still there");
+    move("coll", "Test old line", "Test line");
+    eq(itemById(y.id).coll, "Test line", "the item's collection"); ok(!itemColls().includes("Test old line"), "the old collection is still there");
+    move("lic", "Test Licensor A", "Test Licensor B");
+    eq(itemById(y.id).licensor, "Test Licensor B", "the item's licensor"); eq(itemById(y.id).wr, 10, "the item's own royalty rate");
+    ok(!licensors().some(L => L.name === "Test Licensor A"), "the old licensor is still there");
+    eq(ui.rowEd, null, "a row is still being edited");
+    show("home");
+  });
+  test("every section on the Inventory pages folds, and stays folded", () => {
+    for (const tab of ["items", "stock", "opening", "count", "transfer", "assemblies", "sales", "reorder"]){
+      invState().tab = tab; show("inventory");
+      const loose = [...document.querySelectorAll("#main section.panel")].filter(s => s.id !== "item-add" && s.querySelector("h2"));
+      eq(loose.map(s => s.querySelector("h2").textContent), [], `${tab}: sections that don't fold`);
+    }
+    invState().tab = "items"; show("inventory");
+    const f = () => document.querySelector('#main details.fold[data-fold="inv:items:items"]'); ok(f() && f().open, "the Items list isn't open at first");
+    f().querySelector("summary").click(); ok(!f().open, "it didn't fold");
+    render(); ok(!f().open, "it opened again after a redraw");
+    f().querySelector("summary").click(); render(); ok(f().open, "it didn't open again");
     show("home");
   });
   test("an invoice posts receivables, takes stock and keeps the books balanced", () => {

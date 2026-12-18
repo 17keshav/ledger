@@ -147,6 +147,8 @@ try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if 
 const sortedAccounts = () => [...books.accounts].sort((a,b) => a.code.localeCompare(b.code, undefined, {numeric:true}));
 // Folding sections (details.fold[data-fold]) start closed; ui.folds remembers the ones someone opened.
 const foldOpen = k => !!(ui.folds || {})[k];
+// For sections that start open: open unless folded by hand (the click handler records either way in ui.folds).
+const foldOpenDef = (k, dflt) => { const v = (ui.folds || {})[k]; return v === undefined ? dflt : !!v; };
 const postable = () => sortedAccounts().filter(a => !a.header);
 let accIdx = {src:null, len:-1, map:new Map()};
 function acctById(id){

@@ -141,11 +141,11 @@ function itemCollsPanel(){
   const m = ui.itemCollMsg;
   return `<section class="panel stack">
     <h2>Collections <span class="hint">(${list.length})</span></h2>
-    <p class="hint" style="margin:0">Every item belongs to a collection, such as a season or a product line. Select Edit to rename a collection, which changes it on all its items (Cancel puts the old name back), or to delete one no item uses.</p>
+    <p class="hint" style="margin:0">Every item belongs to a collection, such as a season or a product line. Select Edit to rename a collection, which changes it on all its items (Cancel puts the old name back), or to delete it. If items use it, Edit lets you move them to another collection and delete it in one step.</p>
     ${m ? `<p class="msg${m.bad ? " bad" : " ok"}" style="margin:0">${esc(m.text)}</p>` : ""}
     <div class="addrow"><label class="grow"><span class="lbl">New collection${REQ}</span><input id="icoll-new" placeholder="For example, Holiday 2026"></label><button class="btn primary" data-act="icoll-add">Add collection</button></div>
     ${list.length ? `<div class="st-wrap"><table class="accts"><thead><tr><th>Name</th><th class="amt">Items</th><th></th></tr></thead><tbody>${list.map(c => `${rowEdTr("coll", c)}<td>${rowEdOn("coll", c) ? `<input class="nm" data-icoll="${esc(c)}" value="${esc(c)}" aria-label="Collection name">` : esc(c)}</td><td class="amt">${used.get(keyOf(c)) || 0}</td>
-      ${rowEdCell("coll", c, c, [], "Edit", rowEdDel("icoll-del", c, used.get(keyOf(c)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
+      ${rowEdCell("coll", c, c, [], "Edit", used.get(keyOf(c)) ? rowEdMove("icoll", c, used.get(keyOf(c)), list.filter(o => keyOf(o) !== keyOf(c))) : rowEdDel("icoll-del", c, 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No collections yet.</p>`}
   </section>`;
 }
 function itemCollRename(old, v){
@@ -182,7 +182,7 @@ function licensorsPanel(){
       <td class="amt"><input class="terms" style="width:7em" data-licmoney="mg" data-name="${esc(L.name)}" value="${L.mg ? centsToInput(L.mg) : ""}" placeholder="None" inputmode="decimal" aria-label="Yearly minimum royalty for ${esc(L.name)}"></td>
       <td><select data-licvendor="${esc(L.name)}" aria-label="Vendor for ${esc(L.name)}’s royalty bills"><option value="">${esc(royVendorFor(L.name, true) ? royVendorFor(L.name, true).name + " (same name)" : "New vendor, " + L.name)}</option>${partiesOf("vendor").map(p => `<option value="${p.id}" ${p.id === L.vendor ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>
       <td class="amt">${used.get(keyOf(L.name)) || 0}</td>
-      ${rowEdCell("lic", L.name, L.name, [], "Edit", rowEdDel("lic-del", L.name, used.get(keyOf(L.name)) || 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
+      ${rowEdCell("lic", L.name, L.name, [], "Edit", used.get(keyOf(L.name)) ? rowEdMove("lic", L.name, used.get(keyOf(L.name)), list.map(o => o.name).filter(o => keyOf(o) !== keyOf(L.name))) : rowEdDel("lic-del", L.name, 0))}</tr>`).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0">No licensors yet.</p>`}
   </section>`;
 }
 function licensorAddFromPanel(){

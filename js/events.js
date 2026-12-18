@@ -318,6 +318,15 @@ document.addEventListener("click", ev => {
   else if (act === "icat-add"){ const el = $("#icat-new"), v = el ? el.value.trim() : ""; if (!v) ui.itemCatMsg = {bad:true, text:"Enter a name for the new category."};
     else if (itemCats().some(c => keyOf(c) === keyOf(v))) ui.itemCatMsg = {bad:true, text:`There’s already a category called ${v}.`};
     else { itemCatAdd(v); ui.itemCatMsg = {text:`Added ${v}.`}; persist(); } render(); }
+  else if (act === "mv-del"){
+    const k = b.dataset.k, from = b.dataset.name, sel = b.closest("tr") && b.closest("tr").querySelector("[data-mv]"), to = sel ? sel.value : "";
+    const msgKey = k === "icat" ? "itemCatMsg" : k === "icoll" ? "itemCollMsg" : "licMsg";
+    if (!to){ ui[msgKey] = {bad:true, text:`Choose where to move the items using ${from}.`}; render(); return; }
+    if (!armed(b)) return;
+    const n = itemsMove(k, from, to); ui.rowEd = null;
+    ui[msgKey] = {text:`Moved ${plural(n, "item", "items")} from ${from} to ${to}, and deleted ${from}.${k === "lic" ? " The items keep their royalty rates, and sales already made stay under " + from + " for royalties." : ""}`};
+    persist(); render();
+  }
   else if (act === "icat-del"){ if (b.hasAttribute("data-confirm") && !armed(b)) return; ui.rowEd = null; const n = b.dataset.name; if (items().some(x => keyOf(x.cat) === keyOf(n))) return; books.itemCats = (books.itemCats || []).filter(c => keyOf(c) !== keyOf(n)); ui.itemCatMsg = {text:`Deleted ${n}.`}; persist(); render(); }
   else if (act === "item-del"){ if (!armed(b)) return; books.items = items().filter(x => x.id !== b.dataset.id); closeDlg("#ledger"); persist(); render(); }
   else if (act === "items-csv") itemsCsv();

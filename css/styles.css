@@ -914,3 +914,5 @@ span.exb-row{cursor:default}
 .th-sort:hover{color:var(--accent)}
 .th-sort .th-arrow{font-size:.85em;color:var(--muted);opacity:.55}
 .th-sort.on .th-arrow{opacity:1;color:var(--accent)}
+.stack label.mv-to,label.mv-to{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin:0;white-space:nowrap}
+.mv-to select{width:auto;max-width:12em;padding-top:3px;padding-bottom:3px}
