@@ -12,7 +12,8 @@ const jeNoTaken = (no, exceptId) => { const k = keyOf(no); return books.entries.
 const docParty = e => (e.lines.find(l => subOf(l.a) === e.inv.kind && l.p) || {}).p || "";
 // Invoice numbers are unique across the company; bill numbers are the vendor's own, so only unique per vendor.
 const sameDoc = (e, kind, no, pid) => e.inv && e.inv.kind === kind && keyOf(e.inv.no) === keyOf(no) && (kind !== "ap" || pid === undefined || docParty(e) === (pid || ""));
-const invNoTaken = (kind, no, exceptId, pid) => books.entries.some(e => e.id !== exceptId && sameDoc(e, kind, no, pid));
+// Bills waiting for approval keep their numbers too.
+const invNoTaken = (kind, no, exceptId, pid) => books.entries.some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)) || (kind === "ap" && apprWaiting().some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)));
 function nextJeNo(){ let n = nextNo(books.entries.map(e => e.no), "JE-00001"); while (jeNoTaken(n)) n = bumpNo(n); return n; }
 // Document kinds on the Journal form: ar invoice, ap bill, cn customer credit note, dn vendor return (debit note).
 const docSub = t => t === "ar" || t === "cn" ? "ar" : t === "ap" || t === "dn" ? "ap" : "";
@@ -43,12 +44,9 @@ function accountOptions(sel){
 function dimOptions(list, sel, word){
   return `<option value="">Choose ${word}</option>` + [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id===sel?"selected":""}>${esc(dimLabel(x))}</option>`).join("");
 }
-// Open invoices or bills of one customer or vendor. Bills waiting for the owner's approval can't be paid, so they're left out
-// unless `all` is set (a vendor credit can still be applied to one).
-function openInvoices(sub, pid, exceptId, all){
+function openInvoices(sub, pid, exceptId){
   const p = partyById(pid); if (!p) return [];
-  const wait = sub === "ap" && !all ? apprWaitNos(pid) : null;
-  return ageItems(subTxns(sub, "9999-12-31", exceptId)[pid] || [], p.terms, TODAY).items.filter(o => o.no && o.open > 0 && !(wait && wait.has(keyOf(o.no))));
+  return ageItems(subTxns(sub, "9999-12-31", exceptId)[pid] || [], p.terms, TODAY).items.filter(o => o.no && o.open > 0);
 }
 function partyPicker(l, i){
   const a = acctById(l.a);

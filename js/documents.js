@@ -133,7 +133,7 @@ function renderDocs(){
   const D = docState(), K = DOC_KINDS[D.kind], sub = docSide(D.kind), S = SUBS[sub], pw = K.party, cap = pw[0].toUpperCase() + pw.slice(1);
   const chk = docCheck(D), parties = pickParties(S.kind, D.party), p = partyById(D.party);
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
-  const openDocs = p ? openInvoices(sub, p.id, D.id, true) : [];
+  const openDocs = p ? openInvoices(sub, p.id, D.id) : [];
   const priceLabel = D.kind === "ap" ? "Unit cost" : D.kind === "dn" ? "Credit per unit" : "Unit price";
   const showTax = taxDocKind(D.kind) && taxRates().length > 0, billCol = D.kind === "ap", billed = billCol ? bxBilledMap() : null;
   const rows = D.lines.map((r, i) => { const it = itemFromText(r.t), amt = docLineAmount(r);
@@ -191,14 +191,14 @@ function renderDocs(){
   const f = ui.docFilter || "", q = keyOf(ui.docQ);
   const openMap = new Map(); for (const s2 of ["ar", "ap"]) for (const r of invoiceList(s2, TODAY)) openMap.set(r.e.id, r);
   const kindOf = e => e.inv ? e.inv.kind : e.cn ? (e.cn.kind === "ar" ? "cn" : "dn") : e.sr ? "sr" : "";
-  let list = books.entries.filter(e => docOf(e) && (!f || kindOf(e) === f)).reverse();
+  let list = [...books.entries, ...apprWaiting().filter(w => !w.was)].filter(e => docOf(e) && (!f || kindOf(e) === f)).reverse();
   const partyOf = e => e.sr ? srParty(e) : partyById((e.lines.find(l => subOf(l.a) === docSub(kindOf(e)) && l.p) || {}).p);
   if (q) list = list.filter(e => keyOf(docOf(e).no).includes(q) || keyOf(e.memo).includes(q) || keyOf((partyOf(e) || {}).name).includes(q));
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
   const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = e.sr ? srTotal(e) : Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
     return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
-      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
-      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>`, [
+      <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${billWaits(e) ? apprPill(e) : r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
+      <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>`, billWaits(e) ? [rmItem("doc-edit", e.id, "Edit")] : [
         rmItem("doc-edit", e.id, "Edit"),
         downloads ? rmItem("pdf", e.id, "Download PDF") : "",
         docSide(k) === "ar" ? rmItem("email", e.id, "Email") : "",
@@ -237,12 +237,12 @@ function docSave(andNew){
   const chk = docCheck(D); if (chk.msg){ render(); return; }
   const keep = ui.draft, kind = D.kind, pm = poMatch(D);
   ui.flashId = null; ui.draft = chk.draft; saveDraft();
-  const e = books.entries.find(x => x.id === ui.flashId);
+  const e = books.entries.find(x => x.id === ui.flashId) || apprWaiting().find(x => x.id === ui.flashId);
   ui.draft = keep && keep !== chk.draft ? keep : null;
   const pp = partyById(D.party);
   const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
   if (e && pm){ poMatchRecord(D, e, pm); persist(); }
-  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? " " + (fromOrd.kind === "so" ? soDoneText(fromOrd) : `${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.`) : ""}` : "Saved.";
+  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? " " + (fromOrd.kind === "so" ? soDoneText(fromOrd) : `${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.`) : ""}${billWaits(e) ? ` It isn’t posted: it’s waiting for the owner’s approval${e.was ? ", and the bill stays as it was until then" : ""}.` : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
   render(); scrollTo(0, 0);

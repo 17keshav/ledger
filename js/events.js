@@ -252,7 +252,9 @@ document.addEventListener("click", ev => {
   else if (act === "ord-convert") ordConvert(b.dataset.id);
   else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
   else if (act === "ord-to-so") soFromQuote(b.dataset.id);
-  else if (act === "appr-ok" || act === "appr-all"){ const ids = act === "appr-ok" ? [b.dataset.id] : apprWaiting().map(e => e.id), n = apprApprove(ids); ui.apprMsg = n ? `Approved ${plural(n, "bill", "bills")}. ${n === 1 ? "It" : "They"} can now be paid.` : ""; closeDlg("#ledger"); render(); }
+  else if (act === "appr-ok" || act === "appr-all"){ const ids = act === "appr-ok" ? [b.dataset.id] : apprWaiting().map(e => e.id), n = apprApprove(ids); ui.apprMsg = n ? `Approved and posted ${plural(n, "bill", "bills")}. ${n === 1 ? "It" : "They"} can now be paid.` : ""; ui.dvWait = false; closeDlg("#ledger"); render(); }
+  else if (act === "appr-view"){ ui.dvWait = true; docView(b.dataset.id); }
+  else if (act === "appr-del"){ if (!armed(b)) return; const w = apprDiscard(b.dataset.id); ui.apprMsg = w ? `Discarded ${w.was ? "the change to " : ""}bill ${w.inv.no}.` : ""; ui.apprErr = ""; ui.dvWait = false; closeDlg("#ledger"); render(); }
   else if (act === "lot-open"){ const S = lotState(); S.open = b.dataset.k; closeDlg("#ledger"); if (ui.view !== "lot-tracking"){ const k = S.open; reportDefaults(); lotState().open = k; go("lot-tracking"); } else render(); }
   else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (o.kind === "so" && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
   else if (act === "ro-create") roCreate();
@@ -369,7 +371,7 @@ document.addEventListener("click", ev => {
   else if (act === "doc-cancel"){ ui.doc = {...newDoc(docState().kind), blank:true}; ui.docDone = ""; render(); }
   else if (act === "doc-save") docSave(!!b.dataset.new);
   else if (act === "doc-more"){ ui.docShown = (ui.docShown || 50) + 100; render(); }
-  else if (act === "doc-edit"){ const e = books.entries.find(x => x.id === b.dataset.id); if (!e) return; ui.doc = docFromEntry(e); ui.docDone = ""; closeDlg("#ledger"); if (ui.view === "documents") render(); else go("documents"); setTimeout(() => { const f = $("#doc-form"); if (f) f.scrollIntoView({block:"start"}); }, 60); }
+  else if (act === "doc-edit"){ const e = (ui.dvWait || !books.entries.some(x => x.id === b.dataset.id) ? apprWaiting().find(x => x.id === b.dataset.id) : null) || books.entries.find(x => x.id === b.dataset.id); if (!e) return; ui.dvWait = false; ui.doc = docFromEntry(e); ui.docDone = ""; closeDlg("#ledger"); if (ui.view === "documents") render(); else go("documents"); setTimeout(() => { const f = $("#doc-form"); if (f) f.scrollIntoView({block:"start"}); }, 60); }
   else if (act === "negok"){ if (ui.draft){ ui.draft.negOk = true; updateTotals(); } }
   else if (act === "it-add"){ const I = ui.draft.items || (ui.draft.items = []); I.push(blankItemRow(I[I.length - 1])); render(); }
   else if (act === "it-rm"){ ui.draft.items.splice(+b.dataset.i, 1); if (!ui.draft.items.length) ui.draft.items.push(blankItemRow()); syncCtrlAmount(); render(); }
@@ -396,7 +398,7 @@ document.addEventListener("click", ev => {
   else if (act === "cancel"){ dropDraft(); ui.draft = newDraft(); ui.draft.blank = true; render(); }
   // Invoices, bills, credit notes and sales receipts open as a preview; "Open the journal entry" (data-je) opens the Journal form.
   else if (act === "edit"){ const e = books.entries.find(x => x.id === b.dataset.id); if (e && docOf(e) && !b.dataset.je) docView(e.id); else editEntry(b.dataset.id); }
-  else if (act === "doc-view") docView(b.dataset.id);
+  else if (act === "doc-view"){ ui.dvWait = false; docView(b.dataset.id); }
   else if (act === "dv-print") docViewPrint();
   else if (act === "del"){ const gone = books.entries.find(e => e.id === b.dataset.id); if (gone && isLocked(gone.date)){ showNotice("This entry can’t be deleted", lockErr(gone.date)); return; } const goneRev = gone && autoRevOf(gone.id); if (goneRev && isLocked(goneRev.date)){ showNotice("This entry can’t be deleted", `Its automatic reversal ${goneRev.no} is in a closed period. ${lockErr(goneRev.date)}`); return; } if (!armed(b)) return; if (gone && gone.att && assets) for (const a of gone.att) assets.delete(a.id).catch(() => {}); books.entries = books.entries.filter(e => e.id !== b.dataset.id && e !== goneRev); if (ui.draft && ui.draft.id === b.dataset.id){ dropDraft(); ui.draft = null; } if (ui.docView === b.dataset.id && gone){ ui.docView = null; closeDlg("#ledger"); setStatus(`Deleted ${(docOf(gone) || {}).no || gone.no}.`); } persist(); render(); }
   else if (act === "more"){ ui.shown += 100; render(); }

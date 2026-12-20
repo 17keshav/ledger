@@ -60,7 +60,6 @@ function invoiceList(sub, asOf){
   }).reverse();
 }
 function invStatus(r){
-  if (r.open > 0 && billWaits(r.e)) return apprPill(r.e) + invStatus({...r, e:{...r.e, inv:{...r.e.inv, wait:false}}});
   // Paid green, overdue red, due within a week amber, later plain.
   if (r.open <= 0) return reversalsOf(r.e.id).some(x => x.date <= TODAY) ? stPill("Reversed", "muted") : stPill("Paid", "ok");
   const part = r.open < r.amt ? ", part paid" : "";

@@ -4,7 +4,7 @@
    prints (docViewData, shared with invoicePdfBlob), its status and the payments applied to it (docPayments), with an
    Actions menu: edit, receive or pay, email, print, download PDF, write off, repeat, reverse, open the journal entry, delete. */
 function docViewData(id){
-  const e = books.entries.find(x => x.id === id), DD = docOf(e); if (!DD) return null;
+  const e = books.entries.find(x => x.id === id && !(apprWaiting().some(w => w.id === id) && ui.dvWait)) || apprWaiting().find(x => x.id === id), DD = docOf(e); if (!DD) return null;
   const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn, sr = !!e.sr;
   // A sales receipt's "control" lines are the ones on the account the money went into.
   const ctl = sr ? e.lines.filter(l => l.a === e.sr.a && !l.item) : e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => !ctl.includes(l) && subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
@@ -12,7 +12,7 @@ function docViewData(id){
   const p = partyById((ctl.find(l => l.p) || {}).p);
   const total = sr ? srTotal(e) : Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
   // The balance counts every payment, even one dated later; the status (overdue, due soon) is as of today, or the document's date when that's later.
-  const rowAll = credit || sr ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = rowAll ? rowAll.open : total;
+  const rowAll = credit || sr || billWaits(e) ? null : invoiceList(kind, "9999-12-31").find(r => r.e.id === e.id), open = rowAll ? rowAll.open : total;
   const rowNow = rowAll ? invoiceList(kind, e.date > TODAY ? e.date : TODAY).find(r => r.e.id === e.id) : null;
   const row = rowAll ? {...(rowNow || rowAll), open} : null;
   const title = sr ? "Sales receipt" : credit ? (ar ? "Credit note" : "Vendor credit") : ar ? "Invoice" : "Vendor bill";
@@ -56,10 +56,9 @@ function docViewStatus(V){
 function docViewActions(V){
   const {e, kind, ar, p} = V, id = e.id, locked = isLocked(e.date);
   const late = V.row && V.row.open > 0 && V.row.late > 0;
-  const items = [
-    billWaits(e) && roleNow() === "owner" && !locked ? rmItem("appr-ok", id, "Approve") : "",
+  const items = billWaits(e) ? apprActions(e) : [
     locked ? "" : rmItem("doc-edit", id, "Edit"),
-    !V.credit && !V.sr && V.open > 0 && p && !billWaits(e) ? `<button data-act="prefill" data-kind="pay" data-sub="${kind}" data-id="${p.id}">${ar ? "Receive payment" : "Pay bill"}</button>` : "",
+    !V.credit && !V.sr && V.open > 0 && p ? `<button data-act="prefill" data-kind="pay" data-sub="${kind}" data-id="${p.id}">${ar ? "Receive payment" : "Pay bill"}</button>` : "",
     ar ? rmItem("email", id, "Email") : "",
     rmItem("dv-print", id, "Print"),
     downloads ? rmItem("pdf", id, "Download PDF") : "",

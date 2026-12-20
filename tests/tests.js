@@ -602,36 +602,57 @@
   });
 
   /* ---------- Approving bills ---------- */
-  test("with approvals on, a bookkeeper's bill waits and can't be paid", () => {
-    const v = vendor(); Object.assign(apprSet(), {on:true, over:0}); persist();
+  const apBal = () => sumBal(balancesAt("9999-12-31"), a => a.sub === "ap");
+  const posted = id => books.entries.find(z => z.id === id), waiting = id => apprWaiting().find(z => z.id === id);
+  test("with approvals on, a bookkeeper's bill isn't posted, owed or payable until approved", () => {
+    const v = vendor(), ap0 = apBal(), q0 = stockQ(mug().id, state.item.loc), n0 = books.entries.length;
+    Object.assign(apprSet(), {on:true, over:0}); persist();
     roleSet("bk");
     try {
-      const r = billFor(mug().code, 1, 4); ok(r.e, "bill saved: " + r.msg); state.apprBill = r.e.id;
-      const e = () => books.entries.find(z => z.id === state.apprBill);
-      ok(billWaits(e()), "the bill isn't waiting");
-      ok(!openInvoices("ap", v.id).some(o => o.no === e().inv.no), "a waiting bill can be paid");
-      ok(openInvoices("ap", v.id, "", true).some(o => o.no === e().inv.no), "the bill isn't open at all");
-      eq(apprApprove([e().id]), 0, "a bookkeeper approved a bill");
-      delete e().inv.wait; persist(); ok(billWaits(e()), "a bookkeeper took the wait off");
+      const D = newDoc("ap", v.id); D.no = "TEST-APPR-1"; D.loc = state.item.loc; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:mug().code, q:"1", p:"4"}];
+      ui.doc = D; docSave(); ui.doc = null;
+      const w = apprWaiting().find(z => z.inv.no === "TEST-APPR-1"); ok(w, "the bill isn't waiting"); state.apprBill = w.id;
+      ok(/waiting for the owner/.test(ui.docDone), "the saved message: " + ui.docDone);
+      eq(books.entries.length, n0, "entries after the waiting bill");
+      eq([apBal(), stockQ(mug().id, state.item.loc)], [ap0, q0], "payables and stock moved for a waiting bill");
+      ok(!openInvoices("ap", v.id).some(o => o.no === "TEST-APPR-1"), "a waiting bill can be paid");
+      const D2 = newDoc("ap", v.id); D2.no = "TEST-APPR-1"; D2.lines = [{...blankDocLine({loc:D2.loc, dept:D2.dept}), t:mug().code, q:"1", p:"4"}];
+      ok(/already used/.test(docCheck(D2).msg), "a second bill took a waiting bill's number");
+      const E = docFromEntry(w); E.lines[0].p = "5"; ui.doc = E; docSave(); ui.doc = null;
+      eq([apprWaiting().filter(z => z.id === w.id).length, billAmt(waiting(w.id)), books.entries.length], [1, 500, n0], "after editing the waiting bill");
+      eq(apprApprove([w.id]), 0, "a bookkeeper approved a bill");
       show("home"); ok(/waiting for the owner’s approval/.test(mainText()), "Home doesn't say a bill is waiting");
+      show("documents"); ok(/Awaiting approval/.test(mainText()), "the documents list doesn't show the waiting bill");
     } finally { roleSet("owner"); }
+    sound("waiting bill");
   });
-  test("the owner approves it, and a bookkeeper changing its amount sends it back", () => {
-    const v = vendor(), e = () => books.entries.find(z => z.id === state.apprBill);
+  test("the owner approves it; a bookkeeper's change of amount waits while the bill stays as it was", () => {
+    const v = vendor(), ap0 = apBal(), id = state.apprBill;
     ui.subView = {...(ui.subView || {}), ap:"appr"}; show("payables");
     ok(document.querySelector('[data-act="appr-ok"]'), "no Approve button on the approvals tab");
-    eq(apprApprove([state.apprBill]), 1, "approved");
-    ok(!billWaits(e()) && e().inv.apd === TODAY, "still waiting");
-    ok(openInvoices("ap", v.id).some(o => o.no === e().inv.no), "an approved bill can't be paid");
+    eq(apprApprove([id]), 1, "approved");
+    ok(posted(id) && !waiting(id) && posted(id).inv.apd === TODAY && !posted(id).inv.wait, "not posted on approval");
+    eq(apBal() - ap0, 500, "payables went up by the bill");
+    ok(openInvoices("ap", v.id).some(o => o.no === "TEST-APPR-1"), "an approved bill can't be paid");
     roleSet("bk");
     try {
-      const D = docFromEntry(e()); D.lines[0].p = "6"; ui.doc = D; docSave(); ui.doc = null;
-      ok(billWaits(e()), "a changed amount didn't send it back for approval");
-      const D2 = docFromEntry(e()); D2.memo = "Just a note"; ui.doc = D2; docSave(); ui.doc = null;
-      ok(billWaits(e()), "an edit took the wait off");
+      const D = docFromEntry(posted(id)); D.lines[0].p = "7"; ui.doc = D; docSave(); ui.doc = null;
+      eq([billAmt(posted(id)), waiting(id) && billAmt(waiting(id)), !!(waiting(id) || {}).was], [500, 700, true], "posted and waiting amounts after a bookkeeper's change");
+      const D2 = docFromEntry(posted(id)); D2.memo = "Just a note"; ui.doc = D2; docSave(); ui.doc = null;
+      eq([posted(id).memo, billAmt(waiting(id))], ["Just a note", 700], "an edit that keeps the amount");
     } finally { roleSet("owner"); }
-    apprApprove([state.apprBill]); apprSet().on = false; persist();
-    ok(!billWaits(e()), "the bill still waits");
+    ui.dvWait = true; docView(id); ok(/Discard the change/.test($("#ledger").innerHTML), "the waiting change's preview"); eq([docViewData(id).row, docViewData(id).total], [null, 700], "the waiting change's status and total"); ui.dvWait = false; closeDlg("#ledger");
+    eq(apprApprove([id]), 1, "the change approved");
+    eq([billAmt(posted(id)), !!waiting(id)], [700, false], "after approving the change");
+    roleSet("bk");
+    try { const D = newDoc("ap", v.id); D.no = "TEST-APPR-2"; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub).id, q:"1", p:"20"}]; ui.doc = D; docSave(); ui.doc = null; }
+    finally { roleSet("owner"); }
+    const w2 = apprWaiting().find(z => z.inv.no === "TEST-APPR-2"); ok(w2, "second waiting bill");
+    const E = docFromEntry(w2); ui.doc = E; docSave(); ui.doc = null;
+    ok(posted(w2.id) && !waiting(w2.id), "the owner saving a waiting bill didn't post it");
+    roleSet("bk"); try { const D = docFromEntry(posted(id)); D.lines[0].p = "9"; ui.doc = D; docSave(); ui.doc = null; } finally { roleSet("owner"); }
+    ok(apprDiscard(id) && billAmt(posted(id)) === 700 && !waiting(id), "discarding a change");
+    apprSet().on = false; persist();
     sound("approvals");
   });
 
