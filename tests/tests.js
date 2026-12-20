@@ -1495,6 +1495,29 @@
     roleSet("bk"); eq(dashGet(), null, "a bookkeeper on this browser has a dashboard of their own"); roleSet("owner");
     eq(dashGet(), ["inv", "so", "gm"], "the owner's choice is kept"); localStorage.removeItem(dashKey()); render();
   });
+  test("benefits come off pay runs, time off is earned and booked, and the 941 adds up", () => {
+    const emp = {id:"eHR", name:"Hana Benefit", pay:"salary", rate:5200000, freq:"biweekly", fed:"10", st:"5", loc:state.item.loc, dept:dept0(), title:"Analyst", top:true};
+    employees().push(emp); persist();
+    books.benefits = [{id:"ben1", name:"Health", emp:10000, er:30000, pre:true, emps:["eHR"]}];
+    const c = payCalc(emp, {}, TODAY);
+    eq([c.gross, c.fed, c.st, c.ss, c.med, c.ded, c.erBen], [200000, 19000, 9500, 12400, 2900, 10000, 30000], "2,000.00 gross; withholding on 1,900.00 after the pre-tax 100.00; employer pays 300.00");
+    eq(c.net, 200000 - 12400 - 2900 - 19000 - 9500 - 10000, "net pay 1,462.00");
+    books.ptoPol = [{id:"ptoV", name:"Vacation", per:4, max:10, emps:["eHR"], since:"2000-01-01"}];
+    const P = payState(); P.run = payNewRun(); if (!P.run.bank) P.run.bank = bankAccounts()[0].id;
+    for (const id of Object.keys(P.run.rows)) P.run.rows[id].on = id === "eHR";
+    const n0 = books.entries.length; payPost(); eq(books.entries.length, n0 + 1, "the pay run posted" + (P.run && P.run.msg ? ": " + P.run.msg : ""));
+    const e = books.entries.filter(x => x.pr && x.pr.emps.some(r => r.id === "eHR")).pop(), bal = a => e.lines.filter(l => l.a === a).reduce((t, l) => t + l.d - l.c, 0);
+    eq(bal(benExpAcct().id), 30000, "300.00 employer share to Employee benefits"); eq(e.lines.reduce((t, l) => t + l.d - l.c, 0), 0, "the pay run balances");
+    eq(ptoBal("eHR", ptoPol()[0]).bal, 4, "4 hours of vacation earned in one pay run");
+    const H = hrState(); H.req = {emp:"eHR", pol:"ptoV", from:TODAY, to:TODAY, hours:"6", note:""}; hrReqSave(); ok(H.bad && /has 4 hours/.test(H.msg), "can't book more than is held");
+    H.req.hours = "3"; hrReqSave(); ok(!H.bad, H.msg); eq(ptoBal("eHR", ptoPol()[0]).bal, 1, "4 earned less 3 booked");
+    (books.ptoOpen ||= {})["eHR|ptoV"] = 20; eq(ptoBal("eHR", ptoPol()[0]).bal, 10, "capped at the 10-hour limit");
+    const q = Math.floor((+TODAY.slice(5, 7) - 1) / 3) + 1, Q = hrQuarter(+TODAY.slice(0, 4), q);
+    eq(Q.l5e, Q.ssT + Q.medT + Q.addT, "line 5e adds up"); eq(Q.l10, Q.fed + Q.l5e + Q.l7, "line 10 adds up");
+    ok(Q.wages >= 200000 && Q.fed >= 19000, "the quarter includes the pay run");
+    show("hr"); render(); ok(/Vacation/.test(mainText()), "time off tab"); H.tab = "ben"; render(); ok(/Health/.test(mainText()), "benefits tab"); H.tab = "tax"; render(); ok(/Form 941/.test(mainText()) && /Form 940/.test(mainText()), "tax summaries tab");
+    H.tab = "pto"; books.benefits = []; books.ptoPol = []; books.ptoReq = []; delete books.ptoOpen; emp.inactive = true; persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

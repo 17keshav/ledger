@@ -96,6 +96,7 @@ function payPost(){
   for (const {emp, c} of list){
     add(W.id, "d", c.gross, emp.loc, emp.dept); add(T.id, "d", payEr(c), emp.loc, emp.dept);
     add(L.id, "c", payWh(c) + payEr(c), emp.loc, emp.dept); add(B.id, "c", c.net, emp.loc, emp.dept);
+    if (c.erBen){ add(benExpAcct().id, "d", c.erBen, emp.loc, emp.dept); add(L.id, "c", c.erBen, emp.loc, emp.dept); }
   }
   const lines = [...sums].map(([k, v]) => { const [a, side, loc, dept] = k.split("|"); return {a, d:side === "d" ? v : 0, c:side === "c" ? v : 0, loc, dept}; });
   const n = 1 + payRuns().reduce((m, e) => Math.max(m, +((/^PR-(\d+)$/.exec(e.pr.no) || [])[1] || 0)), 0), no = "PR-" + String(n).padStart(4, "0");

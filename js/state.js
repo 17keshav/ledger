@@ -18,7 +18,7 @@ const TAB_MENUS = [
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
   {id:"inventory", label:"Inventory", views:["inventory-home", "inventory"]},
-  {id:"payroll", label:"Payroll", views:["payroll-home", "payroll"]},
+  {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
 ];
 // Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
@@ -52,7 +52,7 @@ const HUB_GROUPS = {
   ],
   "payroll-home":[
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
-    {label:"People", views:["payroll:emps", "payroll:org"]},
+    {label:"People", views:["payroll:emps", "payroll:org", "hr"]},
   ],
   "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };
