@@ -1176,6 +1176,7 @@
     ok(!A.tax || !sum(az, A.tax), "facilitator tax nets to nothing");
     eq(az.lines.filter(l => l.item === x.id && l.qty).reduce((t, l) => t + l.qty, 0), -3, "three units out of stock");
     render(); ok(/Amazon settlement 1234567890/.test(mainText()), "listed as recently posted");
+    show("integrations-home"); ok(/Shopify/.test(mainText()) && /Amazon Seller Central/.test(mainText()), "the Integrations page lists both"); ok(!menuOf("sales-channels") || menuOf("sales-channels").id !== "create", "not under Create");
     books.entries = books.entries.filter(e => !e.chan); delete books.chan; books.parties = books.parties.filter(p => p.id !== "pShop"); persist();
   });
   test("the books still balance and stay healthy after all of the above", () => {

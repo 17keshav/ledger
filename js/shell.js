@@ -32,6 +32,7 @@ function pageSub(view, sub){
   else if (view === "fixed-assets") ui.faTab = sub;
   else if (view === "inventory"){ const S = invState(); S.tab = sub; S.msg = ""; S.done = ""; }
   else if (view === "payroll"){ const P = payState(); P.tab = sub; P.msg = ""; }
+  else if (view === "sales-channels" && CHAN[sub]){ const S = chanState(); S.tab = sub; S.msg = ""; }
 }
 function tabMenuHtml(m, here){
   const az = [...m.views].sort((a, b) => nameCmp(VIEWS[a], VIEWS[b])), favs = favReports();
@@ -102,6 +103,7 @@ const SIDE_ICONS = {
   "bank-import":'<path d="M3 9l9-5 9 5"/><path d="M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18"/>',
   inventory:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
   "payroll":'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M18.5 7v10M20.5 9.2c-.3-.8-1.1-1.2-2-1.2-1.1 0-2 .6-2 1.5s.9 1.3 2 1.5 2 .6 2 1.5-.9 1.5-2 1.5c-.9 0-1.7-.4-2-1.2"/>',
+  "sales-channels":'<path d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5"/><path d="M7 7h.01M7 17h.01"/>',
   "fixed-assets":'<path d="M4 21V10l8-6 8 6v11"/><path d="M9 21v-6h6v6M3 21h18"/>',
   "month-end-close":'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8.5l1.5 1.5L12 7.5M8 14.5l1.5 1.5 2.5-2.5M14.5 9h2M14.5 15h2"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'

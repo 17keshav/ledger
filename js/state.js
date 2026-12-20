@@ -8,7 +8,7 @@ let books = null;
 const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist:[], pageActs:{}};
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
-  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "sales-channels"]},
+  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions"]},
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan", "cash-forecast", "ratios", "custom-report", "saved-reports", "report-schedules"]},
   {id:"settings", label:"Settings", views:["settings", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
@@ -19,12 +19,13 @@ const TAB_MENUS = [
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
   {id:"inventory", label:"Inventory", views:["inventory-home", "inventory"]},
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll"]},
+  {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels"]},
 ];
 // Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
 const HUB_GROUPS = {
   create:[
-    {label:"Sales", views:["crm", "subscriptions", "sales-channels", "documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
+    {label:"Sales", views:["crm", "subscriptions", "documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
     {label:"Purchases", views:["documents:ap", "documents:dn", "orders:po", "receipts", "batch-entry", "expense-reports"]},
     {label:"Accounting entries", views:["journal", "recurring", "amortization", "allocations"]},
     {label:"Projects & time", views:["projects", "time"]},
@@ -53,6 +54,7 @@ const HUB_GROUPS = {
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
     {label:"People", views:["payroll:emps", "payroll:org"]},
   ],
+  "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon"]}],
 };
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation"]},
@@ -122,6 +124,8 @@ const SUB_PAGES = {
   "documents:dn":["Vendor credits", "Credits from vendors for returns and allowances."],
   "orders:po":["Purchase orders", "Orders to vendors, which post nothing until the bill comes."],
   // Module pages: "view:tab" opens the module on that tab.
+  "sales-channels:shopify":["Shopify", "Post paid orders, refunds and payouts from Shopify’s Orders and Payouts exports, with stock, tax and fees."],
+  "sales-channels:amazon":["Amazon Seller Central", "Post settlement reports as sales by SKU less Amazon’s fees, promotions, refunds and reserves, matching each deposit."],
   "receivables:overview":["Aging and invoices", "What each customer owes, by age, with the invoices behind every amount."],
   "receivables:parties":["Customers", "Customers’ details, terms, credit limits and channels; add, edit or import them."],
   "receivables:ledger":["AR subledger", "Every receivables transaction, customer by customer, with running balances."],
@@ -162,7 +166,7 @@ const pageBase = k => String(k).split(":")[0];
 const pageName = k => SUB_PAGES[k] ? SUB_PAGES[k][0] : VIEWS[k];
 const pageDesc = k => SUB_PAGES[k] ? SUB_PAGES[k][1] : (REPORT_DESC[k] || "");
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","approvals":"Approvals","expense-reports":"Expense reports","amortization":"Amortization & deferrals","allocations":"Allocations","accounting-books":"Accounting books","currencies":"Currencies","consolidation":"Consolidated statements","demand-plan":"Demand planning","customer-portal":"Customer portal","report-schedules":"Report schedules","crm":"Sales pipeline","subscriptions":"Subscriptions","sales-channels":"Online sales","batch-entry":"Batch entry","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","approvals":"Approvals","expense-reports":"Expense reports","amortization":"Amortization & deferrals","allocations":"Allocations","accounting-books":"Accounting books","currencies":"Currencies","consolidation":"Consolidated statements","demand-plan":"Demand planning","customer-portal":"Customer portal","report-schedules":"Report schedules","crm":"Sales pipeline","subscriptions":"Subscriptions","sales-channels":"Online stores","integrations-home":"Integrations","batch-entry":"Batch entry","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 
