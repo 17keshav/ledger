@@ -1430,6 +1430,24 @@
     show("vendor-portal"); render(); ok(new RegExp(v.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(mainText()), "the vendor is listed");
     books.orders = orders().filter(x => x !== o); persist();
   });
+  test("revenue contracts share an invoice's price by standalone selling price and recognise part of it over time", () => {
+    const pid = state.inv.pid, loc = state.item.loc, dept = books.departments[0].id, i1 = acctEnsure("Equipment sales (test)", "income-rev"), i2 = acctEnsure("Support income (test)", "income-rev");
+    const D = newDoc("ar", pid); D.no = "RC-TEST-1"; D.loc = loc; D.dept = dept;
+    D.lines = [{...blankDocLine({loc, dept}), a:i1.id, desc:"Equipment", q:"1", p:"900", tax:"none"}, {...blankDocLine({loc, dept}), a:i2.id, desc:"Support, one year", q:"1", p:"100", tax:"none"}];
+    eq(docCheck(D).msg, "", "the invoice"); ui.doc = D; docSave(); ui.doc = null;
+    const e = books.entries.find(x => sameDoc(x, "ar", "RC-TEST-1")); ok(rvcCandidates().includes(e), "the invoice can be set up");
+    const S = rvcState(); show("rev-contracts"); X.act["rvc-new"]({dataset:{id:e.id}}); eq(S.form.rows.length, 2, "two obligations");
+    S.form.rows[0].ssp = "800"; S.form.rows[1].ssp = "400"; S.form.rows[1].kind = "over"; S.form.rows[1].n = "12";
+    const A = rvcAlloc(e, S.form.rows); eq(A.rows.map(r => r.alloc), [66667, 33333], "1,000.00 × 800/1,200 = 666.67, and the rest 333.33");
+    render(); ok(/666\.67/.test(mainText()), "the form shows the allocation");
+    const n0 = amzList().length; rvcSave(); ok(!S.bad, S.msg);
+    const c = revContracts()[revContracts().length - 1], je = books.entries.find(x => x.id === c.je);
+    const bal = a => je.lines.filter(l => l.a === a).reduce((t, l) => t + l.c - l.d, 0);
+    eq(bal(i1.id), -23333, "equipment revenue down from 900.00 to 666.67"); eq(bal(i2.id), -10000, "support's 100.00 billed taken out"); eq(bal(amzBsAcct("rev").id), 33333, "333.33 into deferred revenue");
+    const s = amzList()[amzList().length - 1]; eq(amzList().length, n0 + 1, "one schedule"); eq([s.kind, s.amt, s.n, s.pl, s.src], ["rev", 33333, 12, i2.id, e.id], "recognising 333.33 of support over 12 periods");
+    ok(!rvcCandidates().includes(e), "no longer offered"); render(); ok(/RC-\d{4}/.test(mainText()), "the contract is listed");
+    rvcDelete(c.id); ok(!S.bad, S.msg); ok(!books.entries.some(x => x.id === c.je) && !amzList().includes(s), "deleting it takes out the entry and the schedule");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

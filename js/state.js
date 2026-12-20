@@ -8,7 +8,7 @@ let books = null;
 const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist:[], pageActs:{}, ordMenu:[], ordPanel:[]};
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
-  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions"]},
+  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions", "rev-contracts"]},
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan", "cash-forecast", "ratios", "custom-report", "saved-reports", "report-schedules"]},
   {id:"settings", label:"Settings", views:["settings", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
@@ -27,7 +27,7 @@ const HUB_GROUPS = {
   create:[
     {label:"Sales", views:["crm", "subscriptions", "pricing", "documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
     {label:"Purchases", views:["requisitions", "documents:ap", "documents:dn", "orders:po", "receipts", "batch-entry", "expense-reports"]},
-    {label:"Accounting entries", views:["journal", "recurring", "amortization", "allocations"]},
+    {label:"Accounting entries", views:["journal", "recurring", "amortization", "rev-contracts", "allocations"]},
     {label:"Projects & time", views:["projects", "time"]},
   ],
   settings:[
