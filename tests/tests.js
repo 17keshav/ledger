@@ -195,6 +195,7 @@
     eq(itemById(y.id).cat, "Test spare bags", "the item's category"); ok(!itemCats().includes("Test bags"), "the old category is still there");
     move("coll", "Test old line", "Test line");
     eq(itemById(y.id).coll, "Test line", "the item's collection"); ok(!itemColls().includes("Test old line"), "the old collection is still there");
+    show("licensors");
     move("lic", "Test Licensor A", "Test Licensor B");
     eq(itemById(y.id).licensor, "Test Licensor B", "the item's licensor"); eq(itemById(y.id).wr, 10, "the item's own royalty rate");
     ok(!licensors().some(L => L.name === "Test Licensor A"), "the old licensor is still there");
@@ -1640,6 +1641,30 @@
     eq(royPlan("Advance Licensor", T(0), T(30), 0).advLeft, 50000 - 10000 + 2000, "the advance has 420.00 left");
     show("royalty-report"); ok(/Test Licensor/.test(mainText()), "the royalty report draws");
     if (ch) p.channel = ch; x.wr = 10; delete x.rh; sound("royalties");
+  });
+  test("royalty bills can be dated after the period and still count as booked for it", () => {
+    const T = n => addDays(TODAY, n), S = royState(), x = items().find(i => i.code === "TEST-ROY");
+    ok(invFor("ar", x.code, 2, 100, T(40)).e, "an invoice of 200.00");
+    S.from = T(40); S.to = T(45); S.licensor = ""; S.billDate = T(39); royBook(); ok(S.msg.bad && /before the start date/.test(S.msg.text), "a bill date before the period was accepted");
+    S.billDate = T(52); royBook(); ok(!S.msg.bad, S.msg.text);
+    const e = books.entries.find(z => z.roy && z.roy.lic === "Test Licensor" && z.roy.to === T(45)); ok(e && e.inv, "the royalty bill");
+    eq([e.date, e.roy.from, e.lines.find(l => subOf(l.a) === "ap").c], [T(52), T(40), 2000], "dated the bill date, for the period, 10% of 200.00");
+    eq(e.inv.due, dueFor(T(52), partyById(e.lines.find(l => subOf(l.a) === "ap").p)), "due from the bill date");
+    const P = royData().plans.find(q => q.name === "Test Licensor"); eq([P.booked, P.amt], [2000, 0], "counted as booked for the period, nothing more to book");
+    show("royalty-report"); ok(document.querySelector("[data-roy-date]"), "the bill date box");
+  });
+  test("Royalties is its own section: report, licensors and license terms", async () => {
+    show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "royalties-home"); ok(side, "no Royalties in the sidebar");
+    side.click(); await until(() => ui.view === "royalties-home", 3000);
+    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["license-terms", "licensors", "royalty-report"], "its cards");
+    for (const v of ["licensors", "license-terms", "royalty-report"]){
+      show(v); ok(document.querySelector("#main .page-crumb") && document.querySelector("#main .page-crumb").dataset.view === "royalties-home", `${v}: no link back to Royalties`);
+      ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "royalties-home").getAttribute("aria-current") === "page", `${v}: Royalties not marked`);
+    }
+    show("licensors"); ok(/Test Licensor/.test(mainText()) && /Allowances/.test(mainText()), "the licensors page");
+    show("license-terms"); ok(document.querySelector("#lic-terms"), "the license terms page");
+    invState().tab = "items"; show("inventory"); ok(!document.querySelector("#lic-terms"), "license terms are still on the Items page");
+    ok(isReport("royalty-report"), "the royalty report still opens like a report"); show("home");
   });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }

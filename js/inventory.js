@@ -257,7 +257,7 @@ function invItemsView(){
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn" data-act="item-cancel">Cancel</button><button class="btn primary" data-act="item-add">Add item</button></div>
     </section>`}
     ${listHtml}
-    ${itemCatsPanel()}${itemUnitsPanel()}${itemCollsPanel()}${licensorsPanel()}${licTermsPanel()}`;
+    ${itemCatsPanel()}${itemUnitsPanel()}${itemCollsPanel()}`;
 }
 function invStockView(){
   const S = invState(), asOf = S.asOf || TODAY, by = stockByItem(asOf, S.loc), q = keyOf(S.q);

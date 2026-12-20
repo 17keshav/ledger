@@ -75,7 +75,9 @@ function royVendorFor(name, sameNameOnly){
 // What booking would post for one licensor, for the report's dates.
 function royPlan(name, from, to, earned){
   const L = royLicRec(name), es = royEntries(name);
-  const booked = es.filter(e => e.date >= from && e.date <= to).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
+  // A royalty entry counts for the period it covers (e.roy.to), whatever date it was posted on.
+  const rto = e => (e.roy && e.roy.to) || e.date;
+  const booked = es.filter(e => rto(e) >= from && rto(e) <= to).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
   const fy = fiscalYearOf(to), yearOver = L.mg > 0 && to >= fy.end && TODAY > fy.end;
   const fyEarned = L.mg > 0 ? royEarned(name, fy.start, fy.end) : 0;
   const shortAll = L.mg > 0 ? Math.max(0, L.mg - fyEarned) : 0;
@@ -124,7 +126,7 @@ function royBookPanel(D){
   const dd = bkDefaultDims(), loc = locById(R.loc) ? R.loc : dd.loc, dept = deptById(R.dept) ? R.dept : dd.dept;
   const rows = D.plans.map(p => {
     const v = royVendorFor(p.name);
-    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Inventory, Items, Licensors.</span>` : "No vendor set"}</div></td>
+    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Royalties, Licensors.</span>` : "No vendor set"}</div></td>
       <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
       <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} earned of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
@@ -134,13 +136,14 @@ function royBookPanel(D){
   const n = D.plans.filter(p => p.amt > 0 || p.cr > 0).length;
   return `<section class="panel stack" id="roy-book">
     <div class="ent-head"><h2>Book royalties</h2>${n > 1 ? `<button class="btn primary" data-act="roy-book">Book all (${n})</button>` : ""}</div>
-    <p class="hint" style="margin:0">Posts a bill to each licensor, dated ${esc(fmtDate(D.to))}, for royalties earned in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest is owed in Payables. When returns leave less earned than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Inventory, Items, Licensors. Pay the bills from Payables like any other.</p>
+    <p class="hint" style="margin:0">Posts a bill to each licensor, dated the bill date (the end date unless you choose another), for royalties earned in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest is owed in Payables. When returns leave less earned than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Royalties, Licensors. Pay the bills from Payables like any other.</p>
     ${S.msg ? `<p class="msg ${S.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg.text)}</p>` : ""}
     <div class="fc-opts">
       <label>Royalty expense account${pick("exp", A.exp, "expense", "Create Royalty expense")}</label>
       <label>Prepaid royalties account${pick("pre", A.pre, "asset", "Create Prepaid royalties")}</label>
       <label>Location<select data-royset="loc">${dims(books.locations, loc)}</select></label>
       <label>Department<select data-royset="dept">${dims(books.departments, dept)}</select></label>
+      <label>Bill date<input type="date" data-roy-date value="${esc(S.billDate || D.to)}"></label>
     </div>
     ${D.plans.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Licensor</th><th class="amt">Earned</th><th class="amt">Already booked</th><th class="amt">Minimum shortfall</th><th class="amt">From advance</th><th class="amt">Bill</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<p class="hint" style="margin:0">Nothing to book in these dates.</p>`}
@@ -149,7 +152,10 @@ function royBookPanel(D){
 function royMakeAcct(name, cat){ const code = nextCode(cat); let id = "a" + code; if (books.accounts.some(a => a.id === id)) id = "a" + uid(); books.accounts.push({id, code, name, cat}); return id; }
 function royBook(only){
   const S = royState(), D = royData(), R = roySet(), say = (text, bad) => { S.msg = {text, bad}; render(); };
-  if (isLocked(D.to)) return say(`${fmtDate(D.to)} is in the closed period (through ${fmtDate(lockDate())}), so nothing was booked. Choose a later end date, or reopen the period in Settings, Calendar.`, true);
+  const date = S.billDate || D.to;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return say("Choose the bill date.", true);
+  if (date < D.from) return say(`The bill date can’t be before the start date, ${fmtDate(D.from)}.`, true);
+  if (isLocked(date)) return say(`${fmtDate(date)} is in the closed period (through ${fmtDate(lockDate())}), so nothing was booked. Choose a later bill date, or reopen the period in Settings, Calendar.`, true);
   const plans = D.plans.filter(p => (p.amt > 0 || p.cr > 0) && (!only || keyOf(p.name) === keyOf(only)));
   if (!plans.length) return say("Nothing to book.", true);
   const ap = (postable().find(a => a.sub === "ap") || {}).id;
@@ -161,7 +167,7 @@ function royBook(only){
   if (!A.pre && plans.some(p => p.rec > 0 || p.crPre > 0)) R.pre = royMakeAcct("Prepaid royalties", "asset-op");
   A = royAccts();
   const noV = plans.find(p => (p.bill > 0 || p.crAp > 0) && !royVendorFor(p.name));
-  if (noV) return say(`${partyMissing("vendor", noV.name)} Or pick the vendor royalty bills go to under Inventory, Items, Licensors.`, true);
+  if (noV) return say(`${partyMissing("vendor", noV.name)} Or pick the vendor royalty bills go to under Royalties, Licensors.`, true);
   let total = 0, credits = 0;
   for (const p of plans){
     let v = royVendorFor(p.name);
@@ -172,19 +178,19 @@ function royBook(only){
       if (p.crPre) lines.push({a:A.pre, d:p.crPre, c:0, loc, dept, m:`Back on the advance, ${p.name}`});
       lines.push({a:A.exp, d:0, c:p.cr, loc, dept, m:memo});
       let no = `ROYC-${D.to}`, k = 1; while (books.entries.some(x => x.cn && x.cn.kind === "ap" && keyOf(x.cn.no) === keyOf(no))) no = `ROYC-${D.to}-${++k}`;
-      books.entries.push({id:uid(), no:nextJeNo(), date:D.to, memo, lines, cn:{kind:"ap", no}, roy:{lic:p.name, from:D.from, to:D.to}}); credits += p.cr;
+      books.entries.push({id:uid(), no:nextJeNo(), date, memo, lines, cn:{kind:"ap", no}, roy:{lic:p.name, from:D.from, to:D.to}}); credits += p.cr;
       continue;
     }
     const memo = `Royalties, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}${p.short ? `, with the shortfall below the yearly minimum` : ""}`;
     const lines = [{a:A.exp, d:p.amt, c:0, loc, dept, m:memo}];
     if (p.rec) lines.push({a:A.pre, d:0, c:p.rec, loc, dept, m:`From the advance, ${p.name}`});
     if (p.bill) lines.push({a:ap, d:0, c:p.bill, loc, dept, p:v.id, m:""});
-    const e = {id:uid(), no:nextJeNo(), date:D.to, memo, lines, roy:{lic:p.name, from:D.from, to:D.to, ...(p.short ? {short:p.short, fy:p.fy.start} : {})}};
-    if (p.bill){ let no = `ROY-${D.to}`, k = 1; while (books.entries.some(x => sameDoc(x, "ap", no, v.id))) no = `ROY-${D.to}-${++k}`; e.inv = {kind:"ap", no, due:dueFor(D.to, v)}; }
+    const e = {id:uid(), no:nextJeNo(), date, memo, lines, roy:{lic:p.name, from:D.from, to:D.to, ...(p.short ? {short:p.short, fy:p.fy.start} : {})}};
+    if (p.bill){ let no = `ROY-${D.to}`, k = 1; while (books.entries.some(x => sameDoc(x, "ap", no, v.id))) no = `ROY-${D.to}-${++k}`; e.inv = {kind:"ap", no, due:dueFor(date, v)}; }
     books.entries.push(e); total += p.amt;
   }
   sortEntries(books.entries); persist();
-  say([total ? `Booked ${NF.format(total / 100)} of royalties` : "", credits ? `${total ? "and" : "Booked"} ${NF.format(credits / 100)} of royalty credits` : ""].filter(Boolean).join(" ") + ` for ${plural(plans.length, "licensor", "licensors")}, dated ${fmtDate(D.to)}.`);
+  say([total ? `Booked ${NF.format(total / 100)} of royalties` : "", credits ? `${total ? "and" : "Booked"} ${NF.format(credits / 100)} of royalty credits` : ""].filter(Boolean).join(" ") + ` for ${plural(plans.length, "licensor", "licensors")}, dated ${fmtDate(date)}.`);
 }
 function renderRoyalty(){
   const S = royState(), D = royData(), m = v => money(v, false);
@@ -246,3 +252,10 @@ function royDownload(kind){
 }
 // Licensors, Allowances: whether credit notes with no items lower the licensor's royalties.
 X.change.push(t => { if (!t.dataset.licallow) return false; const L = licRecord(t.dataset.licallow); if (t.checked) L.allow = true; else delete L.allow; persist(); return true; });
+// The Royalties section (sidebar, landing view "royalties-home"): the royalty report, licensors and license terms.
+REPORT_DESC["licensors"] = "The companies you license from: default royalty rates, advances, yearly minimums, allowances and the vendor their bills go to.";
+REPORT_DESC["license-terms"] = "Each license’s start and end, sell-off days, territory and channels, checked on invoices and purchase orders.";
+X.view["licensors"] = () => `<div class="stack" style="max-width:1180px;margin:0 auto">${licensorsPanel()}</div>`;
+X.view["license-terms"] = () => `<div class="stack" style="max-width:1180px;margin:0 auto">${licTermsPanel()}</div>`;
+// Book royalties, Bill date: the date royalty bills and credits are posted on (blank = the report's end date).
+X.change.push(t => { if (!t.hasAttribute("data-roy-date")) return false; const S = royState(); S.billDate = t.value; S.msg = null; render(); return true; });

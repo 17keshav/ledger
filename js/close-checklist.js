@@ -66,7 +66,7 @@ function clRoyLeft(end){
   for (const s of roySales("0000-01-01", end)) if (s.rate != null){ const k = keyOf(s.lic); earned.set(k, (earned.get(k) || 0) + royOf(s)); }
   let left = 0, n = 0;
   for (const [k, amt] of earned){
-    const booked = books.entries.filter(e => e.roy && keyOf(e.roy.lic) === k && e.date <= end).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
+    const booked = books.entries.filter(e => e.roy && keyOf(e.roy.lic) === k && (e.roy.to || e.date) <= end).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
     if (amt - booked > 0){ left += amt - booked; n++; }
   }
   return {left, n, any:earned.size > 0};

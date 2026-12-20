@@ -164,7 +164,7 @@ function homeGo(v){
   else if (v === "ar"){ sv("ar", "overview"); go("receivables"); }
   else if (v === "ap"){ sv("ap", "overview"); go("payables"); }
   else if (v === "pl"){ reportDefaults(); go("profit-and-loss"); }
-  else if (v === "lic"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; go("inventory"); setTimeout(() => { const p = $("#lic-terms"); if (p) p.scrollIntoView({block:"start"}); }, 80); }
+  else if (v === "lic") go("license-terms");
   else if (v === "low"){ const S = invState(); S.tab = "reorder"; S.loc = ""; S.msg = ""; S.done = ""; go("inventory"); }
   else if (v === "bank") go("bank-import");
   else if (v === "backup"){ doBackup(); return; }

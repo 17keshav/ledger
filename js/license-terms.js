@@ -50,7 +50,7 @@ function licDocHtml(D){
     <strong>${r.bad.length ? "License terms" : "Sell-off period"}</strong>
     <ul>${[...r.bad, ...r.info].map(m => `<li>${esc(m)}</li>`).join("")}</ul>
     ${r.bad.length ? `<label class="inline"><input type="checkbox" data-doc="licOk" ${D.licOk === r.sig ? "checked" : ""}> Sell anyway</label>
-    <span class="hint">For example, the licensor agreed to it in writing. Change the dates, territory or channels under Inventory, Items, License terms.</span>` : ""}
+    <span class="hint">For example, the licensor agreed to it in writing. Change the dates, territory or channels under Royalties, License terms.</span>` : ""}
   </div>`;
 }
 /* Buying licensed stock: a warning when the license has ended or is in its sell-off period, or when, at the last 90 days' sales rate,
@@ -84,7 +84,7 @@ function licOrdHtml(f){
     const mine = own && ordStatus(own) === "open" ? own.lines.filter(l => l.item === id).reduce((t, l) => t + l.q, 0) : 0;
     const w = licBuyWarning(itemById(id), q, (stock.get(id) || {q:0}).q, (on.get(id) || 0) - mine); if (w) warns.push(w);
   }
-  return warns.length ? `<div class="po-match bad"><strong>License terms</strong><ul>${warns.map(w => `<li>${esc(w)}</li>`).join("")}</ul><span class="hint">You can still save the order. License dates and sell-off periods are under Inventory, Items, License terms.</span></div>` : "";
+  return warns.length ? `<div class="po-match bad"><strong>License terms</strong><ul>${warns.map(w => `<li>${esc(w)}</li>`).join("")}</ul><span class="hint">You can still save the order. License dates and sell-off periods are under Royalties, License terms.</span></div>` : "";
 }
 // A short note for the items table.
 function licBadge(x){
