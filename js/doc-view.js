@@ -7,7 +7,7 @@ function docViewData(id){
   const e = books.entries.find(x => x.id === id && !(apprWaiting().some(w => w.id === id) && ui.dvWait)) || apprWaiting().find(x => x.id === id), DD = docOf(e); if (!DD) return null;
   const kind = DD.kind, S = SUBS[kind], ar = kind === "ar", credit = !!e.cn, sr = !!e.sr;
   // A sales receipt's "control" lines are the ones on the account the money went into.
-  const ctl = sr ? e.lines.filter(l => l.a === e.sr.a && !l.item) : e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => !ctl.includes(l) && subOf(l.a) !== kind && !l.tx && (!l.auto || l.fix != null));
+  const ctl = sr ? e.lines.filter(l => l.a === e.sr.a && !l.item) : e.lines.filter(l => subOf(l.a) === kind), body = e.lines.filter(l => !ctl.includes(l) && subOf(l.a) !== kind && !l.tx && !l.ppv && (!l.auto || l.fix != null));
   const amtOf = l => l.fix != null ? l.fix : (ar ? l.c - l.d : l.d - l.c) * (credit ? -1 : 1);
   const p = partyById((ctl.find(l => l.p) || {}).p);
   const total = sr ? srTotal(e) : Math.abs(ctl.reduce((x, l) => x + S.sign*(l.d - l.c), 0));
@@ -22,7 +22,7 @@ function docViewData(id){
   meta.push(...cfPdfRows(e, "doc"));
   const partyLbl = sr ? "Sold to" : ar ? (credit ? "Credit to" : "Bill to") : "Vendor";
   const lines = body.map(l => {
-    const a = acctById(l.a), amt = amtOf(l);
+    const a = acctById(l.a), amt = amtOf(l) + (kind === "ap" && !credit && l.pvg ? cmPvOf(e, l) : 0);
     const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
     // Invoices and bills show the item's SKU, quantity and unit price; accounts, locations and departments stay off them.
     const lt = it ? lotText(e, it.id) : "";

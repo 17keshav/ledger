@@ -113,6 +113,7 @@ function renderSetup(){
       <section class="panel stack" id="theme-panel"><h2>Appearance</h2>
         <div class="seg-ctl" role="group" aria-label="Theme">${THEMES.map(([k, l]) => `<button class="btn ${themeGet() === k ? "on" : ""}" data-act="theme-set" data-v="${k}" aria-pressed="${themeGet() === k}">${l}</button>`).join("")}</div>
         <p class="hint" style="margin:0">Match this device follows your computer’s or phone’s light or dark setting, and changes when it does. The theme is kept in this browser, for every company.</p>
+        ${langPanel()}
       </section>
       ${brandPanel()}
       ${cfPanel()}

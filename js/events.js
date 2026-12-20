@@ -719,6 +719,7 @@ document.addEventListener("change", ev => {
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "lots"){ if (t.checked) x.lots = true; else delete x.lots; }
+    else if (k === "serial"){ if (t.checked) x.serial = true; else delete x.serial; }
     else if (k === "asin"){ const a = v.toUpperCase().replace(/\s+/g, ""); const ex = a && books.items.find(y => y !== x && (y.asin || "") === a); if (ex) ui.itemMsg = `That ASIN is used by ${ex.code}. Enter a different ASIN.`; else if (a) x.asin = a; else delete x.asin; }
     else if (k === "lead"){ const n = v === "" ? 0 : parseInt(v, 10); if (!(n >= 0 && n <= 999) || String(n) !== v && v !== "") ui.itemMsg = "Lead time is a whole number of days, or blank for the default."; else if (n) x.lead = n; else delete x.lead; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder quantity must be a whole number.`; else if (n) x.reorderQty = n; else delete x.reorderQty; }

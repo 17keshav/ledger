@@ -73,9 +73,10 @@ function revalueInventory(){
   // took, when given, collects the lots the stock came from: [{n lot number ("" for none), q}].
   const consume = (k, item, q, took) => {
     const L = layers.get(k) || (layers.set(k, []), layers.get(k)); let cost = 0;
+    avgOut(k, item);
     if (pend.has(k)){ cost += pend.get(k); pend.delete(k); }
     while (q > 1e-9 && L.length && L[0].q > 0){ const lay = L[0], take = Math.min(q, lay.q), part = take === lay.q ? lay.v : lay.v * take / lay.q; cost += part; lay.q -= take; lay.v -= part; q -= take; if (took) took.push({n:lay.lot || "", q:take}); if (lay.q < 1e-9) L.shift(); }
-    if (q > 1e-9){ const c = (last.get(item) || 0) * q; cost += c; L.push({q:-q, v:-c}); if (took) took.push({n:"", q}); }
+    if (q > 1e-9){ const c = lastOf(item) * q; cost += c; L.push({q:-q, v:-c}); if (took) took.push({n:"", q}); }
     return cost;
   };
   // Writes the lots a movement used on its line (l.lots [{n, q}]); none when no lot numbers are involved.
@@ -97,9 +98,14 @@ function revalueInventory(){
   const byId = new Map(books.entries.map(e => [e.id, e]));
   // Unit cost an invoice's items left at, for a customer return linked to it.
   const srcCost = (id, item) => { const e = byId.get(id); if (!e) return null; let c = 0, q = 0; for (const l of e.lines){ if (l.item !== item) continue; if (l.auto === "cogs") c += l.d - l.c; if (l.sq > 0) q += l.sq; } return q ? c / q : null; };
+  let curDate = "";
+  // Average-cost items (costing.js) take stock out at the average of every layer, so the layers are set to that average first.
+  const avgOut = (k, item) => { if (typeof cmOn !== "function" || cmOn(item, curDate).cm !== "avg") return; const L = layers.get(k); if (!L) return; let q = 0, v = 0; for (const x of L) if (x.q > 0){ q += x.q; v += x.v; } if (q > 1e-9) for (const x of L) if (x.q > 0) x.v = v * x.q / q; };
+  const lastOf = item => { const s = typeof cmOn === "function" ? cmOn(item, curDate) : null; return s && s.cm === "std" ? s.std : (last.get(item) || 0); };
   let changed = false;
   const setV = (l, d, c) => { d = Math.round(d); c = Math.round(c); if (l.d !== d || l.c !== c){ l.d = d; l.c = c; changed = true; } };
   for (const {e} of order){
+    curDate = e.date;
     const groups = new Map(); let auto = false;
     for (const l of e.lines){
       if (!l.item) continue;
@@ -126,13 +132,13 @@ function revalueInventory(){
         else if (cost) setV(cost, v, 0);
       } else if (inn){
         const sc = inn.src ? srcCost(inn.src, inn.item) : null;
-        const v = (sc != null ? sc : (last.get(inn.item) || 0)) * inn.qty, lot = inn.src ? srcLot(inn.src, inn.item) : (inn.lot || "");
+        const v = (sc != null ? sc : lastOf(inn.item)) * inn.qty, lot = inn.src ? srcLot(inn.src, inn.item) : (inn.lot || "");
         setV(inn, v, 0); setLots(inn, lot ? [{n:lot, q:inn.qty}] : []); push(key(inn.item, inn.loc), inn.qty, Math.round(v), lot);
         if (cost) setV(cost, 0, v);
       } else {
         // A damaged customer return: the sale's cost moves from cost of sales to Inventory adjustments; no stock comes back.
         const cg = g.find(l => l.auto === "cogs" && l.rq), ad = g.find(l => l.auto === "adj");
-        if (cg){ const sc = cg.src ? srcCost(cg.src, cg.item) : null, v = (sc != null ? sc : (last.get(cg.item) || 0)) * cg.rq; setV(cg, 0, v); if (ad) setV(ad, v, 0); }
+        if (cg){ const sc = cg.src ? srcCost(cg.src, cg.item) : null, v = (sc != null ? sc : lastOf(cg.item)) * cg.rq; setV(cg, 0, v); if (ad) setV(ad, v, 0); }
       }
     }
     // Transfers: rebuild the intercompany lines from the new values.
@@ -437,7 +443,7 @@ function invSalesView(){
   </section>`;
 }
 // What kind of movement an item line is (item history and the inventory ledger).
-const invKind = (e, l) => e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+const invKind = (e, l) => e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
@@ -460,7 +466,7 @@ function openItem(id){
       ${x.lic === "lic" ? vf("Licensor", x.licensor || "") + vf("Wholesale royalty rate", x.wr != null ? fmtPct(x.wr) + "%" : "") + vf("Retail royalty rate", x.rr != null ? fmtPct(x.rr) + "%" : "") : ""}
       ${vf("Unit", x.unit || "")}${vf("Barcode", x.barcode || "")}
       ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
-      ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}
+      ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}${vf("Track serial numbers", x.serial ? "Yes" : "No")}
       ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}${vf("Lead time", x.lead > 0 ? plural(x.lead, "day", "days") : "")}
       ${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
     </dl>
@@ -485,6 +491,7 @@ function openItem(id){
         <label><span class="lbl">MSRP${REQ}</span><input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
         <label class="check" style="align-self:end" title="Bills for this item ask for a lot number, and sales record which lots they took"><input type="checkbox" data-item="lots" ${x.lots ? "checked" : ""}> Track lots</label>
+        <label class="check" style="align-self:end" title="Bills, invoices and sales receipts for this item ask for a serial number for each unit"><input type="checkbox" data-item="serial" ${x.serial ? "checked" : ""}> Track serial numbers</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Lead time (days)<input data-item="lead" inputmode="numeric" value="${x.lead > 0 ? x.lead : ""}" placeholder="Default"></label>
@@ -805,7 +812,7 @@ function itemRowLines(d){
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
     if (d.type === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
-    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {})});
+    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sn && r.sn.length ? {sn:r.sn} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {})});
   });
   return {lines:out, probs};
 }

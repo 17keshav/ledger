@@ -9,7 +9,7 @@ const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions", "rev-contracts"]},
-  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan", "cash-forecast", "ratios", "budget-scenarios", "custom-report", "saved-reports", "report-schedules"]},
+  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "demand-plan", "cash-forecast", "ratios", "budget-scenarios", "custom-report", "saved-reports", "report-schedules"]},
   {id:"settings", label:"Settings", views:["settings", "tax-zip", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
@@ -17,7 +17,7 @@ const TAB_MENUS = [
   {id:"payables", label:"Payables", views:["payables-home", "payables", "vendor-portal"]},
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
-  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory"]},
+  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "bins", "costing"]},
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
 ];
@@ -46,8 +46,8 @@ const HUB_GROUPS = {
   "bank-home":[{label:"", views:["bank-import:import", "bank-import:rec", "bank-import:dep"]}],
   "fixed-assets-home":[{label:"", views:["fixed-assets:register", "fixed-assets:categories", "fixed-assets:report"]}],
   "inventory-home":[
-    {label:"Items", views:["inventory:items", "inventory:assemblies"]},
-    {label:"Stock", views:["inventory:stock", "inventory:opening", "inventory:count", "inventory:transfer"]},
+    {label:"Items", views:["inventory:items", "inventory:assemblies", "costing"]},
+    {label:"Stock", views:["inventory:stock", "inventory:opening", "inventory:count", "inventory:transfer", "bins"]},
     {label:"Buying & selling", views:["inventory:reorder", "inventory:sales"]},
   ],
   "payroll-home":[
@@ -58,7 +58,7 @@ const HUB_GROUPS = {
 };
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation"]},
-  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan"]},
+  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "demand-plan"]},
   {label:"Analysis", views:["cash-forecast", "ratios", "budget-scenarios"]},
   {label:"Your reports", views:["custom-report", "saved-reports", "report-schedules"]},
 ];

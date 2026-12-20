@@ -1523,6 +1523,91 @@
     show("hr"); render(); ok(/Vacation/.test(mainText()), "time off tab"); H.tab = "ben"; render(); ok(/Health/.test(mainText()), "benefits tab"); H.tab = "tax"; render(); ok(/Form 941/.test(mainText()) && /Form 940/.test(mainText()), "tax summaries tab");
     H.tab = "pto"; books.benefits = []; books.ptoPol = []; books.ptoReq = []; delete books.ptoOpen; emp.inactive = true; persist();
   });
+  /* ---------- Serial numbers, cost methods, bins, language ---------- */
+  const invFor = (kind, code, q, p, date, extra = {}, loc) => {
+    const pid = state.inv.pid, D = newDoc(kind, pid); D.date = date || TODAY; D.loc = loc || state.item.loc;
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:code, q:String(q), p:String(p), ...extra}];
+    const chk = docCheck(D); if (chk.msg) return {msg:chk.msg};
+    ui.doc = D; docSave(); ui.doc = null;
+    return {e:books.entries.find(x => docOf(x) && docOf(x).no === D.no && (kind === "cn" ? x.cn : kind === "sr" ? x.sr : x.inv))};
+  };
+  test("serial numbers: bills bring them in, sales take ones in stock, transfers and returns move them", () => {
+    const Df = invDefaults(), x = {id:"i" + uid(), code:"TEST-SN", name:"Serial lamp", cat:"Test goods", coll:"Test line", desc:"Lamp with serial numbers", lic:"non", wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs, serial:true};
+    items().push(x); persist(); state.sn = x;
+    ok(/serial numbers/i.test(billFor(x.code, 2, 5, addDays(TODAY, -3)).msg || ""), "a bill with no serial numbers was accepted");
+    ok(/entered twice/.test(billFor(x.code, 2, 5, addDays(TODAY, -3), {sn:"S1, S1"}).msg || ""), "a serial number entered twice was accepted");
+    ok(/whole number/.test(billFor(x.code, 1.5, 5, addDays(TODAY, -3), {sn:"S1"}).msg || ""), "a part quantity was accepted");
+    ok(billFor(x.code, 2, 5, addDays(TODAY, -3), {sn:"S1, S2"}).e, "bill for S1 and S2");
+    ok(billFor(x.code, 1, 5, addDays(TODAY, -2), {sn:"S3"}).e, "bill for S3");
+    ok(/already in stock/.test(billFor(x.code, 1, 5, addDays(TODAY, -1), {sn:"S2"}).msg || ""), "a serial number already in stock came in again");
+    ok(/isn’t in stock/.test(invFor("ar", x.code, 1, 20, addDays(TODAY, -1), {sn:"S9"}).msg || ""), "a sale of an unknown serial number was accepted");
+    ok(/isn’t in stock/.test(invFor("ar", x.code, 1, 20, addDays(TODAY, -3), {sn:"S3"}).msg || ""), "a sale dated before the serial number came in was accepted");
+    const s = invFor("ar", x.code, 1, 20, addDays(TODAY, -1), {sn:"S2"}); ok(s.e, "sale of S2: " + s.msg);
+    const r2 = snData().get(x.id).get("S2"); eq([r2.st, r2.hist.length, r2.hist[1].party.id], ["sold", 2, state.inv.pid], "S2 is sold to the customer");
+    ok(docViewData(s.e.id).lines.some(l => /Serial number S2/.test(l.desc)), "the invoice shows the serial number");
+    eq(docFromEntry(s.e).lines[0].sn, "S2", "editing the invoice keeps the serial number");
+    ok(/is already in stock|isn’t in stock/.test(invFor("ar", x.code, 1, 20, TODAY, {sn:"S2"}).msg || ""), "S2 was sold twice");
+    const to = other(), m = postMove("transfer", {date:TODAY, loc:state.item.loc, to:to.id, dept:dept0(), rows:[{t:x.code, q:"1", c:""}]}); ok(!m.err, m.err); persist();
+    eq([snData().get(x.id).get("S1").loc, snData().get(x.id).get("S3").loc], [to.id, state.item.loc], "the transfer took the oldest, S1, to the other location");
+    ok(/is at/.test(invFor("ar", x.code, 1, 20, TODAY, {sn:"S1"}).msg || ""), "a sale at the wrong location was accepted");
+    ok(/in stock, so it can’t/.test(invFor("cn", x.code, 1, 20, TODAY, {sn:"S3"}).msg || ""), "a return of a serial number in stock was accepted");
+    const c = invFor("cn", x.code, 1, 20, TODAY, {sn:"S2"}); ok(c.e, "return of S2: " + c.msg);
+    eq(snData().get(x.id).get("S2").st, "on", "S2 is back in stock");
+    eq(snUntracked(x.id), [], "every unit on hand has a serial number");
+    show("serial-numbers"); ok(/S1/.test(mainText()) && /S3/.test(mainText()), "the serial numbers report lists them");
+    snState().open = x.id + "|S2"; render(); ok(document.querySelector("#sn-detail") && /Returned by the customer/.test(mainText()), "S2's history");
+    openItem(x.id); ok(/Serial numbers on hand/.test($("#ledger").textContent), "the item window's serial numbers"); closeDlg("#ledger");
+    snState().open = ""; sound("serial numbers");
+  });
+  test("cost methods: average cost from a date, then standard cost with a revaluation and price variance on bills", () => {
+    const Df = invDefaults(), x = {id:"i" + uid(), code:"TEST-CM", name:"Cost vase", cat:"Test goods", coll:"Test line", desc:"Vase for cost methods", lic:"non", wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(x); persist(); state.cm = x;
+    ok(billFor(x.code, 10, 2, addDays(TODAY, -5)).e && billFor(x.code, 10, 4, addDays(TODAY, -4)).e, "two bills: 10 at 2.00 and 10 at 4.00");
+    const S = cmState(); S.ed = {id:x.id, cm:"avg", std:"", date:addDays(TODAY, -3)}; cmSave(); eq(S.msg.includes("average cost"), true, S.msg);
+    eq(cmOn(x, addDays(TODAY, -4)).cm, "fifo", "FIFO before the date"); eq(cmOn(x, TODAY).cm, "avg", "average from it");
+    const sale = invFor("ar", x.code, 5, 20, addDays(TODAY, -2)).e, cg = sale.lines.find(l => l.item === x.id && l.auto === "cogs");
+    eq(cg.d, 1500, "5 at the average 3.00 (FIFO would be 10.00)");
+    S.ed = {id:x.id, cm:"std", std:"", date:addDays(TODAY, -1)}; cmSave(); ok(/standard cost per unit/.test(S.msg), "standard cost with no cost was accepted");
+    S.ed.std = "5.00"; cmSave();
+    const rv = books.entries.find(e => e.cmr && e.cmr.item === x.id); ok(rv, "a revaluation entry");
+    eq(rv.lines.find(l => l.auto === "adj").c, 3000, "15 on hand at 3.00 = 45.00 revalued to 75.00: 30.00 to the variance account");
+    eq(Math.round(stockSums().get(x.id + "|" + state.item.loc).v), 7500, "stock at standard");
+    const b = billFor(x.code, 4, 6, TODAY).e, il = b.lines.find(l => l.item === x.id), pv = b.lines.find(l => l.ppv);
+    eq([il.d, pv.d, acctById(pv.a).name], [2000, 400, "Purchase price variance"], "the bill posts 4 at 5.00 and 4.00 of variance");
+    eq(docViewData(b.id).lines[0].amt, 2400, "the bill shows what the vendor charged"); eq(docViewData(b.id).lines.length, 1, "no variance line on the bill");
+    eq(docFromEntry(b).lines[0].p, "6.00", "editing the bill shows the vendor's price");
+    const s2 = invFor("ar", x.code, 2, 20, TODAY).e; eq(s2.lines.find(l => l.item === x.id && l.auto === "cogs").d, 1000, "sold at standard: 2 at 5.00");
+    const st = stockSums().get(x.id + "|" + state.item.loc); eq([st.q, Math.round(st.v)], [17, 8500], "17 on hand at 5.00");
+    show("costing"); ok(/Standard cost/.test(mainText()) && /TEST-CM/.test(mainText()), "the cost methods page");
+    sound("cost methods");
+  });
+  test("bins: stock by bin, moves between bins, default bins and a cycle count", () => {
+    const x = state.cm, loc = state.item.loc, k = x.id + "|" + loc, T1 = addDays(TODAY, 1);
+    books.bins = [{id:"bnA", loc, code:"A-01", name:""}, {id:"bnB", loc, code:"B-01", name:"Back"}];
+    eq((binStock().get(k) || new Map()).get(""), 17, "everything starts in no bin");
+    const S = binState(); S.mv = {date:TODAY, t:x.code, loc, from:"", to:"bnA", q:"5", memo:""}; binMoveSave();
+    S.mv = {date:TODAY, t:x.code, loc, from:"bnA", to:"bnB", q:"3", memo:""}; binMoveSave();
+    let B = binStock().get(k); eq([B.get(""), B.get("bnA"), B.get("bnB")], [12, 2, 3], "after the moves");
+    S.mv = {date:TODAY, t:x.code, loc, from:"bnB", to:"bnA", q:"10", memo:""}; binMoveSave(); ok(/has 3/.test(S.msg), "moving more than a bin holds was accepted: " + S.msg);
+    books.binDefs = [{item:x.id, loc, bin:"bnB", from:T1}];
+    ok(invFor("ar", x.code, 4, 20, T1).e, "a sale of 4 tomorrow");
+    B = binStock().get(k); eq([B.get(""), B.get("bnA"), B.get("bnB")], [12, 1, 0], "the sale took the default bin first, then A-01");
+    S.cnt = {date:T1, loc, bin:"bnA", dept:dept0(), counts:{[x.id]:"3"}}; binCountSave();
+    const ce = books.entries.find(e => /Cycle count, bin A-01/.test(e.memo)); ok(ce, "the cycle count posted: " + S.msg);
+    eq(ce.lines.find(l => l.auto === "adj").c, 1000, "2 found at the standard 5.00");
+    eq(binStock().get(k).get("bnA"), 3, "A-01 holds what was counted"); eq(binLastCount("bnA"), T1, "last counted");
+    for (const t of ["stock", "move", "count", "bins"]){ S.tab = t; S.mv = S.cnt = null; show("bins"); ok(/A-01/.test(mainText()) || t === "move", "the " + t + " tab"); }
+    sound("bins");
+  });
+  test("the screens can be shown in Spanish and back in English", async () => {
+    langSet("es"); show("costing"); await new Promise(r => setTimeout(r, 30));
+    ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Inicio"), "the sidebar isn't in Spanish");
+    ok(/Métodos de costo/.test(mainText()), "the page title isn't in Spanish"); eq(document.documentElement.lang, "es", "the page language");
+    show("settings"); await new Promise(r => setTimeout(r, 30));
+    langSet("en"); await new Promise(r => setTimeout(r, 30));
+    ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Home"), "the sidebar didn't go back to English");
+    eq(document.documentElement.lang, "en", "the page language back"); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
