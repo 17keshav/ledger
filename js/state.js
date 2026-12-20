@@ -14,7 +14,7 @@ const TAB_MENUS = [
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
   {id:"receivables", label:"Receivables", views:["receivables-home", "receivables", "customer-portal"]},
-  {id:"payables", label:"Payables", views:["payables-home", "payables"]},
+  {id:"payables", label:"Payables", views:["payables-home", "payables", "vendor-portal"]},
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
   {id:"inventory", label:"Inventory", views:["inventory-home", "inventory"]},
@@ -41,7 +41,7 @@ const HUB_GROUPS = {
   ],
   "payables-home":[
     {label:"Vendors & bills", views:["payables:overview", "payables:parties", "payables:ledger", "payables:t1099"]},
-    {label:"Paying", views:["payables:pay", "payables:batch", "payables:pp", "payables:appr"]},
+    {label:"Paying", views:["payables:pay", "payables:batch", "payables:pp", "payables:appr", "vendor-portal"]},
   ],
   "bank-home":[{label:"", views:["bank-import:import", "bank-import:rec", "bank-import:dep"]}],
   "fixed-assets-home":[{label:"", views:["fixed-assets:register", "fixed-assets:categories", "fixed-assets:report"]}],

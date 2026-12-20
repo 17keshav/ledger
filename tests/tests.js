@@ -1419,6 +1419,17 @@
     show("requisitions"); S.show = "all"; render(); ok(/REQ-/.test(mainText()) && /Rejected/.test(mainText()) && new RegExp("On " + o.no).test(mainText()), "the list shows each status");
     books.orders = orders().filter(x => x !== o); S.show = "open"; persist();
   });
+  test("vendor portal pages list open purchase orders, what's owed and payments, with no scripts", () => {
+    const v = vendor(), S = ordState(); S.tab = "po"; S.form = ordNew("po", v.id); S.form.loc = state.item.loc; S.form.lines = [{t:mug().code, a:"", desc:"", q:"6", p:"4"}]; ordSave(); eq(S.msg, "", "a purchase order");
+    const o = orders().filter(x => x.kind === "po").pop(); vpSet().email = "bills@example.com"; vpSet().note = "Put our PO number on invoices";
+    const D = vpData(v.id); ok(D.pos.some(x => x.o.id === o.id && x.rows[0].left === 6), "the open order with 6 still to deliver");
+    const ap = ageItems(subTxns("ap", "9999-12-31")[v.id] || [], v.terms, TODAY).items.filter(x => x.no && x.open > 0).reduce((t, x) => t + x.open, 0); eq(D.owed, ap, "owed matches the payables aging");
+    const h = vpHtml(v.id); ok(h.includes(esc(o.no)) && /Still to deliver/.test(h) && /Put our PO number/.test(h), "the page shows the order and the note");
+    ok(h.includes("mailto:bills%40example.com?subject=") && h.includes(encodeURIComponent(o.no)), "with a link to send the invoice for that order");
+    ok(!/<script/i.test(h), "no scripts"); ok(/Payments, last 12 months/.test(h), "payments section");
+    show("vendor-portal"); render(); ok(new RegExp(v.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(mainText()), "the vendor is listed");
+    books.orders = orders().filter(x => x !== o); persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
