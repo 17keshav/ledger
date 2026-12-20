@@ -1236,10 +1236,10 @@
       `Ramp,Fees,,,US,${addDays(TODAY, -1)},0.00,,,,Sam Roy,,,Sam card`].join("\n");
     show("ramp"); const S = rampState(); S.file = {name:"ramp.csv", rows:parseDelimited(csv)}; render();
     let P = rampPlan(S.file.rows);
-    eq(P.unmapped.sort(), ["software", "travel"], "both categories need an account"); ok(P.probs.length && /Ramp categor/.test(P.probs[0]), "listed as a problem");
+    eq(P.unmapped.sort(), ["software", "travel"], "both categories need an account"); ok(P.probs.length && /2 categories/.test(P.probs[0]), "listed as a problem");
     eq(P.dims.loc, ["Nowhere Place"], "an unknown Ramp location is listed to map");
     const n0 = books.entries.length; rampPost(); eq(books.entries.length, n0, "nothing posts while a category has no account"); ok(S.bad, "and says so");
-    Object.assign(rampSet().cats, {travel, software:soft}); render(); ok(/Post 5 transactions/.test(mainText()), "five to post, the zero row left out");
+    Object.assign(rampSet().cats, {travel, software:soft}); render(); ok(/Post 5 entries/.test(mainText()), "five to post, the zero row left out");
     rampPost(); ok(!S.bad, S.msg);
     const es = books.entries.filter(e => e.chan && e.chan.ch === "ramp"); eq(es.length, 5, "five journal entries, the two identical rows both kept");
     const card = rampSet().card, bal = a => es.reduce((t, e) => t + e.lines.filter(l => l.a === a).reduce((s, l) => s + l.d - l.c, 0), 0);
@@ -1258,6 +1258,59 @@
     if (lockDate()){ const old = csv.split("\n")[0] + `\nShop,Travel,,,US,${lockDate()},10.00,,,,Pat,,,c`; ok(rampPlan(parseDelimited(old)).probs.some(p => /closed period/.test(p)), "a closed period is refused"); }
     ok(/doesn’t look like a Ramp/.test(rampPlan(parseDelimited("a,b\n1,2")).probs[0]), "another file is refused");
     S.file = null; render(); ok(/Recently posted/.test(mainText()) && /Ramp: Hotel du Nord/.test(mainText()), "recently posted lists them");
+  });
+  test("Ramp reimbursements, Bill Pay and statement payments post from their exports", () => {
+    const R = rampSet(), bank = bankAccounts()[0].id, ven = books.parties.find(p => p.kind === "vendor" && !p.inactive), S = rampState();
+    const travel = acctEnsure("Travel (Ramp test)", "exp-op"), soft = acctEnsure("Software (Ramp test)", "exp-op");
+    R.bank = bank;
+    const rampEs = () => books.entries.filter(e => e.chan && e.chan.ch === "ramp"), bal = (a, es) => es.reduce((t, e) => t + e.lines.filter(l => l.a === a).reduce((s, l) => s + l.d - l.c, 0), 0);
+    const post = (csv, name) => { S.file = {name, rows:parseDelimited(csv)}; const P = rampPlan(S.file.rows); rampPost(); return P; };
+    // Reimbursements
+    const rh = `Requester Name,Requester Email,Status,Has Receipt,Receipts Link,Submitted Date,Submitted Time,Transaction Date,Reviewed Date,Reviewed Time,Amount Paid By Business,Currency Paid By Business,Flags,Memo,Payment Cleared Date,Limit,Assignee,QuickBooks Category Code,QuickBooks Category ID,QuickBooks Category,QuickBooks Business ID,QuickBooks Business,QuickBooks Class ID,QuickBooks Class,QuickBooks Payment Term ID,QuickBooks Payment Term,Expense Group,Trip,Reviewer`;
+    const reim = [rh,
+      `Pat Lee,p@example.com,Approved,Yes,,${addDays(TODAY, -4)},10:00,${addDays(TODAY, -5)},,,80.00,USD,,Taxi to client,,,,${travel.code},,,,,,,,,,NYC trip,`,
+      `Sam Roy,s@example.com,Paid,Yes,,${addDays(TODAY, -5)},11:30,${addDays(TODAY, -6)},,,25.50,USD,,Team tool,${addDays(TODAY, -2)},,,,,${soft.name},,,,,,,,,`,
+      `Kim Wu,k@example.com,Rejected,No,,${addDays(TODAY, -5)},12:00,${addDays(TODAY, -6)},,,999.00,USD,,Nope,,,,,,Nothing,,,,,,,,,`,
+      `Lee Ho,l@example.com,Pending approval,No,,${addDays(TODAY, -1)},09:00,${addDays(TODAY, -1)},,,40.00,USD,,Later,,,,,,Nothing,,,,,,,,,`].join("\n");
+    let P = rampPlan(parseDelimited(reim)); eq(P.kind, "reim", "recognised as reimbursements"); eq(P.probs, [], "categories matched by account code and name");
+    eq(P.items.filter(x => !x.skip).map(x => x.kind), ["reim", "reim", "reimpay"], "two expenses and one payment; rejected and waiting left out");
+    let n0 = new Set(rampEs().map(e => e.id)); post(reim, "reimbursements.csv"); ok(!S.bad, S.msg); let es = rampEs().filter(e => !n0.has(e.id)); eq(es.length, 3, "three entries");
+    const owed = rampSet().reim; eq(acctById(owed).name, "Employee reimbursements", "owed to employees");
+    eq(bal(owed, es), -8000, "80.00 + 25.50 owed, 25.50 paid: 80.00 still owed"); eq(bal(bank, es), -2550, "the bank paid 25.50");
+    eq(bal(travel.id, es), 8000, "taxi to travel by account code"); eq(bal(soft.id, es), 2550, "tool to software by account name");
+    eq(rampPlan(parseDelimited(reim)).items.filter(x => !x.skip && !x.done).length, 0, "loading it again posts nothing");
+    const cleared = reim.replace(`Taxi to client,,`, `Taxi to client,${addDays(TODAY, -1)},`);
+    P = rampPlan(parseDelimited(cleared)); eq(P.items.filter(x => !x.skip && !x.done).map(x => x.kind), ["reimpay"], "once Ramp pays it, only the payment is new");
+    // Bill Pay
+    const bh = `Vendor,Status,Rejection reason,Released at,Releasers,Bill amount,Payment method,Payment account,Payment scheduled date,Payment ID,Due date,Invoice date,Invoice number,Has invoice,Purchase order number,Bill sync status,QuickBooks Category ID,QuickBooks Category Code,QuickBooks Category,QuickBooks Business ID,QuickBooks Business Code,QuickBooks Business,QuickBooks Class ID,QuickBooks Class Code,QuickBooks Class,QuickBooks Payment Term ID,QuickBooks Payment Term Code,QuickBooks Payment Term,Description`;
+    const bills = [bh,
+      `"${ven.name}",Paid,,,,300.00,ACH,Checking,${addDays(TODAY, -1)},PAYX1,${addDays(TODAY, 20)},${addDays(TODAY, -10)},RB-100,Yes,,,,${travel.code},,,,,,,,,,,Conference booth`,
+      `"${ven.name}",Approved,,,,150.00,ACH,Checking,${addDays(TODAY, 5)},PAYX2,${addDays(TODAY, 25)},${addDays(TODAY, -3)},RB-101,Yes,PO-9,,,${travel.code},,,,,,,,,,,Hotel`,
+      `No Such Vendor Ltd,Rejected,Duplicate,,,75.00,ACH,,,,,${addDays(TODAY, -3)},X1,No,,,,,,,,,,,,,,,`].join("\n");
+    P = rampPlan(parseDelimited(bills)); eq(P.kind, "bill", "recognised as Bill Pay"); eq(P.probs, [], "no problems");
+    eq(P.items.filter(x => !x.skip).map(x => x.kind), ["bill", "billpay", "bill"], "two bills, one paid");
+    n0 = new Set(rampEs().map(e => e.id)); post(bills, "bill pay.csv"); ok(!S.bad, S.msg); es = rampEs().filter(e => !n0.has(e.id)); eq(es.length, 3, "two bills and a payment");
+    const b1 = books.entries.find(e => sameDoc(e, "ap", "RB-100", ven.id)), b2 = books.entries.find(e => sameDoc(e, "ap", "RB-101", ven.id));
+    ok(b1 && b2, "both are bills for the vendor"); eq(b2.inv.due, addDays(TODAY, 25), "with Ramp's due date"); eq(b2.po, "PO-9", "and PO number");
+    const open = openInvoices("ap", ven.id); ok(!open.some(o => o.no === "RB-100"), "the paid bill is settled"); eq((open.find(o => o.no === "RB-101") || {}).open, 15000, "the other is open for 150.00");
+    eq(bal(bank, es), -30000, "the bank paid 300.00");
+    eq(rampPlan(parseDelimited(bills)).items.filter(x => !x.skip && !x.done).length, 0, "loading it again posts nothing");
+    ok(rampPlan(parseDelimited(bills.replace("Rejected,Duplicate", "Approved,"))).probs.some(p => /no vendor named “No Such Vendor Ltd”/.test(p)), "an unknown vendor is refused, never added");
+    const paid2 = bills.replace(`"${ven.name}",Approved`, `"${ven.name}",Paid`);
+    P = rampPlan(parseDelimited(paid2)); eq(P.items.filter(x => !x.skip && !x.done).map(x => [x.kind, x.amt]), [["billpay", 15000]], "paying the open bill later posts only the payment");
+    // Statement payments
+    const sh = `Type,From,To,Amount,Date,Status,Originator ID,Remark,Initiated By,Requested By,Recipient,ACH Company ID,ACH Trace Number,Standard Entry Class,Addenda,IMAD Number,Check Number,Source Account,Transfer ID`;
+    const stmt = [sh, `Statement payment,Checking,Ramp,500.00,${addDays(TODAY, -1)},Completed,,Nov statement,,,,,,,,,,Checking,TR-1`,
+      `Bill payment,Checking,${ven.name},300.00,${addDays(TODAY, -1)},Completed,,,,,,,,,,,,Checking,TR-2`,
+      `Statement payment,Checking,Ramp,500.00,${addDays(TODAY, -3)},Failed,,,,,,,,,,,,Checking,TR-3`,
+      `Statement payment,Checking,Ramp,200.00,${addDays(TODAY, 1)},Processing,,,,,,,,,,,,Checking,TR-4`].join("\n");
+    P = rampPlan(parseDelimited(stmt)); eq(P.kind, "stmt", "recognised as statement payments"); eq(P.types.map(t => t[1]).sort(), ["Bill payment", "Statement payment"], "types listed to map");
+    eq(P.items.filter(x => !x.skip).length, 1, "only the completed statement payment; bill payments, failed and processing left out");
+    n0 = new Set(rampEs().map(e => e.id)); post(stmt, "statement payments.csv"); ok(!S.bad, S.msg); es = rampEs().filter(e => !n0.has(e.id)); eq(es.length, 1, "one entry");
+    eq(bal(rampSet().card, es), 50000, "the Ramp card is paid down 500.00"); eq(bal(bank, es), -50000, "from the bank");
+    R.types = {[keyOf("Bill payment")]:"card"}; eq(rampPlan(parseDelimited(stmt)).items.filter(x => !x.skip && !x.done).length, 1, "a type mapped to card statement payment is taken");
+    R.types = {};
+    show("ramp"); S.file = null; render(); ok(/Ramp Bill Pay/.test(mainText()) && /statement payment/.test(mainText()), "recently posted lists them");
   });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
