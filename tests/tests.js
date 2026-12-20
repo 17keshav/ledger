@@ -1345,6 +1345,32 @@
     eq(soProgress(o).rows.map(r => r.left), [1, 0], "1 mug left to ship, the drop ship done");
     S.done = ""; show("orders"); S.tab = "so"; render(); ok(/Shipments/.test(mainText()), "shipments are listed");
   });
+  test("price levels, quantity breaks and promotions set the price filled in on orders and invoices", () => {
+    const x = mug(), keep = {w:x.wholesale, m:x.price}, p = partyById(state.inv.pid);
+    x.wholesale = 1000; x.price = 2000;
+    books.priceLevels = [{id:"plA", name:"Distributor", base:"wholesale", pct:10}, {id:"plB", name:"Boutique", base:"msrp", pct:30}];
+    eq(itemSellPrice(x, p.id, 1), 1000, "no level: the wholesale price");
+    p.pl = "plA"; eq(itemSellPrice(x, p.id, 1), 900, "10% off wholesale 10.00 = 9.00");
+    p.pl = "plB"; eq(itemSellPrice(x, p.id, 1), 1400, "30% off MSRP 20.00 = 14.00");
+    p.pl = "plA"; x.prices = {plA:850}; eq(itemSellPrice(x, p.id, 1), 850, "the item's own price for the level wins"); x.prices = {};
+    x.qb = prQbParse("12:5, 48:10"); eq(x.qb, [{min:12, pct:5}, {min:48, pct:10}], "quantity breaks read");
+    eq(prQbParse("lots"), null, "a bad break is refused");
+    eq(itemSellPrice(x, p.id, 11), 900, "below the first break"); eq(itemSellPrice(x, p.id, 12), 855, "9.00 less 5% = 8.55"); eq(itemSellPrice(x, p.id, 50), 810, "9.00 less 10% = 8.10");
+    books.promos = [{id:"pm1", name:"Holiday", pct:10, from:TODAY, to:addDays(TODAY, 5), cat:x.cat, items:[], ch:""},
+      {id:"pm2", name:"Retail only", pct:50, from:TODAY, to:addDays(TODAY, 5), cat:"", items:[], ch:"rt"},
+      {id:"pm3", name:"Last month", pct:40, from:addDays(TODAY, -40), to:addDays(TODAY, -10), cat:"", items:[], ch:""}];
+    eq(itemSellPrice(x, p.id, 12), 770, "8.55 less the 10% promotion = 7.695, rounded to 7.70; the retail and past ones don't apply");
+    eq(itemSellPrice(x, p.id, 12, addDays(TODAY, 9)), 855, "after the promotion ends");
+    const S = ordState(); S.tab = "so"; S.form = ordNew("so", p.id); S.form.lines = [{t:x.code, a:"", desc:"", q:"", p:""}];
+    ordPickItem(0); eq(parseAmt(S.form.lines[0].p), 810, "picking the item fills 9.00 less the promotion = 8.10");
+    S.form.lines[0].q = "12"; ok(ordRepriced(0), "a new quantity reprices"); eq(parseAmt(S.form.lines[0].p), 770, "to 7.70 at 12");
+    S.form.lines[0].p = "9.99"; S.form.lines[0].q = "50"; ok(!ordRepriced(0), "a price typed by hand isn't changed"); eq(S.form.lines[0].p, "9.99", "kept");
+    S.form = null;
+    show("pricing"); render(); ok(/Distributor/.test(mainText()) && new RegExp(p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).test(mainText()), "the levels page lists the level and its customer");
+    prState().tab = "list"; render(); ok(/Quantity breaks/.test(mainText()), "the price list draws");
+    prState().tab = "promos"; render(); ok(/Holiday/.test(mainText()) && /Running/.test(mainText()), "promotions are listed");
+    delete p.pl; delete x.qb; delete x.prices; books.priceLevels = []; books.promos = []; x.wholesale = keep.w; x.price = keep.m; prState().tab = "levels"; persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

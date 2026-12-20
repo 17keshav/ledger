@@ -163,7 +163,7 @@ function ordPickItem(i){
   const f = ordState().form, r = f && f.lines[i]; if (!r) return;
   const it = itemFromText(r.t);
   if (it){ r.t = itemLabel(it); r.a = ""; if (!String(r.desc).trim()) r.desc = it.name;
-    if (!String(r.p).trim()){ const p = f.kind === "po" ? (ordLastBuys().get(it.id) || {}).cost : it.wholesale || it.price; if (p) r.p = centsToInput(p); }
+    if (!String(r.p).trim()){ const p = f.kind === "po" ? (ordLastBuys().get(it.id) || {}).cost : itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (p){ r.p = centsToInput(p); if (f.kind !== "po") r.pAuto = r.p; } }
     if (i === f.lines.length - 1) f.lines.push(blankOrdLine()); }
 }
 function renderOrders(){

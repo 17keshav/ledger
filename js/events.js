@@ -638,7 +638,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.fc){ fcState()[t.dataset.fc] = t.value; render(); return; }
   if (t.dataset.of && ordState().form){ ordState().form[t.dataset.of] = t.value; if (t.dataset.of === "party") render(); return; }
   if (t.dataset.ol && ordState().form){ const i = +t.closest("tr[data-oi]").dataset.oi, r = ordState().form.lines[i]; if (!r) return; r[t.dataset.ol] = t.value;
-    if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else ordRefreshTotals(); return; }
+    if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else if (t.dataset.ol === "q" && ordRepriced(i)) render(); else ordRefreshTotals(); return; }
   if (t.matches("[data-ordshow]")){ ordState().show = t.value; render(); return; }
   if (t.dataset.ro && t.dataset.ro !== "qty"){ const S = invState(), R = S.ro || (S.ro = {qty:{}, ven:{}, off:{}}); if (t.dataset.ro === "on"){ if (t.checked) delete R.off[t.dataset.id]; else R.off[t.dataset.id] = true; } else R.ven[t.dataset.id] = t.value; render(); return; }
   if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
@@ -733,12 +733,13 @@ document.addEventListener("change", ev => {
     if (k === "bc"){ if (t.value && !r.bid) r.bid = "b" + uid(); render(); return; }
     if (k === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSide(D.kind) === "ar" && (it.wholesale || it.price)) r.p = centsToInput(it.wholesale || it.price); else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSide(D.kind) === "ar" && itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date)){ r.p = centsToInput(itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date)); r.pAuto = r.p; } else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
       if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
       render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
       return;
     }
     if (k === "a" && D.lines[D.lines.length - 1] === r && t.value){ D.lines.push(blankDocLine(r)); render(); return; }
+    if (k === "q" && docSide(D.kind) === "ar" && r.pAuto && r.p === r.pAuto){ const it = itemFromText(r.t), np = it && itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date); if (np && centsToInput(np) !== r.p){ r.p = r.pAuto = centsToInput(np); render(); return; } }
     docRefresh(); return;
   }
   if (t.dataset.taxr){
