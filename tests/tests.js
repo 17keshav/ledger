@@ -1465,6 +1465,25 @@
     render(); ok(/Best case \(test\)/.test(mainText()), "shown beside the first");
     books.budgets = budgets().filter(b => b !== base && b !== nb); persist();
   });
+  test("a ZIP code rate table fills in each customer's sales tax from their address", () => {
+    const base = books.parties.find(p => p.kind === "customer" && !p.inactive && !partyGaps(p).length), loc = state.item.loc, dept = books.departments[0].id;
+    const inc = postable().find(a => baseCat(a.cat) === "income-rev" && !a.sub);
+    books.parties.push({...JSON.parse(JSON.stringify(base)), id:"pZip", name:"Beverly Shop (test)", bill:{street:"1 Rodeo Dr", city:"Beverly Hills", state:"CA", zip:"90210", country:"US"}}); const c = partyById("pZip"); delete c.ship; delete c.taxRate; delete c.taxExempt; delete c.cur; delete c.limit;
+    const csv = [`State,ZipCode,TaxRegionName,EstimatedCombinedRate,StateRate,EstimatedCountyRate,EstimatedCityRate,EstimatedSpecialRate,RiskLevel`,
+      `CA,90210,BEVERLY HILLS,0.095,0.06,0.0025,0.0075,0.025,1`, `NY,10001,NEW YORK CITY,0.08875,0.04,0,0.045,0.00375,1`].join("\n");
+    const P = tzParse(parseDelimited(csv)); eq(P.probs, [], "the table reads"); eq(P.rows["90210"].parts.map(p => p.rate), [6, 0.25, 0.75, 2.5], "decimals become percentages: 6 + 0.25 + 0.75 + 2.5 = 9.5");
+    eq(tzParse(parseDelimited("Zip,Rate\n30301,8.9")).rows["30301"].parts[0].rate, 8.9, "a file in percentages stays as it is");
+    tzLoad(parseDelimited(csv), "TAXRATES_ZIP5_CA.csv"); ok(!tzState().bad, tzState().msg);
+    const D = newDoc("ar", "pZip"); D.no = "ZIP-1"; D.loc = loc; D.dept = dept; D.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"Service", q:"1", p:"100"}]; delete D.lines[0].tax;
+    eq(defaultTax(D, D.lines[0]), "zip-90210", "the customer's ZIP code picks the rate"); eq(rateTotal(rateById("zip-90210")), 9.5, "9.5% in all");
+    eq(docCheck(D).msg, "", "the invoice"); ui.doc = D; docSave(); ui.doc = null;
+    const e = books.entries.find(x => sameDoc(x, "ar", "ZIP-1")); eq(e.lines.filter(l => l.tx).reduce((t, l) => t + l.c - l.d, 0), 950, "9.50 tax on 100.00, in four parts"); eq(e.lines.filter(l => l.tx).length, 4, "one line per part");
+    c.taxExempt = true; eq(defaultTax(D, D.lines[0]), "none", "an exempt customer pays none"); delete c.taxExempt;
+    const own = taxRates().find(r => !r.zip); if (own){ c.taxRate = own.id; eq(defaultTax(D, D.lines[0]), own.id, "the customer's own rate comes first"); delete c.taxRate; }
+    tzLoad(parseDelimited(csv.replace("0.095,0.06,0.0025,0.0075,0.025", "0.1,0.06,0.0025,0.0075,0.03")), "update.csv"); eq(rateTotal(rateById("zip-90210")), 10, "a new table updates the rate in use");
+    show("tax-zip"); render(); ok(/2 ZIP codes loaded/.test(mainText()), "the page says what's loaded");
+    c.inactive = true; books.taxZip = {rows:{}, file:"", at:""}; persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

@@ -10,7 +10,7 @@ const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions", "rev-contracts"]},
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan", "cash-forecast", "ratios", "budget-scenarios", "custom-report", "saved-reports", "report-schedules"]},
-  {id:"settings", label:"Settings", views:["settings", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
+  {id:"settings", label:"Settings", views:["settings", "tax-zip", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
   {id:"receivables", label:"Receivables", views:["receivables-home", "receivables", "customer-portal"]},
@@ -32,7 +32,7 @@ const HUB_GROUPS = {
   ],
   settings:[
     {label:"Company", views:["setup", "roles", "approvals", "audit-log", "versions"]},
-    {label:"Accounts & structure", views:["accounts", "accounting-books", "currencies", "locations", "departments", "calendar", "budgets", "sales-tax"]},
+    {label:"Accounts & structure", views:["accounts", "accounting-books", "currencies", "locations", "departments", "calendar", "budgets", "sales-tax", "tax-zip"]},
     {label:"Clean-up & checks", views:["health-check", "reclassify", "merge"]},
   ],
   "receivables-home":[
