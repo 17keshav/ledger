@@ -1448,6 +1448,23 @@
     ok(!rvcCandidates().includes(e), "no longer offered"); render(); ok(/RC-\d{4}/.test(mainText()), "the contract is listed");
     rvcDelete(c.id); ok(!S.bad, S.msg); ok(!books.entries.some(x => x.id === c.je) && !amzList().includes(s), "deleting it takes out the entry and the schedule");
   });
+  test("budget scenarios set budgets side by side with actuals and a reforecast, and copy one as a new scenario", () => {
+    const fy = fiscalYearOf(TODAY), loc = books.locations[0].id, dept = books.departments[0].id;
+    const rev = postable().find(a => CATS[a.cat].pl === "rev"), ox = postable().find(a => CATS[a.cat].pl === "opex");
+    const base = {id:"bsT", name:"Plan (test)", fy:fy.start, lines:[{a:rev.id, loc, dept, m:Array(12).fill(100000)}, {a:ox.id, loc, dept, m:Array(12).fill(40000)}]};
+    budgets().push(base); persist();
+    const S = bsState(); S.fy = fy.start; const D = bsData(fy.start), k = bsEnded(fy), n = fy.months.length;
+    const act = bsActual(fy, k), col = D.cols.find(c => c.b.id === "bsT");
+    eq(col.full[rev.id], 100000 * n, "full-year revenue budget"); eq(col.ref[rev.id], (act[rev.id] || 0) + 100000 * (n - k), "reforecast = actual so far + budget for the periods left");
+    eq(D.ni(col.full), (100000 - 40000) * n, "budgeted net income: revenue less operating expenses");
+    show("budget-scenarios"); render(); ok(/Plan \(test\)/.test(mainText()) && /Reforecast/.test(mainText()) && /Net income/.test(mainText()), "the page draws the scenario");
+    X.act["bs-new"](); S.form.src = "bsT"; S.form.name = "Plan (test)"; bsCopy(); ok(S.bad, "a name already used is refused");
+    S.form.name = "Best case (test)"; S.form.inc = "10"; S.form.cost = "-5"; bsCopy(); ok(!S.bad, S.msg);
+    const nb = budgets().find(b => b.name === "Best case (test)"); ok(nb && nb.fy === fy.start, "a new budget for the year");
+    eq(nb.lines.map(l => l.m[0]), [110000, 38000], "1,000.00 + 10% = 1,100.00 revenue, 400.00 - 5% = 380.00 costs");
+    render(); ok(/Best case \(test\)/.test(mainText()), "shown beside the first");
+    books.budgets = budgets().filter(b => b !== base && b !== nb); persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
