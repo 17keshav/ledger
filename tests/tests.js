@@ -1061,6 +1061,66 @@
     show("crm"); ok(/Win rate 100%/.test(mainText()), "win rate");
     books.orders = orders().filter(x => x !== q); books.parties = books.parties.filter(p => p.id !== "pHarbor"); delete books.leads; delete books.opps; delete books.acts; persist();
   });
+  test("subscriptions invoice each period in advance, prorate changes, bill usage over the allowance, and report MRR", () => {
+    const base = books.parties.find(p => p.kind === "customer" && !p.inactive && !partyGaps(p).length);
+    books.parties.push({...JSON.parse(JSON.stringify(base)), id:"pSubCo", name:"Sub Test Co", taxExempt:true}); { const c = partyById("pSubCo"); delete c.cur; delete c.limit; } persist();
+    const inc = postable().find(a => baseCat(a.cat) === "income-rev");
+    show("subscriptions"); const S = subState();
+    X.act["sub-plan-new"](); Object.assign(S.plan, {name:"Pro seat", every:"month", price:"100.00", a:inc.id}); X.act["sub-plan-save"]();
+    X.act["sub-plan-new"](); Object.assign(S.plan, {name:"API", every:"month", price:"0", a:inc.id, unit:"calls", incl:"1,000", over:"0.01"}); X.act["sub-plan-save"]();
+    const pro = subPlans().find(p => p.name === "Pro seat"), api = subPlans().find(p => p.name === "API");
+    ok(pro && pro.price === 10000 && api && api.incl === 1000 && api.over === 1, "plans saved: " + S.msg);
+    const start = recDate({every:"month", start:TODAY}, -2);
+    X.act["sub-new"](); Object.assign(S.sub, {p:"pSubCo", every:"month", start, lines:[{plan:pro.id, q:"2"}, {plan:api.id, q:"1"}]}); X.act["sub-save"]();
+    const s = subsList().find(x => x.p === "pSubCo"); ok(s, "subscription started: " + S.msg);
+    eq(subMrrAt(s, TODAY), 20000, "MRR is two seats");
+    eq(subDue(s), [0, 1, 2], "three periods due, from two months ago to today");
+    show("home"); ok(/subscription invoices are due/.test(mainText()), "Home says invoices are due");
+    // An upgrade 15 days into the first period: one more seat for the 16 days left of 31.
+    show("subscriptions"); const c = addDays(start, 15), b1 = subDate(s, 1), left = daysBetween(c, b1), days = daysBetween(start, b1);
+    X.act["sub-chg"]({dataset:{id:s.id}}); S.chg.date = c; S.chg.lines[0].q = "3"; X.act["sub-chg-save"]();
+    eq(subMrrAt(s, TODAY), 30000, "MRR after the upgrade");
+    X.act["sub-use"]({dataset:{id:s.id}}); Object.assign(S.use, {date:addDays(start, 3), q:"1,500"}); X.act["sub-use-save"]();
+    X.act["sub-use"]({dataset:{id:s.id}}); Object.assign(S.use, {date:addDays(b1, 2), q:"800"}); X.act["sub-use-save"]();
+    eq(s.usage.length, 2, "usage recorded");
+    const made = subRunDue(); eq(made.length, 3, "three invoices: " + S.msg);
+    const amt = e => e.lines.filter(l => acctById(l.a) && acctById(l.a).sub === "ar").reduce((t, l) => t + l.d - l.c, 0);
+    const byK = k => subEntries(s).find(e => e.subs.k === k);
+    eq(amt(byK(0)), 20000 + Math.round(10000 * left / days), "first: two seats plus the prorated upgrade");
+    eq(amt(byK(1)), 30000 + 500, "second: three seats plus 500 calls over the 1,000 included at 1 cent");
+    eq(amt(byK(2)), 30000, "third: three seats, no usage over in the second period");
+    ok(byK(0).inv.no && byK(0).lines.some(l => /prorated/.test(l.m || "")), "the proration is its own line");
+    eq(subDue(s), [], "nothing due now");
+    // Bill now: usage this period over the allowance, then more usage bills only the extra.
+    X.act["sub-use"]({dataset:{id:s.id}}); Object.assign(S.use, {date:TODAY, q:"1200"}); X.act["sub-use-save"]();
+    subBillNow(s.id); const bn = subEntries(s).find(e => e.subs.k === null); ok(bn, "Bill now made an invoice: " + S.msg); eq(amt(bn), 200, "200 calls over");
+    X.act["sub-use"]({dataset:{id:s.id}}); Object.assign(S.use, {date:TODAY, q:"100"}); X.act["sub-use-save"]();
+    eq(subPending(s).lines.length, 1, "only the new usage is pending"); eq(Math.round(parseQty(subPending(s).lines[0].q) * parseMoney(subPending(s).lines[0].p)), 100, "100 more over");
+    // A downgrade dated inside today's period is credited on the next invoice made for it.
+    const c2 = addDays(TODAY, 5), b3 = subDate(s, 3), d2 = daysBetween(TODAY, b3);
+    X.act["sub-chg"]({dataset:{id:s.id}}); S.chg.date = c2; S.chg.lines[0].q = "1"; X.act["sub-chg-save"]();
+    eq(subMrrAt(s, c2), 10000, "MRR after the downgrade"); eq(subMrrAt(s, TODAY), 30000, "not before it");
+    // Deleting the third invoice puts that period back; remade, it carries the downgrade credit.
+    books.entries = books.entries.filter(e => e !== byK(2)); persist(); eq(subDue(s), [2], "the period is due again");
+    subRunDue(); eq(amt(byK(2)), 30000 - Math.round(20000 * (d2 - 5) / d2), "three seats less the prorated credit; usage dated today waits for the next invoice");
+    for (const r of subMovement()){ eq(r.start + r.nw + r.exp - r.con - r.churn, r.end, "MRR movement adds up for " + r.p.end); eq(r.end, subMrr(r.p.end), "period-end MRR"); }
+    // Cancelling: nothing is invoiced for periods after the last day.
+    X.act["sub-cancel"]({dataset:{id:s.id}}); eq(S.cancel.date, addDays(b3, -1), "defaults to the end of this period"); X.act["sub-cancel-save"]();
+    eq(s.end, addDays(b3, -1), "cancelled"); eq(subDue(s, addDays(b3, 40)), [], "no more invoices"); eq(subMrrAt(s, b3), 0, "MRR stops");
+    S.tab = "mrr"; render(); ok(/ARR/.test(mainText()) && /Churn/.test(mainText()), "the recurring revenue tab draws");
+    S.tab = "subs"; S.open = s.id; render(); ok(/Upgraded to Pro seat × 3/.test(mainText()), "history shows the upgrade");
+    // A yearly plan recognized over the fiscal periods it covers.
+    X.act["sub-plan-new"](); Object.assign(S.plan, {name:"Annual support", every:"year", price:"1,200.00", a:inc.id}); X.act["sub-plan-save"]();
+    const yr = subPlans().find(p => p.name === "Annual support");
+    X.act["sub-new"](); Object.assign(S.sub, {p:"pSubCo", every:"year", start:TODAY, rr:true, lines:[{plan:yr.id, q:"1"}]}); X.act["sub-save"]();
+    const s2 = subsList().find(x => x.every === "year"); subRunDue();
+    const z = amzList().find(a => a.src === (subEntries(s2)[0] || {}).id); ok(z && z.amt === 120000 && z.kind === "rev" && z.n >= 12, "a revenue schedule over its fiscal periods: " + (z ? z.n : "none"));
+    ok(books.entries.some(e => e.amzr === z.id), "and the reclassification to deferred revenue");
+    eq(z.n, (() => { let n = 1; const at = monthAt(TODAY), end = addDays(subDate(s2, 1), -1); while ((n === 1 ? at.m : monthMove(at, n - 1)).end < end) n++; return n; })(), "periods counted by hand");
+    const ids = new Set([...subEntries(s), ...subEntries(s2)].map(e => e.id));
+    books.entries = books.entries.filter(e => !ids.has(e.id) && e.amzr !== z.id); books.amz = amzList().filter(a => a !== z);
+    delete books.subs; delete books.subPlans; books.parties = books.parties.filter(p => p.id !== "pSubCo"); persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
