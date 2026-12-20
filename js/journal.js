@@ -271,7 +271,7 @@ function saveDraft(){
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs", "chan"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
   if (d.po && ["ar", "ap", "cn", "dn", "sr"].includes(d.type)) entry.po = d.po;

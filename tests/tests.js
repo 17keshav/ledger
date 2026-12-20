@@ -1121,6 +1121,63 @@
     books.entries = books.entries.filter(e => !ids.has(e.id) && e.amzr !== z.id); books.amz = amzList().filter(a => a !== z);
     delete books.subs; delete books.subPlans; books.parties = books.parties.filter(p => p.id !== "pSubCo"); persist();
   });
+  test("Shopify orders, refunds and payouts and Amazon settlements post from their export files, once each", () => {
+    const x = itemById(state.item.id), base = books.parties.find(p => p.kind === "customer" && !p.inactive && !partyGaps(p).length);
+    books.parties.push({...JSON.parse(JSON.stringify(base)), id:"pShop", name:"Online customers"}); { const c = partyById("pShop"); delete c.cur; delete c.limit; } persist();
+    show("sales-channels"); const S = chanState(); S.tab = "shopify"; render();
+    ok(/Needs setting up/.test(mainText()), "settings start incomplete");
+    const bank = bankAccounts()[0].id, loc = state.item.loc, dept = books.departments[0].id;
+    Object.assign(chanSet("shopify"), {p:"pShop", bank, loc, dept}); Object.assign(chanSet("amazon"), {p:"pShop", bank, loc, dept});
+    const d1 = addDays(TODAY, -3), d2 = addDays(TODAY, -2);
+    const csv = [`Name,Email,Financial Status,Paid at,Currency,Subtotal,Shipping,Taxes,Total,Discount Amount,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem sku,Refunded Amount,Cancelled at`,
+      `#1001,a@x.example,paid,${d1} 10:00:00 -0500,USD,45.00,7.50,3.60,56.10,5.00,${d1} 09:58:00 -0500,2,Mug,25.00,${x.code},0,`,
+      `#1002,b@x.example,pending,,USD,25.00,0,0,25.00,0,${d1} 11:00:00 -0500,1,Mug,25.00,${x.code},0,`,
+      `#1003,c@x.example,partially_refunded,${d2} 12:00:00 -0500,USD,35.00,0,0,35.00,0,${d2} 12:00:00 -0500,1,Mug,25.00,${x.code},10.00,${d2}`,
+      `#1003,,,,,,,,,,,1,Gift wrap,10.00,,,`].join("\n");
+    chanLoad("shopify", parseDelimited(csv), "orders.csv");
+    const F = S.file; eq(F.kind, "orders", "recognized as an orders export"); eq(F.probs, [], "no problems");
+    eq(F.items.map(i => i.kind + (i.skip ? ":skip" : "")), ["order", "order:skip", "order", "refund"], "two paid orders, one left out, one refund");
+    eq(F.items[0].oth, 0, "order 1001 adds up: 2 × 25 − 5 + 7.50 + 3.60 = 56.10");
+    const sq = () => (stockSums().get(x.id + "|" + loc) || {q:0}).q, s0 = sq();
+    chanPost(); ok(!S.bad, S.msg);
+    const posted = books.entries.filter(e => e.chan && e.chan.ch === "shopify");
+    eq(posted.length, 3, "two receipts and a refund");
+    const o1 = posted.find(e => e.chan.k === "shopify|#1001"), clr = chanSet("shopify").clr, sum = (e, a) => e.lines.filter(l => l.a === a).reduce((t, l) => t + l.d - l.c, 0);
+    ok(o1 && o1.sr, "order 1001 is a sales receipt"); eq(sum(o1, clr), 5610, "56.10 into Shopify clearing");
+    eq(sum(o1, chanSet("shopify").disc), 500, "discount debited"); eq(sum(o1, chanSet("shopify").ship), -750, "shipping credited"); eq(sum(o1, chanSet("shopify").tax), -360, "tax collected credited");
+    eq(o1.lines.filter(l => l.item === x.id && l.qty).reduce((t, l) => t + l.qty, 0), -2, "two mugs out of stock");
+    eq(sq() - s0, -3, "stock down by three across both orders");
+    const rf = posted.find(e => e.chan.k.includes("refund")); eq(sum(rf, chanSet("shopify").ret), 1000, "refund debits sales returns"); eq(sum(rf, clr), -1000, "and credits clearing");
+    chanLoad("shopify", parseDelimited(csv), "orders.csv"); eq(S.file.items.filter(i => !i.skip && !i.done).length, 0, "loading it again posts nothing new");
+    chanLoad("shopify", parseDelimited(csv.replace(`25.00,${x.code},10.00`, "25.00,NO-SUCH-SKU,10.00")), "bad.csv");
+    ok(S.file.probs.some(p => /NO-SUCH-SKU/.test(p)), "an unknown SKU is a problem"); render(); ok(document.querySelector('[data-act="chan-post"]').disabled, "and nothing can be posted");
+    const pay = `Payout Date,Status,Charges,Refunds,Adjustments,Reserved Funds,Fees,Retried Amount,Total,Currency\n${TODAY},paid,91.10,-10.00,0.00,0.00,-2.95,0.00,78.15,USD`;
+    chanLoad("shopify", parseDelimited(pay), "payouts.csv"); eq(S.file.kind, "payouts", "recognized as payouts"); chanPost(); ok(!S.bad, S.msg);
+    const po = books.entries.find(e => e.chan && e.chan.k.startsWith("shopify-payout")); eq(sum(po, bank), 7815, "78.15 into the bank"); eq(sum(po, chanSet("shopify").fee), 295, "fees 2.95"); eq(sum(po, clr), -8110, "81.10 out of clearing");
+    eq(books.entries.filter(e => e.chan && e.chan.ch === "shopify").reduce((t, e) => t + sum(e, clr), 0), 0, "clearing is back to zero: 56.10 + 35.00 − 10.00 − 81.10");
+    const T = r => r.join("\t"), sid = "1234567890";
+    const tsv = [T(["settlement-id", "settlement-start-date", "settlement-end-date", "deposit-date", "total-amount", "currency", "transaction-type", "order-id", "amount-type", "amount-description", "amount", "posted-date", "sku", "quantity-purchased"]),
+      T([sid, d1, d2, TODAY, "20.74", "USD", "", "", "", "", "", "", "", ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemPrice", "Principal", "60.00", d1, x.code, "3"]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemPrice", "Shipping", "4.00", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemPrice", "Tax", "4.80", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemWithheldTax", "MarketplaceFacilitatorTax-Principal", "-4.80", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemFees", "Commission", "-9.00", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "ItemFees", "FBAPerUnitFulfillmentFee", "-9.66", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Order", "111-1", "Promotion", "Shipping", "-2.00", d1, x.code, ""]),
+      T([sid, "", "", "", "", "", "Refund", "111-0", "ItemPrice", "Principal", "-20.00", d2, x.code, ""]),
+      T([sid, "", "", "", "", "", "Refund", "111-0", "ItemFees", "Commission", "2.40", d2, x.code, ""]),
+      T([sid, "", "", "", "", "", "Current Reserve Amount", "", "other-transaction", "Current Reserve Amount", "-5.00", d2, "", ""])].join("\n");
+    S.tab = "amazon"; chanLoad("amazon", parseDelimited(tsv), "settlement.txt"); eq(S.file.kind, "settlement", "recognized as a settlement"); eq(S.file.probs, [], "it adds up to 20.74");
+    chanPost(); ok(!S.bad, S.msg);
+    const az = books.entries.find(e => e.chan && e.chan.k === "amazon|" + sid), A = chanSet("amazon");
+    ok(az && az.sr, "one sales receipt for the settlement"); eq(sum(az, bank), 2074, "the deposit, 20.74, into the bank"); eq(az.date, TODAY, "dated the deposit date");
+    eq(sum(az, A.fee), 1626, "fees 9.00 + 9.66 − 2.40"); eq(sum(az, A.ret), 2000, "refund 20.00 to sales returns"); eq(sum(az, A.disc), 200, "promotion 2.00"); eq(sum(az, A.res), 500, "reserve 5.00 held"); eq(sum(az, A.ship), -400, "shipping 4.00");
+    ok(!A.tax || !sum(az, A.tax), "facilitator tax nets to nothing");
+    eq(az.lines.filter(l => l.item === x.id && l.qty).reduce((t, l) => t + l.qty, 0), -3, "three units out of stock");
+    render(); ok(/Amazon settlement 1234567890/.test(mainText()), "listed as recently posted");
+    books.entries = books.entries.filter(e => !e.chan); delete books.chan; books.parties = books.parties.filter(p => p.id !== "pShop"); persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

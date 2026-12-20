@@ -11,7 +11,7 @@
    bill approvals work. wfApprove posts them, wfDiscard drops them. */
 const wfSet = () => { const w = books.wf || (books.wf = {}); for (const k of ["je", "ar", "po", "er"]) w[k] ||= {on:false, over:0}; return w; };
 const wfWaiting = () => books.waiting || (books.waiting = []);
-const WF_SPECIAL = ["inv", "cn", "pay", "bank", "dpst", "wo", "ppay", "revOf", "dep", "fad", "pr", "prpay", "bld", "sr", "mile", "roy", "amz", "amzr", "alc", "er", "erp", "fxr", "rec"];
+const WF_SPECIAL = ["inv", "cn", "pay", "bank", "dpst", "wo", "ppay", "revOf", "dep", "fad", "pr", "prpay", "bld", "sr", "mile", "roy", "amz", "amzr", "alc", "er", "erp", "fxr", "rec", "chan"];
 const wfIsJe = e => !WF_SPECIAL.some(k => e[k]) && !e.lines.some(l => l.auto);
 const wfAmt = e => e.lines.reduce((t, l) => t + (l.d || 0), 0);
 const wfInvAmt = e => e.lines.filter(l => subOf(l.a) === "ar").reduce((t, l) => t + l.d - l.c, 0);
