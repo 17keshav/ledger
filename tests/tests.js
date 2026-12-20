@@ -1222,6 +1222,43 @@
     books.entries = books.entries.filter(e => !e.chan && e !== i1 && e !== i2); books.orders = orders().filter(o => !o.vc); delete books.chan; delete x.asin;
     books.parties = books.parties.filter(p => p.id !== "pAmz"); persist();
   });
+  test("Ramp card transactions post from its export, categories mapped once, refunds reversed, nothing twice", () => {
+    const loc = books.locations[0].id, dept = books.departments[1] || books.departments[0], ven = books.parties.find(p => p.kind === "vendor" && !p.inactive);
+    const travel = acctEnsure("Travel (Ramp test)", "exp-op").id, soft = acctEnsure("Software (Ramp test)", "exp-op").id;
+    Object.assign(rampSet(), {loc, dept:books.departments[0].id, cats:{}});
+    show("integrations-home"); ok(/Ramp/.test(mainText()) && /Spend management/.test(mainText()), "Integrations lists Ramp");
+    const csv = [`Merchant Name,Ramp Category,Merchant City,Merchant State,Merchant Country,Transaction Date,Amount,Original Currency Amount,Original Currency Code,Conversion Rate,User,Ramp Department,Ramp Location,Card Display Name`,
+      `Delta Air Lines,Travel,Atlanta,GA,US,${addDays(TODAY, -3)},412.30,412.30,USD,1,Pat Lee,${dept.name},,Travel card`,
+      `"${ven.name}",Software,,,US,${addDays(TODAY, -2)},45.00,45.00,USD,1,Pat Lee,,,Pat card`,
+      `"${ven.name}",Software,,,US,${addDays(TODAY, -2)},45.00,45.00,USD,1,Pat Lee,,,Pat card`,
+      `Delta Air Lines,Travel,Atlanta,GA,US,${addDays(TODAY, -1)},-100.00,-100.00,USD,1,Pat Lee,,,Travel card`,
+      `Hotel du Nord,Travel,Paris,,FR,${addDays(TODAY, -1)},220.50,205.00,EUR,1.0756,Sam Roy,,Nowhere Place,Sam card`,
+      `Ramp,Fees,,,US,${addDays(TODAY, -1)},0.00,,,,Sam Roy,,,Sam card`].join("\n");
+    show("ramp"); const S = rampState(); S.file = {name:"ramp.csv", rows:parseDelimited(csv)}; render();
+    let P = rampPlan(S.file.rows);
+    eq(P.unmapped.sort(), ["software", "travel"], "both categories need an account"); ok(P.probs.length && /Ramp categor/.test(P.probs[0]), "listed as a problem");
+    eq(P.dims.loc, ["Nowhere Place"], "an unknown Ramp location is listed to map");
+    const n0 = books.entries.length; rampPost(); eq(books.entries.length, n0, "nothing posts while a category has no account"); ok(S.bad, "and says so");
+    Object.assign(rampSet().cats, {travel, software:soft}); render(); ok(/Post 5 transactions/.test(mainText()), "five to post, the zero row left out");
+    rampPost(); ok(!S.bad, S.msg);
+    const es = books.entries.filter(e => e.chan && e.chan.ch === "ramp"); eq(es.length, 5, "five journal entries, the two identical rows both kept");
+    const card = rampSet().card, bal = a => es.reduce((t, e) => t + e.lines.filter(l => l.a === a).reduce((s, l) => s + l.d - l.c, 0), 0);
+    eq(acctById(card).name, "Ramp card", "the Ramp card account was made"); eq(baseCat(acctById(card).cat), "liab-op", "as a current liability");
+    eq(bal(card), -62280, "the card owes 412.30 + 45 + 45 - 100 + 220.50 = 622.80");
+    eq(bal(travel), 53280, "travel 412.30 - 100 + 220.50"); eq(bal(soft), 9000, "software 2 × 45");
+    const ref = es.find(e => /refund/.test(e.memo)); ok(ref && ref.lines.find(l => l.a === travel).c === 10000 && ref.lines.find(l => l.a === card).d === 10000, "the refund credits travel and debits the card");
+    const dl = es.find(e => e.lines.some(l => l.d === 41230)); ok(dl.lines.every(l => l.dept === dept.id && l.loc === loc), "Ramp department matched by name, default location");
+    const ht = es.find(e => /Hotel/.test(e.memo)); ok(/EUR 205\.00 at 1\.0756/.test(ht.lines[0].m), "the original currency goes in the line memo");
+    ok(es.filter(e => e.lines.some(l => l.a === soft)).every(e => e.lines.find(l => l.a === soft).p === ven.id), "the merchant names the vendor of that name");
+    ok(es.every(e => e.lines.every(l => l.loc && l.dept)), "every line has a location and department");
+    S.file = {name:"ramp.csv", rows:parseDelimited(csv)}; P = rampPlan(S.file.rows);
+    eq(P.items.filter(x => !x.done && !x.skip).length, 0, "the same file again posts nothing new"); eq(P.probs, [], "and has no problems");
+    const more = csv + `\n"${ven.name}",Software,,,US,${addDays(TODAY, -2)},45.00,45.00,USD,1,Pat Lee,,,Pat card`;
+    P = rampPlan(parseDelimited(more)); eq(P.items.filter(x => !x.done && !x.skip).length, 1, "a third identical row is new");
+    if (lockDate()){ const old = csv.split("\n")[0] + `\nShop,Travel,,,US,${lockDate()},10.00,,,,Pat,,,c`; ok(rampPlan(parseDelimited(old)).probs.some(p => /closed period/.test(p)), "a closed period is refused"); }
+    ok(/doesn’t look like a Ramp/.test(rampPlan(parseDelimited("a,b\n1,2")).probs[0]), "another file is refused");
+    S.file = null; render(); ok(/Recently posted/.test(mainText()) && /Ramp: Hotel du Nord/.test(mainText()), "recently posted lists them");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
