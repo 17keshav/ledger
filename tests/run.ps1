@@ -7,10 +7,10 @@
   It serves the app on http://127.0.0.1:8765 (an address used only for testing) and runs the browser with a new,
   empty profile that is deleted afterwards, so the tests never see or change real books.
 #>
-param([int]$Port = 8765, [switch]$Open)
+param([int]$Port = 8765, [switch]$Open, [switch]$Crawl)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$url = "http://127.0.0.1:$Port/tests/"
+$url = "http://127.0.0.1:$Port/tests/" + $(if ($Crawl) { "?suite=crawl" } else { "" })
 
 $server = Start-Job -ArgumentList $root, $Port -ScriptBlock {
   param($root, $port)

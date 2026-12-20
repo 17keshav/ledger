@@ -112,7 +112,7 @@ Key functions: `persist`, `flush`, `loadRemote`, `openCompany`, `switchCompany` 
 ## Testing
 
 Run the test suite before every push: `powershell -ExecutionPolicy Bypass -File tests\run.ps1` (exit code 0 when all pass;
-`-Open` watches them in your own browser). It serves the app on http://127.0.0.1:8765 and runs headless Chrome (or Edge) with a
+`-Open` watches them in your own browser; `-Crawl` runs `tests/crawl.js` instead, which clicks every button on every page (skipping ones that delete, download, email, import or change companies or settings) and fails on any error). It serves the app on http://127.0.0.1:8765 and runs headless Chrome (or Edge) with a
 fresh profile, so it never touches real books. `tests/index.html` and `tests/runner.js` open the app in a frame and add
 `tests/tests.js` to it, so tests use `books`, `ui` and the app's functions directly; the runner refuses to run on any other host,
 or where books are saved that the tests didn't make. The tests load the sample company (which has no items: the item tests make

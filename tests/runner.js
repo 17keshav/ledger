@@ -19,7 +19,8 @@
   const f = document.getElementById("app");
   f.addEventListener("load", () => {
     const s = f.contentDocument.createElement("script");
-    s.src = "tests/tests.js?" + Date.now();
+    // ?suite=crawl runs crawl.js instead: every page and tab, clicking every button that isn't destructive.
+    s.src = (new URLSearchParams(location.search).get("suite") === "crawl" ? "tests/crawl.js?" : "tests/tests.js?") + Date.now();
     f.contentDocument.body.appendChild(s);
   }, {once:true});
   f.src = "../index.html";

@@ -442,6 +442,122 @@
   });
 
   /* ---------- After everything ---------- */
+  /* ---------- More accounting flows: after each, the books must still hold together ---------- */
+  const sound = what => {
+    const bad = [];
+    for (const e of books.entries){ let t = 0; const byLoc = new Map();
+      for (const l of e.lines){ t += (l.d || 0) - (l.c || 0); byLoc.set(l.loc || "", (byLoc.get(l.loc || "") || 0) + (l.d || 0) - (l.c || 0)); }
+      if (t || [...byLoc.values()].some(v => v)) bad.push(e.no); }
+    eq(bad, [], `${what}: entries that don't balance`);
+    eq(badChecks(), [], `${what}: serious problems`);
+    let v = 0; for (const s of stockSums().values()) v += s.v;
+    const inv = new Set(items().map(x => x.inv).filter(Boolean)); if (invDefaults().inv) inv.add(invDefaults().inv);
+    eq(Math.round(v), sumBal(balancesAt("9999-12-31"), a => inv.has(a.id)), `${what}: stock value against the inventory accounts`);
+  };
+  const mug = () => itemById(state.item.id);
+  const other = () => books.locations.find(l => l.id !== state.item.loc);
+  const dept0 = () => books.departments[0].id;
+  test("a credit note takes back stock and lowers receivables", () => {
+    const p = partyById(state.inv.pid), D = newDoc("cn", p.id), q0 = stockQ(mug().id, state.item.loc), ar0 = arBal();
+    D.loc = state.item.loc; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:mug().code, q:"1", p:"123.45"}];
+    const chk = docCheck(D); eq(chk.msg, "", "the credit note form's message");
+    ui.doc = D; docSave(); ui.doc = null;
+    eq(stockQ(mug().id, state.item.loc), q0 + 1, "stock after the return");
+    eq(ar0 - arBal(), Math.abs(chk.total), "receivables went down by the credit");
+    sound("credit note");
+  });
+  test("a stock transfer moves stock between locations at cost, each location balanced", () => {
+    const to = other(); ok(to, "a second location");
+    const a0 = stockQ(mug().id, state.item.loc), b0 = stockQ(mug().id, to.id);
+    const r = postMove("transfer", {date:TODAY, loc:state.item.loc, to:to.id, dept:dept0(), rows:[{t:mug().code, q:"2", c:""}]});
+    ok(!r.err, "transfer refused: " + r.err); persist();
+    eq([stockQ(mug().id, state.item.loc), stockQ(mug().id, to.id)], [a0 - 2, b0 + 2], "stock at each location");
+    const s = stockSums().get(mug().id + "|" + to.id); eq(Math.round(s.v), (b0 + 2) * 500, "value moved at 5.00 each");
+    sound("transfer");
+  });
+  test("a stock count posts the difference as an adjustment", () => {
+    const S = invState(), have = stockQ(mug().id, state.item.loc);
+    S.count = {date:TODAY, loc:state.item.loc, dept:dept0(), counts:{[mug().id]:String(have - 1)}, q:"", all:false};
+    postCount();
+    eq(stockQ(mug().id, state.item.loc), have - 1, "stock after the count");
+    sound("stock count");
+  });
+  test("building an assembly uses its components at FIFO cost", () => {
+    const Df = invDefaults(), kit = {id:"i" + uid(), code:"TEST-KIT", name:"Test gift set", cat:"Test goods", coll:"Test line", desc:"Two mugs", lic:"non", wholesale:3000, price:5000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs, bom:[{item:mug().id, q:2}]};
+    items().push(kit); persist();
+    const m0 = stockQ(mug().id, state.item.loc), A = asmState();
+    A.build = {asm:kit.id, q:"1", date:TODAY, loc:state.item.loc, dept:dept0(), negOk:false}; bldPost();
+    eq([stockQ(kit.id, state.item.loc), stockQ(mug().id, state.item.loc)], [1, m0 - 2], "kits and mugs after the build");
+    eq(Math.round(stockSums().get(kit.id + "|" + state.item.loc).v), 1000, "the kit costs two mugs at 5.00");
+    sound("assembly build");
+  });
+  test("a sales receipt takes stock and puts the money in the bank, not receivables", () => {
+    const p = partyById(state.inv.pid), D = newDoc("sr", p.id), q0 = stockQ(mug().id, state.item.loc), ar0 = arBal();
+    D.loc = state.item.loc; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:mug().code, q:"1", p:"20"}];
+    ok(D.srA, "a cash or bank account for the receipt");
+    const cash0 = sumBal(balancesAt("9999-12-31"), a => a.id === D.srA), chk = docCheck(D); eq(chk.msg, "", "the sales receipt form's message");
+    ui.doc = D; docSave(); ui.doc = null;
+    eq(stockQ(mug().id, state.item.loc), q0 - 1, "stock after the sale");
+    eq(arBal(), ar0, "receivables changed");
+    eq(sumBal(balancesAt("9999-12-31"), a => a.id === D.srA) - cash0, chk.total, "the money went to the bank account");
+    sound("sales receipt");
+  });
+  test("writing off an invoice clears it from receivables", () => {
+    const p = partyById(state.inv.pid), inc = books.accounts.find(a => !a.header && isCat(a, "income")), D = newDoc("ar", p.id), no = D.no;
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:inc.id, q:"1", p:"300"}]; ui.doc = D; docSave(); ui.doc = null;
+    const e = books.entries.find(x => x.inv && x.inv.no === no), ar0 = arBal();
+    woOpen(e.id); ok(ui.wo, "the write-off form didn't open"); woSave();
+    eq(ar0 - arBal(), 30000, "receivables went down by 300.00");
+    const A = ageItems(subTxns("ar", "9999-12-31")[p.id] || [], p.terms, TODAY);
+    eq(A.open.filter(i => i.no === no).length, 0, "the invoice is still open");
+    ui.wo = null; sound("write-off");
+  });
+  test("reversing a bill cancels it", () => {
+    const v = vendor(), exp = books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub), D = newDoc("ap", v.id); D.no = "TEST-REV-1";
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:exp.id, q:"1", p:"75"}];
+    const ap = () => sumBal(balancesAt("9999-12-31"), a => a.sub === "ap"), ap0 = ap();
+    ui.doc = D; docSave(); ui.doc = null; eq(ap() - ap0, 7500, "payables after the bill");
+    const e = books.entries.find(x => x.inv && x.inv.kind === "ap" && x.inv.no === "TEST-REV-1");
+    openReverse(e.id); postReverse(e.id);
+    eq(ap(), ap0, "payables after the reversal");
+    ok(books.entries.some(x => x.revOf === e.id), "no reversal entry");
+    sound("reversal");
+  });
+  test("a customer deposit is held as a liability for that customer", () => {
+    const p = partyById(state.inv.pid);
+    ppOpen("ar", "rec", p.id); Object.assign(ui.pp, {amt:"150", loc:state.item.loc, dept:dept0()});
+    ok(ui.pp.bank, "a bank account for the deposit");
+    eq(ppProblem(ui.pp) || "", "", "the deposit form's problem");
+    ppSave();
+    const held = ppHeld("ar", "9999-12-31"), mine = held instanceof Map ? held.get(p.id) : held[p.id];
+    eq(mine, 15000, "deposit held for the customer");
+    ui.pp = null; sound("customer deposit");
+  });
+  test("depreciation posts for a fixed asset's ended periods", () => {
+    const fy = fiscalYearOf(TODAY), acct = (code, re) => books.accounts.find(a => !a.header && re.test(a.name));
+    const a = {id:uid(), code:faNextCode(), name:"Test van", desc:"A van", acct:acct(0, /^Equipment$/).id, accum:acct(0, /^Accumulated depreciation$/).id, exp:acct(0, /^Depreciation$/).id,
+      cost:1200000, salvage:0, prior:0, date:fy.start, from:"", life:12, loc:state.item.loc, dept:dept0()};
+    faList().push(a); persist();
+    const due = faDue().length; ok(due > 0, "no depreciation due");
+    faPostDue();
+    const posted = books.entries.filter(e => e.lines.some(l => l.fa === a.id)).reduce((t, e) => t + e.lines.filter(l => l.fa === a.id).reduce((s, l) => s + l.d, 0), 0);
+    const ended = fy.months.filter(m => m.end < TODAY).length;
+    eq(posted, ended * 100000, `depreciation for ${ended} ended periods at 1,000.00 each`);
+    eq(faDue().filter(x => (x.a || x.asset || x).id === a.id).length, 0, "still due after posting");
+    sound("depreciation");
+  });
+  test("a pay run posts wages, taxes and the bank", () => {
+    (books.employees || (books.employees = [])).push({id:"e" + uid(), name:"Test Person", pay:"salary", rate:5200000, freq:"biweekly", fed:"10", st:"4", loc:state.item.loc, dept:dept0(), title:"Tester", top:true});
+    persist();
+    const P = payState(); P.run = payNewRun(); if (!P.run.bank) P.run.bank = bankAccounts()[0].id;
+    for (const id of Object.keys(P.run.rows)) P.run.rows[id].on = books.employees.find(e => e.id === id).name === "Test Person";
+    const n0 = books.entries.length; payPost();
+    eq(books.entries.length, n0 + 1, "entries after the pay run" + (P.run && P.run.msg ? ": " + P.run.msg : ""));
+    const e = books.entries.find(x => x.pr && x.pr.emps && x.pr.emps.length);
+    const wages = e.lines.filter(l => acctById(l.a).name === "Wages and salaries" || l.a === (payAcct("wages") || {}).id).reduce((t, l) => t + l.d - l.c, 0);
+    eq(wages, 200000, "gross pay: 52,000.00 a year over 26 pay periods");
+    sound("pay run");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
