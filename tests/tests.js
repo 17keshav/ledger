@@ -1608,6 +1608,39 @@
     ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Home"), "the sidebar didn't go back to English");
     eq(document.documentElement.lang, "en", "the page language back"); show("home");
   });
+  test("royalties: returns use the invoice's terms, allowances count when allowed, and over-booking posts a vendor credit", () => {
+    const T = n => addDays(TODAY, n), Df = invDefaults(), v = vendor(), p = partyById(state.inv.pid), ch = p.channel; delete p.channel;
+    const inc = postable().find(a => baseCat(a.cat) === "income-rev" && !a.sub);
+    (books.licensors ||= []).push({name:"Test Licensor", wr:10, rr:15, vendor:v.id}, {name:"Advance Licensor", wr:10, rr:15, vendor:v.id, adv:50000});
+    const mk = (code, lic) => { const x = {id:"i" + uid(), code, name:code, cat:"Test goods", coll:"Test line", desc:"Licensed", lic:"lic", licensor:lic, wr:10, rr:15, wholesale:10000, price:20000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs}; items().push(x); return x; };
+    const x = mk("TEST-ROY", "Test Licensor"), y = mk("TEST-ROY2", "Advance Licensor"); persist();
+    ok(billFor(x.code, 20, 2, T(5)).e && billFor(y.code, 20, 2, T(5)).e, "stock for both items");
+    const inv = invFor("ar", x.code, 10, 100, T(10)).e, inv2 = invFor("ar", y.code, 10, 100, T(10)).e; ok(inv && inv2, "two invoices of 1,000.00");
+    const S = royState(); S.from = T(10); S.to = T(15); S.licensor = "";
+    const plan = n => royData().plans.find(q => q.name === n);
+    eq([plan("Test Licensor").amt, plan("Test Licensor").bill], [10000, 10000], "10% of 1,000.00, owed in payables");
+    eq([plan("Advance Licensor").rec, plan("Advance Licensor").bill], [10000, 0], "the other one comes off the advance");
+    royBook(); ok(!S.msg.bad, S.msg.text);
+    // The rate goes up after the sale; the return is still priced at 10%.
+    x.rh = [{until:T(16), lic:"lic", licensor:"Test Licensor", wr:10, rr:15}]; x.wr = 20;
+    const cn = (code, q, extra, invNo) => { const D = newDoc("cn", p.id); D.date = T(20); D.loc = state.item.loc; D.apply = invNo; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), ...(code ? {t:code, q:String(q), p:"100"} : extra)}]; const c = docCheck(D); if (c.msg) return c.msg; ui.doc = D; docSave(); ui.doc = null; return ""; };
+    eq(cn(x.code, 3, null, inv.inv.no), "", "a return of 3");
+    eq(cn("", 0, {a:inc.id, desc:"Price allowance", q:"1", p:"100", tax:"none"}, inv.inv.no), "", "an allowance of 100.00");
+    eq(cn(y.code, 2, null, inv2.inv.no), "", "a return of 2 of the advance item");
+    S.from = T(16); S.to = T(25);
+    eq(plan("Test Licensor").earned, -3000, "the return at the invoice's 10%, not today's 20%; the allowance doesn't count yet");
+    licRecord("Test Licensor").allow = true;
+    const P = plan("Test Licensor"); eq([P.earned, P.cr, P.crAp, P.crPre], [-4000, 4000, 4000, 0], "with allowances: 30.00 + 10.00 back from the licensor");
+    const Q = plan("Advance Licensor"); eq([Q.cr, Q.crAp, Q.crPre], [2000, 0, 2000], "royalties that came off the advance go back on it");
+    royBook(); ok(!S.msg.bad && /royalty credits/.test(S.msg.text), S.msg.text);
+    const vc = books.entries.find(e => e.cn && e.cn.kind === "ap" && e.roy && e.roy.lic === "Test Licensor"); ok(vc, "a vendor credit from the licensor");
+    const apL = vc.lines.find(l => subOf(l.a) === "ap"); eq([apL.d, apL.p], [4000, v.id], "it lowers what's owed to the licensor's vendor");
+    eq(vc.lines.reduce((t, l) => t + l.d - l.c, 0), 0, "it balances");
+    eq([plan("Test Licensor").cr, plan("Test Licensor").amt, plan("Advance Licensor").cr], [0, 0, 0], "nothing left to book");
+    eq(royPlan("Advance Licensor", T(0), T(30), 0).advLeft, 50000 - 10000 + 2000, "the advance has 420.00 left");
+    show("royalty-report"); ok(/Test Licensor/.test(mainText()), "the royalty report draws");
+    if (ch) p.channel = ch; x.wr = 10; delete x.rh; sound("royalties");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

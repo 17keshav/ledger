@@ -12,20 +12,47 @@ const royState = () => ui.roy || (ui.roy = {from:fiscalYearOf(TODAY).start, to:T
 const roySet = () => books.roySet || (books.roySet = {});
 const ROY_CH = {ws:"Wholesale", rt:"Retail"};
 const acT = a => (CATS[baseCat(a.cat)] || {}).t;
-// Every licensed sale in the dates: [{e, x, cust, ch, lic, rate, q, net}].
+// The invoice a credit note or reversal undoes: the entry a reversal reverses, or the invoice a credit note is costed from or
+// applied to. Returns and allowances are priced at that invoice's terms (licensor, rates) rather than the credit note's date.
+function roySrc(e, byNo){
+  if (e.revOf) return books.entries.find(x => x.id === e.revOf) || null;
+  if (!e.cn || e.cn.kind !== "ar") return null;
+  const id = (e.lines.find(l => l.src) || {}).src; if (id){ const s = books.entries.find(x => x.id === id); if (s) return s; }
+  const no = (e.lines.find(l => l.inv && subOf(l.a) === "ar") || {}).inv;
+  return no ? byNo.get(keyOf(no)) || null : null;
+}
+// Every licensed sale in the dates: [{e, x, cust, ch, lic, rate, q, net, src?, allow?}]. Returns (credit note lines with items)
+// count as negative sales; credit notes with only account lines (allowances, discounts) count too for licensors with allow,
+// spread over the licensed lines of the invoice they're applied to by each line's share of its revenue.
 function roySales(from, to){
-  const out = [];
+  const out = [], byNo = new Map();
+  for (const e of books.entries) if (e.inv && e.inv.kind === "ar") byNo.set(keyOf(e.inv.no), e);
+  const custOf = e => { const ctl = e.lines.find(k => k.p && subOf(k.a) === "ar") || e.lines.find(k => k.p); return ctl ? partyById(ctl.p) || null : null; };
+  const row = (e, x, cust, T, q, net, extra) => { const ch = cust && cust.channel === "retail" ? "rt" : "ws", rate = ch === "rt" ? T.rr : T.wr; out.push({e, x, cust, ch, lic:T.licensor || "No licensor", rate:rate == null || isNaN(rate) ? null : rate, q, net, ...extra}); };
   for (const e of books.entries){
     if (e.date < from) continue;
     if (e.date > to) break;
+    const src = e.revOf || e.cn ? roySrc(e, byNo) : null, tDate = src ? src.date : e.date;
     let cust;
     for (const l of e.lines){
       if (!l.item || !l.sq) continue;
       const x = itemById(l.item); if (!x) continue;
-      const T = licTermsOn(x, e.date); if (T.lic !== "lic") continue;
-      if (cust === undefined){ const ctl = e.lines.find(k => k.p && subOf(k.a) === "ar") || e.lines.find(k => k.p); cust = ctl ? partyById(ctl.p) || null : null; }
-      const ch = cust && cust.channel === "retail" ? "rt" : "ws", rate = ch === "rt" ? T.rr : T.wr;
-      out.push({e, x, cust, ch, lic:T.licensor || "No licensor", rate:rate == null || isNaN(rate) ? null : rate, q:e.revOf ? -l.sq : l.sq, net:l.c - l.d});
+      const T = licTermsOn(x, tDate); if (T.lic !== "lic") continue;
+      if (cust === undefined) cust = custOf(e);
+      row(e, x, cust, T, e.revOf ? -l.sq : l.sq, l.c - l.d, src ? {src} : {});
+    }
+    // Allowances: income lines with no item on a credit note applied to an invoice.
+    if (!e.cn || e.cn.kind !== "ar" || !src || !src.inv) continue;
+    const allow = e.lines.filter(l => !l.item && !l.tx && acctById(l.a) && acT(acctById(l.a)) === "income").reduce((t, l) => t + l.d - l.c, 0);
+    if (allow <= 0) continue;
+    const inc = src.lines.filter(l => !l.tx && acctById(l.a) && acT(acctById(l.a)) === "income"), rev = inc.reduce((t, l) => t + l.c - l.d, 0);
+    if (rev <= 0) continue;
+    if (cust === undefined) cust = custOf(e);
+    for (const l of inc){
+      if (!l.item || !(l.sq > 0)) continue;
+      const x = itemById(l.item); if (!x) continue;
+      const T = licTermsOn(x, src.date); if (T.lic !== "lic" || !royLicRec(T.licensor || "").allow) continue;
+      row(e, x, cust, T, 0, -Math.round(allow * (l.c - l.d) / rev), {src, allow:true});
     }
   }
   return out;
@@ -34,8 +61,11 @@ const royOf = s => s.rate == null ? 0 : Math.round(s.net * s.rate / 100);
 function royEarned(lic, from, to){ let t = 0; for (const s of roySales(from, to)) if (keyOf(s.lic) === keyOf(lic)) t += royOf(s); return t; }
 // Royalty entries and what each booked: debits in all, the part that was a minimum shortfall, and the part recouped from the advance.
 const royEntries = lic => books.entries.filter(e => e.roy && keyOf(e.roy.lic) === keyOf(lic));
-const royTotal = e => e.lines.reduce((t, l) => t + (l.d || 0), 0);
-const royRecouped = e => e.lines.reduce((t, l) => t + (subOf(l.a) === "ap" ? 0 : l.c || 0), 0);
+// A royalty credit (e.cn, booked when returns leave less earned than booked) counts negative: it debits payables and any advance it puts back.
+const royTotal = e => (e.cn ? -1 : 1) * e.lines.reduce((t, l) => t + (l.d || 0), 0);
+const royRecouped = e => e.cn ? -e.lines.reduce((t, l) => t + (subOf(l.a) === "ap" ? 0 : l.d || 0), 0) : e.lines.reduce((t, l) => t + (subOf(l.a) === "ap" ? 0 : l.c || 0), 0);
+// What royalty bills and credits have put in payables for a licensor, net.
+const royApNet = es => es.reduce((t, e) => t + e.lines.reduce((s, l) => s + (subOf(l.a) === "ap" ? (l.c || 0) - (l.d || 0) : 0), 0), 0);
 const royLicRec = name => (books.licensors || []).find(L => keyOf(L.name) === keyOf(name)) || {name};
 function royVendorFor(name, sameNameOnly){
   const L = royLicRec(name);
@@ -51,9 +81,12 @@ function royPlan(name, from, to, earned){
   const shortAll = L.mg > 0 ? Math.max(0, L.mg - fyEarned) : 0;
   const shortBooked = es.filter(e => e.roy.fy === fy.start).reduce((t, e) => t + (e.roy.short || 0), 0);
   const short = yearOver ? Math.max(0, shortAll - shortBooked) : 0;
-  const advLeft = Math.max(0, (L.adv || 0) - es.reduce((t, e) => t + royRecouped(e), 0));
-  const due = earned - booked, amt = Math.max(0, due) + short, rec = Math.min(advLeft, amt);
-  return {L, booked, due, short, shortAll, fy, yearOver, fyEarned, advLeft, amt, rec, bill:amt - rec};
+  const recAll = es.reduce((t, e) => t + royRecouped(e), 0), advLeft = Math.max(0, (L.adv || 0) - recAll);
+  // More booked than earned (returns after booking): a credit, taken off what's owed in payables first (the latest royalties,
+  // since the advance is used first), the rest put back on the advance.
+  const due = earned - booked, net = due + short, amt = Math.max(0, net), rec = Math.min(advLeft, amt), cr = net < 0 ? -net : 0;
+  const crPre = cr ? Math.min(Math.max(0, recAll), Math.max(0, cr - Math.max(0, royApNet(es)))) : 0, crAp = cr - crPre;
+  return {L, booked, due, short, shortAll, fy, yearOver, fyEarned, advLeft, amt, rec, bill:amt - rec, cr, crAp, crPre};
 }
 function royData(){
   const S = royState(), from = S.from || "0000-01-01", to = S.to || TODAY;
@@ -90,18 +123,18 @@ function royBookPanel(D){
   const dims = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
   const dd = bkDefaultDims(), loc = locById(R.loc) ? R.loc : dd.loc, dept = deptById(R.dept) ? R.dept : dd.dept;
   const rows = D.plans.map(p => {
-    const v = royVendorFor(p.name), over = p.due < 0;
-    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Inventory, Items, Licensors.</span>` : "No vendor set"}</div></td>
+    const v = royVendorFor(p.name);
+    return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Inventory, Items, Licensors.</span>` : "No vendor set"}</div></td>
       <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
       <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} earned of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
-      <td class="amt"><b>${m(p.bill)}</b></td>
-      <td>${over ? `<span class="bad">Booked ${m(-p.due)} more than earned. Edit the royalty bill to correct it.</span>` : p.amt ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book ${m(p.amt)}</button>` : `<span class="hint">Up to date</span>`}</td></tr>`;
+      <td class="amt"><b>${p.cr ? `Credit ${m(p.cr)}` : m(p.bill)}</b>${p.cr ? `<div class="hint">${[p.crAp && `${m(p.crAp)} from ${esc(v ? v.name : p.name)}`, p.crPre && `${m(p.crPre)} back on the advance`].filter(Boolean).join(", ")}</div>` : ""}</td>
+      <td>${p.cr ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book credit ${m(p.cr)}</button>` : p.amt ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book ${m(p.amt)}</button>` : `<span class="hint">Up to date</span>`}</td></tr>`;
   }).join("");
-  const n = D.plans.filter(p => p.amt > 0 && p.due >= 0).length;
+  const n = D.plans.filter(p => p.amt > 0 || p.cr > 0).length;
   return `<section class="panel stack" id="roy-book">
     <div class="ent-head"><h2>Book royalties</h2>${n > 1 ? `<button class="btn primary" data-act="roy-book">Book all (${n})</button>` : ""}</div>
-    <p class="hint" style="margin:0">Posts a bill to each licensor, dated ${esc(fmtDate(D.to))}, for royalties earned in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest is owed in Payables. Set advances, minimums and vendors under Inventory, Items, Licensors. Pay the bills from Payables like any other.</p>
+    <p class="hint" style="margin:0">Posts a bill to each licensor, dated ${esc(fmtDate(D.to))}, for royalties earned in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest is owed in Payables. When returns leave less earned than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Inventory, Items, Licensors. Pay the bills from Payables like any other.</p>
     ${S.msg ? `<p class="msg ${S.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg.text)}</p>` : ""}
     <div class="fc-opts">
       <label>Royalty expense account${pick("exp", A.exp, "expense", "Create Royalty expense")}</label>
@@ -117,7 +150,7 @@ function royMakeAcct(name, cat){ const code = nextCode(cat); let id = "a" + code
 function royBook(only){
   const S = royState(), D = royData(), R = roySet(), say = (text, bad) => { S.msg = {text, bad}; render(); };
   if (isLocked(D.to)) return say(`${fmtDate(D.to)} is in the closed period (through ${fmtDate(lockDate())}), so nothing was booked. Choose a later end date, or reopen the period in Settings, Calendar.`, true);
-  const plans = D.plans.filter(p => p.amt > 0 && p.due >= 0 && (!only || keyOf(p.name) === keyOf(only)));
+  const plans = D.plans.filter(p => (p.amt > 0 || p.cr > 0) && (!only || keyOf(p.name) === keyOf(only)));
   if (!plans.length) return say("Nothing to book.", true);
   const ap = (postable().find(a => a.sub === "ap") || {}).id;
   if (!ap) return say("There’s no payables account to post to. Add one under Settings, Accounts, with Payables as its subledger.", true);
@@ -125,14 +158,23 @@ function royBook(only){
   if (!loc || !dept) return say("Add a location and a department first.", true);
   let A = royAccts();
   if (!A.exp) R.exp = royMakeAcct("Royalty expense", "exp-cogs");
-  if (!A.pre && plans.some(p => p.rec > 0)) R.pre = royMakeAcct("Prepaid royalties", "asset-op");
+  if (!A.pre && plans.some(p => p.rec > 0 || p.crPre > 0)) R.pre = royMakeAcct("Prepaid royalties", "asset-op");
   A = royAccts();
-  const noV = plans.find(p => p.bill > 0 && !royVendorFor(p.name));
+  const noV = plans.find(p => (p.bill > 0 || p.crAp > 0) && !royVendorFor(p.name));
   if (noV) return say(`${partyMissing("vendor", noV.name)} Or pick the vendor royalty bills go to under Inventory, Items, Licensors.`, true);
-  let total = 0;
+  let total = 0, credits = 0;
   for (const p of plans){
     let v = royVendorFor(p.name);
     if (v && !partyById(royLicRec(p.name).vendor)) licRecord(p.name).vendor = v.id;
+    if (p.cr){
+      const memo = `Royalty credit, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}: returns after royalties were booked`, lines = [];
+      if (p.crAp) lines.push({a:ap, d:p.crAp, c:0, loc, dept, p:v.id, m:""});
+      if (p.crPre) lines.push({a:A.pre, d:p.crPre, c:0, loc, dept, m:`Back on the advance, ${p.name}`});
+      lines.push({a:A.exp, d:0, c:p.cr, loc, dept, m:memo});
+      let no = `ROYC-${D.to}`, k = 1; while (books.entries.some(x => x.cn && x.cn.kind === "ap" && keyOf(x.cn.no) === keyOf(no))) no = `ROYC-${D.to}-${++k}`;
+      books.entries.push({id:uid(), no:nextJeNo(), date:D.to, memo, lines, cn:{kind:"ap", no}, roy:{lic:p.name, from:D.from, to:D.to}}); credits += p.cr;
+      continue;
+    }
     const memo = `Royalties, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}${p.short ? `, with the shortfall below the yearly minimum` : ""}`;
     const lines = [{a:A.exp, d:p.amt, c:0, loc, dept, m:memo}];
     if (p.rec) lines.push({a:A.pre, d:0, c:p.rec, loc, dept, m:`From the advance, ${p.name}`});
@@ -142,7 +184,7 @@ function royBook(only){
     books.entries.push(e); total += p.amt;
   }
   sortEntries(books.entries); persist();
-  say(`Booked ${NF.format(total / 100)} of royalties for ${plural(plans.length, "licensor", "licensors")}, dated ${fmtDate(D.to)}.`);
+  say([total ? `Booked ${NF.format(total / 100)} of royalties` : "", credits ? `${total ? "and" : "Booked"} ${NF.format(credits / 100)} of royalty credits` : ""].filter(Boolean).join(" ") + ` for ${plural(plans.length, "licensor", "licensors")}, dated ${fmtDate(D.to)}.`);
 }
 function renderRoyalty(){
   const S = royState(), D = royData(), m = v => money(v, false);
@@ -202,3 +244,5 @@ function royDownload(kind){
   if (kind === "csv") saveFile(`${name}.csv`, csvBlob(royState().detail ? lines : rows)).then(r => { if (r === "ok") setStatus(`Saved ${name}.csv`); });
   else xlsxSave(`${name}.xlsx`, [{name:"Royalties", rows, widths:[22, 14, 30, 18, 11, 9, 12, 12, 12]}, {name:"Invoice lines", rows:lines, widths:[22, 14, 30, 11, 11, 10, 18, 24, 9, 12, 12, 12]}, {name:"Booking", rows:book, widths:[24, 12, 14, 16, 13, 13, 12]}]);
 }
+// Licensors, Allowances: whether credit notes with no items lower the licensor's royalties.
+X.change.push(t => { if (!t.dataset.licallow) return false; const L = licRecord(t.dataset.licallow); if (t.checked) L.allow = true; else delete L.allow; persist(); return true; });
