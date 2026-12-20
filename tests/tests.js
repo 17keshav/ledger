@@ -695,12 +695,106 @@
     S.tab = "so"; show("orders"); ok(/Committed stock/.test(mainText()), "the committed stock panel");
     books.orders = orders().filter(x => x !== so); delete q.soId; persist();
   });
+  /* ---------- Purchase orders received in parts ---------- */
+  test("a purchase order is billed in parts and the rest stays on order", () => {
+    const v = vendor(), S = ordState(); S.tab = "po"; S.form = ordNew("po", v.id); S.form.loc = state.item.loc;
+    S.form.lines = [{t:mug().code, a:"", desc:"", q:"10", p:"5"}]; ordSave(); eq(S.msg, "", "the purchase order form's message");
+    const o = orders().filter(x => x.kind === "po").pop(), on0 = ordOnOrder().get(mug().id) || 0; state.po = o.id;
+    ok(o.lines[0].id, "purchase order lines have ids");
+    ordConvert(o.id); const D = ui.doc; D.no = "TEST-PO-1";
+    eq([D.lines[0].q, !!D.lines[0].pol], ["10", true], "the bill starts with the whole order");
+    D.lines[0].q = "4";
+    eq(poMatchMsg(D), "", "billing part of the order counts as a difference");
+    ok(poMatch(D).rest.length === 1 && /6/.test(poMatch(D).rest[0]), "what stays on order: " + poMatch(D).rest);
+    const q0 = stockQ(mug().id, state.item.loc); eq(docCheck(D).msg, "", "the bill form's message"); docSave(); ui.doc = null;
+    eq(stockQ(mug().id, state.item.loc) - q0, 4, "stock received");
+    eq(ordStatus(o), "open", "status after the first bill");
+    eq((ordOnOrder().get(mug().id) || 0), on0 - 4, "still on order");
+    ok(/Part received/.test(soStatusHtml(o)), "status shown");
+    ok(/can’t be less/.test(soEditProblem(o, [{...o.lines[0], q:3}])), "the line cut below what's billed");
+    ordConvert(o.id); const D2 = ui.doc; D2.no = "TEST-PO-2";
+    eq(D2.lines[0].q, "6", "the second bill starts with what's left");
+    D2.lines[0].p = "6"; const m = poMatch(D2); ok(m.diffs.length === 1 && /each/.test(m.diffs[0]), "a price change: " + m.diffs);
+    ok(poMatchMsg(D2), "a price change didn't stop the save");
+    D2.matchOk = m.sig; eq(docCheck(D2).msg, "", "after ticking Save with these differences"); docSave(); ui.doc = null;
+    eq([ordStatus(o), ordOnOrder().get(mug().id) || 0, soInvoices(o).length], ["done", on0 - 10, 2], "status, on order and bills after the second bill");
+    const old = {id:uid(), kind:"po", no:ordNextNo("po"), party:v.id, date:TODAY, due:"", memo:"", loc:state.item.loc, dept:dept0(), lines:[{item:mug().id, desc:"Mug", q:2, p:500}], status:"open"};
+    orders().push(old); persist(); ordConvert(old.id);
+    ok(old.lines[0].id && ui.doc.lines[0].pol, "an older purchase order gets line ids when billed");
+    ui.doc = null; books.orders = orders().filter(x => x !== old); persist();
+    sound("purchase order in parts");
+  });
+
+  /* ---------- Batch actions ---------- */
+  test("ticked documents print together and delete together, leaving paid ones alone", () => {
+    const p = partyById(state.inv.pid), inc = books.accounts.find(a => !a.header && isCat(a, "income")), made = [];
+    for (const amt of ["11", "22"]){ const D = newDoc("ar", p.id); D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:inc.id, q:"1", p:amt}]; ui.doc = D; docSave(); ui.doc = null; made.push(books.entries.find(e => e.inv && e.inv.no === D.no).id); }
+    const paid = books.entries.find(e => e.inv && e.inv.kind === "ar" && !isLocked(e.date) && docPayments(docViewData(e.id)).length); ok(paid, "a paid invoice");
+    ui.docSel = [...made, paid.id]; ui.docFilter = ""; ui.docShown = 100000; show("documents"); ui.docShown = 0;
+    ok(/3 documents selected/.test(mainText()), "the selection bar");
+    eq(document.querySelectorAll("[data-dsel]:checked").length, 3, "ticked rows shown");
+    docBatchPrint(); eq($("#ledger").querySelectorAll(".doc-paper").length, 3, "papers to print"); closeDlg("#ledger");
+    const n0 = books.entries.length; docBatchDel();
+    eq(books.entries.length, n0 - 2, "entries after deleting");
+    ok(!made.some(id => books.entries.some(e => e.id === id)) && books.entries.some(e => e.id === paid.id), "deleted the wrong documents");
+    ok(/Left alone: .*payments/.test(ui.docDone), "the message: " + ui.docDone);
+    eq(docSel(), [], "the selection after deleting");
+    sound("batch delete");
+  });
+  test("batch entry saves several bills or expenses together, or none if a row has a problem", () => {
+    const v = vendor(), exp = books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub), bank = bankAccounts()[0], n0 = books.entries.length, ap0 = apBal();
+    ui.be = null; const B = beState();
+    Object.assign(B.rows[0], {p:v.id, no:"TEST-BE-1", a:exp.id, desc:"Paper", amt:"12.50"});
+    Object.assign(B.rows[1], {p:v.id, no:"TEST-BE-1", a:exp.id, desc:"Ink", amt:"7.50"});
+    beSave(); eq(books.entries.length, n0, "entries after a batch with a problem");
+    ok(B.probs.some(x => x.i === 1 && /also on row 1/.test(x.msg)), "the duplicate number: " + B.msg);
+    B.rows[1].no = "TEST-BE-2"; beSave();
+    eq([books.entries.length - n0, apBal() - ap0], [2, 2000], "bills and payables after saving");
+    ok(/Saved 2 bills, 20.00/.test(B.done), "the message: " + B.done);
+    B.kind = "exp"; B.from = bank.id; Object.assign(B.rows[0], {p:v.id, a:exp.id, desc:"Coffee", amt:"4.25"}); Object.assign(B.rows[1], {p:v.id, a:"", desc:"No account", amt:"3"});
+    const b0 = sumBal(balancesAt("9999-12-31"), a => a.id === bank.id);
+    beSave(); eq(books.entries.length - n0, 2, "an expense batch with a problem saved something");
+    B.rows[1] = beRow(); beSave();
+    eq(b0 - sumBal(balancesAt("9999-12-31"), a => a.id === bank.id), 425, "the bank went down by the expense");
+    const e = books.entries[books.entries.length - 1]; ok(e.lines.some(l => l.a === exp.id && l.d === 425 && l.p === v.id), "the expense line");
+    show("batch-entry"); ok(/Expenses already paid/.test(mainText()), "the batch entry page");
+    ui.be = null; sound("batch entry");
+  });
+  /* ---------- Supporting documents outside Claude ---------- */
+  test("Excel, image and PDF backups attach to bills and journal entries, kept in this browser", async () => {
+    ok(assets && assets.local, "no file store outside Claude");
+    // Headless Chrome's virtual time never answers IndexedDB, so the store gets an in-memory stand-in with the same calls.
+    const mem = new Map(), later = f => setTimeout(f, 0);
+    attDbP = Promise.resolve({transaction(){ const tx = {objectStore(){ return {
+      put(v, k){ mem.set(k, v); later(() => tx.oncomplete && tx.oncomplete()); },
+      get(k){ const r = {}; later(() => { r.result = mem.get(k); r.onsuccess && r.onsuccess(); }); return r; },
+      delete(k){ mem.delete(k); } }; } }; return tx; }});
+    const v = vendor(), D = newDoc("ap", v.id); D.no = "TEST-ATT-1"; D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), a:books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub).id, q:"1", p:"15"}];
+    ui.doc = D; show("documents"); ok(document.querySelector('#doc-form [data-att="doc"]'), "no Attach files button on the bill form");
+    await attachTo("doc", "", [new File(["a,b\n1,2"], "backup.xlsx"), new File(["%PDF-1.4"], "quote.pdf"), new File(["x"], "virus.exe")]);
+    eq(ui.doc.att.map(a => [a.name, a.type]), [["backup.xlsx", ATT_TYPES.xlsx], ["quote.pdf", "application/pdf"]], "files attached (and the .exe refused)");
+    docSave(); ui.doc = null;
+    const e = books.entries.find(x => x.inv && x.inv.no === "TEST-ATT-1"); eq((e.att || []).length, 2, "files kept on the saved bill");
+    const b = await attGet(e.att[0].id); ok(b && b.size === 7, "the spreadsheet isn't stored in this browser");
+    ui.draft = newDraft(); await attachTo("draft", "", [new File([new Uint8Array([137, 80, 78, 71])], "receipt.png")]);
+    eq(ui.draft.att.map(a => a.type), ["image/png"], "image on the journal entry");
+    const aid = ui.draft.att[0].id; attRemove("draft", "", aid); eq(await attGetLocal(aid), null, "a removed file is still stored");
+    ui.draft = null;
+    show("documents"); ui.docView = null; docView(e.id); closeDlg("#ledger");
+    const big = await uploadFiles([new File([new Uint8Array(ATT_MAX + 1)], "huge.pdf")]); ok(!big.out.length && /20 MB/.test(big.errs[0]), "a file over 20 MB: " + big.errs);
+    attDbP = null;
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
     show("home");
   });
 
+  // run.ps1 -Only "pattern" runs just the tests whose names match, plus the setup tests the others build on.
+  const ONLY = (() => { try { return new URLSearchParams(parent.location.search).get("only") || ""; } catch(e){ return ""; } })();
+  const CORE = new Set(["the sample company loads", "a bill for an item brings in stock at its cost", "an invoice posts receivables, takes stock and keeps the books balanced", "the books still balance and stay healthy after all of the above"]);
+  const chosen = ONLY ? tests.filter(t => CORE.has(t.name) || new RegExp(ONLY, "i").test(t.name)) : tests;
+  tests.length = 0; tests.push(...chosen);
   const lines = []; let failed = 0;
   for (const t of tests){
     const n = errors.length;

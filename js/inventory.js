@@ -803,7 +803,7 @@ function itemRowLines(d){
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
     if (d.type === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
-    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sol ? {sol:r.sol} : {})});
+    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {})});
   });
   return {lines:out, probs};
 }

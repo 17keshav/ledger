@@ -34,7 +34,7 @@ function docToDraft(D){
       if (amt <= 0) return probs.push(`Line ${i + 1}: an item line needs a positive amount`);
       const tid = lineTaxId(D, r); if (tid !== "none") bases.set(tid, (bases.get(tid) || 0) + amt);
       if (D.kind === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Line ${i + 1}: enter the lot number for ${it.code}`);
-      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...(D.kind === "ap" && it.lots ? {lot:String(r.lot).trim()} : {}), ...(r.sol && docSide(D.kind) === "ar" ? {sol:r.sol} : {})}); total += amt; return;
+      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...(D.kind === "ap" && it.lots ? {lot:String(r.lot).trim()} : {}), ...(r.sol && docSide(D.kind) === "ar" ? {sol:r.sol} : {}), ...(r.pol && D.kind === "ap" ? {pol:r.pol} : {})}); total += amt; return;
     }
     if (!r.a) return probs.push(`Line ${i + 1}: choose an item or an account`);
     const debit = docDebits(D.kind) ? amt >= 0 : amt < 0, v = Math.abs(amt);
@@ -42,8 +42,9 @@ function docToDraft(D){
     // A bill line billable to a customer keeps its id, so the invoice it goes on can name it.
     if (D.kind === "ap" && r.bc && !r.bid) r.bid = "b" + uid();
     const bill = D.kind === "ap" && r.bc ? {bc:r.bc, bid:r.bid, ...(+r.bm ? {bm:+r.bm} : {})} : {};
-    const from = D.kind === "ar" ? {...(r.bfrom ? {bfrom:r.bfrom} : {}), ...(r.tl ? {tl:r.tl} : {})} : {};
+    const from = D.kind === "ar" || D.kind === "ap" ? {...(r.bfrom ? {bfrom:r.bfrom} : {}), ...(r.tl ? {tl:r.tl} : {})} : {};
     if (r.sol && docSide(D.kind) === "ar") from.sol = r.sol;
+    if (r.pol && D.kind === "ap") from.pol = r.pol;
     lines.push({a:r.a, p:subOf(r.a) ? D.party : "", inv:"", icl:"", loc, dept, m:r.desc || "", d:debit ? centsToInput(v) : "", c:debit ? "" : centsToInput(v), ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...bill, ...from});
     total += amt;
   });
@@ -112,11 +113,11 @@ function docFromEntry(e){
     loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, po:e.po || "", prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
-  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sol ? {sol:r.sol} : {})});
+  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol ? {pol:r.pol} : {})});
   for (const l of d.lines){
     if (l === ctrl || l.tx || !(parseAmt(l.d) || parseAmt(l.c))) continue;
     const v = (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), signed = docDebits(kind) ? v : -v;
-    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl", "sol"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
+    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl", "sol", "pol"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
   }
   D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D));
   return D;
@@ -139,7 +140,7 @@ function renderDocs(){
   const rows = D.lines.map((r, i) => { const it = itemFromText(r.t), amt = docLineAmount(r);
     const acct = it ? acctById(docSide(D.kind) === "ar" ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv)) : null;
     return `<tr data-di="${i}">
-      <td style="min-width:13em"><input list="item-dl" data-dl="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i+1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}${it && it.lots && D.kind === "ap" ? `<input data-dl="lot" value="${esc(r.lot || "")}" placeholder="Lot number (required)" style="width:100%;margin-top:4px" aria-label="Lot number, line ${i+1}" aria-required="true">` : ""}${r.sol ? `<div class="hint">${esc(soLineLabel(r.sol))}</div>` : ""}</td>
+      <td style="min-width:13em"><input list="item-dl" data-dl="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i+1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}${it && it.lots && D.kind === "ap" ? `<input data-dl="lot" value="${esc(r.lot || "")}" placeholder="Lot number (required)" style="width:100%;margin-top:4px" aria-label="Lot number, line ${i+1}" aria-required="true">` : ""}${r.sol || r.pol ? `<div class="hint">${esc(soLineLabel(r.sol || r.pol))}</div>` : ""}</td>
       <td style="min-width:14em">${it ? `<span class="hint" title="Set on the item">${esc(acctLabel(acct))}</span>` : `<select data-dl="a" style="width:100%" aria-label="Account, line ${i+1}">${docAcctOptions(r.a, D.kind)}</select>`}</td>
       <td style="min-width:12em"><input data-dl="desc" value="${esc(it && !r.desc ? it.name : r.desc)}" placeholder="Description" style="width:100%" ${it ? "disabled" : ""} aria-label="Description, line ${i+1}"></td>
       <td><select data-dl="loc" aria-label="Location, line ${i+1}">${opts(books.locations, r.loc || D.loc)}</select></td>
@@ -195,8 +196,9 @@ function renderDocs(){
   const partyOf = e => e.sr ? srParty(e) : partyById((e.lines.find(l => subOf(l.a) === docSub(kindOf(e)) && l.p) || {}).p);
   if (q) list = list.filter(e => keyOf(docOf(e).no).includes(q) || keyOf(e.memo).includes(q) || keyOf((partyOf(e) || {}).name).includes(q));
   const N = ui.docShown || 50, shown = list.slice(0, N), faIds = faPurchaseIds();
+  const sel = new Set(docSel()), selIds = shown.filter(e => !billWaits(e)).map(e => e.id);
   const rowsL = shown.map(e => { const k = kindOf(e), pp = partyOf(e), tot = e.sr ? srTotal(e) : Math.abs(e.lines.filter(l => subOf(l.a) === docSub(k)).reduce((t, l) => t + l.d - l.c, 0)), r = openMap.get(e.id);
-    return `<tr><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
+    return `<tr class="${sel.has(e.id) ? "on" : ""}"><td>${billWaits(e) ? "" : `<input type="checkbox" data-dsel="${e.id}" ${sel.has(e.id) ? "checked" : ""} aria-label="Select ${esc(docOf(e).no)}">`}</td><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
       <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${billWaits(e) ? apprPill(e) : r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>`, billWaits(e) ? [rmItem("doc-edit", e.id, "Edit")] : [
         rmItem("doc-edit", e.id, "Edit"),
@@ -212,7 +214,8 @@ function renderDocs(){
       <div class="ent-head"><h2>Documents <span class="hint">(${list.length.toLocaleString()})</span></h2>
         <input type="search" data-docq value="${esc(ui.docQ || "")}" placeholder="Search number, name or description" aria-label="Search documents">
         <select data-docf aria-label="Show"><option value="">All types</option>${Object.entries(DOC_KINDS).map(([k, v]) => `<option value="${k}" ${f === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">Type</th><th class="l">No.</th><th class="l">Customer or vendor</th><th>Date</th><th>Due</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rowsL}</tbody></table></div>
+      ${docBatchBar()}
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th><input type="checkbox" data-dsel-all="${esc(selIds.join(","))}" ${selIds.length && selIds.every(id => sel.has(id)) ? "checked" : ""} aria-label="Select all shown"></th><th class="l">Type</th><th class="l">No.</th><th class="l">Customer or vendor</th><th>Date</th><th>Due</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>${rowsL}</tbody></table></div>
         ${list.length > N ? `<div class="more"><button class="btn" data-act="doc-more">Show more (${list.length - N})</button></div>` : ""}` : q || f ? `<p class="hint">No documents match.</p>` : emptyState("No invoices or bills yet", "Create your first invoice or bill. Customers and vendors can be added as you go.", `<button class="btn primary" data-act="doc-new" data-v="ar">New invoice</button><button class="btn" data-act="doc-new" data-v="ap">New bill</button>`)}
     </section></div>`;
 }
@@ -242,7 +245,7 @@ function docSave(andNew){
   const pp = partyById(D.party);
   const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
   if (e && pm){ poMatchRecord(D, e, pm); persist(); }
-  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? " " + (fromOrd.kind === "so" ? soDoneText(fromOrd) : `${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.`) : ""}${billWaits(e) ? ` It isn’t posted: it’s waiting for the owner’s approval${e.was ? ", and the bill stays as it was until then" : ""}.` : ""}` : "Saved.";
+  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? " " + (ordByLine(fromOrd) ? soDoneText(fromOrd) : `${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.`) : ""}${billWaits(e) ? ` It isn’t posted: it’s waiting for the owner’s approval${e.was ? ", and the bill stays as it was until then" : ""}.` : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
   render(); scrollTo(0, 0);

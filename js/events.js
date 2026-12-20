@@ -252,11 +252,21 @@ document.addEventListener("click", ev => {
   else if (act === "ord-convert") ordConvert(b.dataset.id);
   else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
   else if (act === "ord-to-so") soFromQuote(b.dataset.id);
+  else if (act === "att-open") attOpen(b.dataset.aid, b.dataset.name, b.dataset.type);
+  else if (act === "batch-print") docBatchPrint();
+  else if (act === "batch-pdf") docBatchPdf();
+  else if (act === "batch-del"){ if (roleNow() !== "owner"){ ui.docDone = "Only the owner can delete documents."; render(); return; } if (!armed(b)) return; docBatchDel(); }
+  else if (act === "batch-clear"){ ui.docSel = []; render(); }
+  else if (act === "be-kind"){ const B = beState(); B.kind = b.dataset.v; B.msg = ""; B.probs = []; B.done = ""; render(); }
+  else if (act === "be-add"){ const B = beState(); for (let k = 0; k < (+b.dataset.n || 1); k++) B.rows.push(beRow(B.rows[B.rows.length - 1])); render(); }
+  else if (act === "be-rm"){ const B = beState(); B.rows.splice(+b.dataset.i, 1); if (!B.rows.length) B.rows.push(beRow()); B.probs = []; render(); }
+  else if (act === "be-clear"){ ui.be = null; render(); }
+  else if (act === "be-save") beSave();
   else if (act === "appr-ok" || act === "appr-all"){ const ids = act === "appr-ok" ? [b.dataset.id] : apprWaiting().map(e => e.id), n = apprApprove(ids); ui.apprMsg = n ? `Approved and posted ${plural(n, "bill", "bills")}. ${n === 1 ? "It" : "They"} can now be paid.` : ""; ui.dvWait = false; closeDlg("#ledger"); render(); }
   else if (act === "appr-view"){ ui.dvWait = true; docView(b.dataset.id); }
   else if (act === "appr-del"){ if (!armed(b)) return; const w = apprDiscard(b.dataset.id); ui.apprMsg = w ? `Discarded ${w.was ? "the change to " : ""}bill ${w.inv.no}.` : ""; ui.apprErr = ""; ui.dvWait = false; closeDlg("#ledger"); render(); }
   else if (act === "lot-open"){ const S = lotState(); S.open = b.dataset.k; closeDlg("#ledger"); if (ui.view !== "lot-tracking"){ const k = S.open; reportDefaults(); lotState().open = k; go("lot-tracking"); } else render(); }
-  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (o.kind === "so" && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
+  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (ordByLine(o) && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
   else if (act === "ro-create") roCreate();
   else if (act === "ord-pdf") ordPdf(b.dataset.id);
   else if (act === "ord-email") openOrdEmail(b.dataset.id);
@@ -631,6 +641,9 @@ document.addEventListener("change", ev => {
   if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
   if (t.dataset.royset){ const R = roySet(); R[t.dataset.royset] = t.value; royState().msg = null; persist(); render(); return; }
   if (t.dataset.sr){ srState()[t.dataset.sr] = t.value; render(); return; }
+  if (t.dataset.dsel){ const s = new Set(docSel()); if (t.checked) s.add(t.dataset.dsel); else s.delete(t.dataset.dsel); ui.docSel = [...s]; render(); return; }
+  if (t.dataset.dselAll !== undefined){ const ids = t.dataset.dselAll ? t.dataset.dselAll.split(",") : [], s = new Set(docSel()); for (const id of ids) if (t.checked) s.add(id); else s.delete(id); ui.docSel = [...s]; render(); return; }
+  if (t.dataset.be && ui.be){ const B = ui.be; if (t.dataset.be === "from") B.from = t.value; else { const r = B.rows[+t.dataset.i]; if (r) r[t.dataset.be] = t.value; } B.done = ""; if (t.tagName === "SELECT" || t.dataset.be === "date" || t.dataset.be === "amt") render(); return; }
   if (t.dataset.lots){ const S = lotState(); S[t.dataset.lots] = t.value; S.open = ""; render(); if (t.dataset.lots === "q"){ const n = document.querySelector('[data-lots="q"]'); if (n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } return; }
   if (t.dataset.appr){ if (roleNow() !== "owner") return; const A = apprSet(); if (t.dataset.appr === "on") A.on = t.checked; else { const n = t.value.trim() ? parseAmt(t.value) : 0; if (isNaN(n) || n < 0){ ui.apprMsg = ""; render(); return; } A.over = n; } persist(); render(); return; }
   if (t.dataset.ival){ const S = ivalState(); if (t.dataset.ival === "only") S.only = t.checked; else S[t.dataset.ival] = t.value; render(); return; }

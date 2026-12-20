@@ -7,23 +7,25 @@
    line is invoiced in full; deleting an invoice puts its quantities back on the order.
    Item quantities not yet invoiced on open orders are committed (soCommitted): set aside for the customer, so the reorder list
    and the item window count them against stock on hand. A quote can be made into a sales order (soFromQuote; q.soId). */
-let soShipMemo = {k:"", m:null};
-// Quantity invoiced of each sales order line, by sol key (a non-item line counts as 1 when it's on an invoice).
-function soShipped(exceptId){
-  const k = exceptId ? "" : `${books.savedAt}|${books.entries.length}`;
-  if (k && soShipMemo.k === k && soShipMemo.src === books) return soShipMemo.m;
+// Purchase orders are received in parts the same way: bill lines made from one carry `pol` (see po-match.js).
+let soShipMemo = {};
+const ordLinkF = o => o.kind === "po" ? "pol" : "sol";
+// Quantity invoiced (sol) or billed (pol) of each order line, by key (a non-item line counts as 1 once it's on a document).
+function soShipped(exceptId, f = "sol"){
+  const k = exceptId ? "" : `${books.savedAt}|${books.entries.length}`, c = soShipMemo[f];
+  if (k && c && c.k === k && c.src === books) return c.m;
   const m = new Map();
-  for (const e of books.entries){ if (e.id === exceptId) continue; for (const l of e.lines) if (l.sol) m.set(l.sol, (m.get(l.sol) || 0) + (l.item ? (l.sq || 0) : 1)); }
-  if (k) soShipMemo = {k, m, src:books};
+  for (const e of books.entries){ if (e.id === exceptId) continue; for (const l of e.lines) if (l[f]) m.set(l[f], (m.get(l[f]) || 0) + (!l.item ? 1 : f === "sol" ? (l.sq || 0) : (l.qty || 0))); }
+  if (k) soShipMemo[f] = {k, m, src:books};
   return m;
 }
 const soKey = (o, l) => o.id + ":" + l.id;
-function soProgress(o, ship = soShipped()){
+function soProgress(o, ship = soShipped("", ordLinkF(o))){
   const rows = (o.lines || []).map(l => { const s = ship.get(soKey(o, l)) || 0, done = l.item ? Math.min(l.q, s) : (s ? l.q : 0); return {l, done, left:Math.round((l.q - done) * 10000) / 10000}; });
   return {rows, left:rows.filter(r => r.left > 0).length, shipped:rows.some(r => r.done > 0), full:rows.length > 0 && rows.every(r => r.left <= 0)};
 }
-// Invoices and sales receipts made from a sales order.
-const soInvoices = o => books.entries.filter(e => e.lines.some(l => l.sol && l.sol.startsWith(o.id + ":")));
+// Invoices and sales receipts made from a sales order, or bills made from a purchase order.
+const soInvoices = o => { const f = ordLinkF(o); return books.entries.filter(e => e.lines.some(l => l[f] && l[f].startsWith(o.id + ":"))); };
 // Item quantities not yet invoiced on open sales orders, by item (one location, or all).
 function soCommitted(loc = ""){
   const m = new Map();
@@ -31,20 +33,20 @@ function soCommitted(loc = ""){
     for (const r of soProgress(o).rows) if (r.l.item && r.left > 0) m.set(r.l.item, (m.get(r.l.item) || 0) + r.left);
   return m;
 }
-function soLineLabel(sol){
-  const o = ordById(String(sol).split(":")[0]);
-  return o ? `From sales order ${o.no}` : "From a sales order that’s been deleted";
+function soLineLabel(key){
+  const o = ordById(String(key).split(":")[0]), w = o && o.kind === "po" ? "purchase order" : "sales order";
+  return o ? `From ${w} ${o.no}` : "From an order that’s been deleted";
 }
-// Refuses edits that would leave a line below what's already been invoiced.
+// Refuses edits that would leave a line below what's already been invoiced (or billed, on a purchase order).
 function soEditProblem(o, lines){
   if (!o) return "";
-  const ship = soShipped();
+  const ship = soShipped("", ordLinkF(o)), w = o.kind === "po" ? "billed" : "invoiced", rest = o.kind === "po" ? "arrive" : "be sent";
   for (const l of o.lines){
     const s = ship.get(soKey(o, l)) || 0; if (!s) continue;
     const n = lines.find(x => x.id === l.id), name = l.item ? (itemById(l.item) || {}).code : l.desc;
-    if (!n) return `${name} has already been invoiced, so its line can’t be removed. Close the order instead if the rest won’t be sent.`;
-    if (l.item && n.q < s - 1e-9) return `${name} has ${fmtQty(s)} invoiced already, so its quantity can’t be less than that.`;
-    if (l.item && n.item !== l.item) return `${name} has already been invoiced, so its item can’t be changed.`;
+    if (!n) return `${name} has already been ${w}, so its line can’t be removed. Close the order instead if the rest won’t ${rest}.`;
+    if (l.item && n.q < s - 1e-9) return `${name} has ${fmtQty(s)} ${w} already, so its quantity can’t be less than that.`;
+    if (l.item && n.item !== l.item) return `${name} has already been ${w}, so its item can’t be changed.`;
   }
   return "";
 }
@@ -75,7 +77,8 @@ function soConvert(o){
 }
 // After saving an invoice made from a sales order.
 function soDoneText(o){
-  const P = soProgress(o, soShipped());
+  const P = soProgress(o);
+  if (o.kind === "po") return P.full ? `Purchase order ${o.no} is fully billed.` : `Purchase order ${o.no} has ${plural(P.left, "line", "lines")} still on order.`;
   return P.full ? `Sales order ${o.no} is fully invoiced.` : `Sales order ${o.no} has ${plural(P.left, "line", "lines")} left on backorder.`;
 }
 // An invoice line can't take more than what's left on its sales order line.
@@ -94,17 +97,23 @@ function soDocMsg(D){
 function soStatusHtml(o){
   const s = ordStatus(o), P = soProgress(o), invs = soInvoices(o);
   const links = invs.length ? ` in ${invs.map(e => `<button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button>`).join(", ")}` : "";
+  if (o.kind === "po"){
+    if (s === "done") return `${stPill("Billed", "ok")}${links}`;
+    if (s === "closed") return stPill("Closed", "muted") + links;
+    const late = o.due && o.due < TODAY ? " " + stPill(`Expected ${fmtDate(o.due, true)}`, "bad") : "";
+    return (P.shipped ? stPill(`Part received, ${plural(P.left, "line", "lines")} still on order`, "warn") + links : stPill("Open")) + late;
+  }
   if (s === "done") return `${stPill("Invoiced", "ok")}${links}`;
   if (s === "closed") return stPill("Closed", "muted") + links;
   const stock = stockSums(TODAY, o.loc), short = P.rows.some(r => r.l.item && r.left > 0 && ((stock.get(r.l.item + "|" + o.loc) || {q:0}).q) < r.left - 1e-9);
   const late = o.due && o.due < TODAY ? " " + stPill(`Ship by ${fmtDate(o.due, true)} passed`, "bad") : "";
   return (P.shipped ? stPill(`Part invoiced, ${plural(P.left, "line", "lines")} ${short ? "on backorder" : "left, in stock"}`, short ? "warn" : "ok") + links : stPill(short ? "Backordered" : "Ready to invoice", short ? "warn" : "ok", short ? "Some items aren’t in stock at the order’s location" : "Everything left is in stock")) + late;
 }
-// On the form of a sales order: what's been invoiced of each line.
+// On the form of a sales or purchase order: what's been invoiced (or billed) of each line.
 function soFormNote(o){
   if (!o) return "";
   const P = soProgress(o); if (!P.shipped) return "";
-  return `<p class="hint" style="margin:0">Invoiced so far: ${esc(P.rows.filter(r => r.done > 0).map(r => `${r.l.item ? (itemById(r.l.item) || {}).code : r.l.desc} ${fmtQty(r.done)} of ${fmtQty(r.l.q)}`).join("; "))}. Lines can’t go below what’s been invoiced.</p>`;
+  return `<p class="hint" style="margin:0">${o.kind === "po" ? "Billed" : "Invoiced"} so far: ${esc(P.rows.filter(r => r.done > 0).map(r => `${r.l.item ? (itemById(r.l.item) || {}).code : r.l.desc} ${fmtQty(r.done)} of ${fmtQty(r.l.q)}`).join("; "))}. Lines can’t go below what’s been ${o.kind === "po" ? "billed" : "invoiced"}.</p>`;
 }
 // Items on open sales orders that stock on hand and open purchase orders don't cover.
 function soBackordersHtml(){

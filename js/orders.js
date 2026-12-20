@@ -15,8 +15,11 @@ const orders = () => books.orders || (books.orders = []);
 const ordById = id => orders().find(o => o.id === id);
 const ordState = () => ui.ord || (ui.ord = {tab:"po", show:"open", q:"", form:null, msg:"", done:""});
 const ordTotal = o => o.lines.reduce((t, l) => t + Math.round(l.q * l.p), 0);
+// Purchase and sales orders with line ids are done when every line is billed or invoiced; an older purchase order (no line ids)
+// is done while the one bill made from it (o.conv) exists.
+const ordByLine = o => o.kind === "so" || (o.kind === "po" && !o.conv && o.lines.length > 0 && o.lines.every(l => l.id));
 function ordStatus(o){
-  if (o.kind === "so") return o.status === "closed" ? "closed" : soProgress(o).full ? "done" : "open";
+  if (ordByLine(o)) return o.status === "closed" ? "closed" : soProgress(o).full ? "done" : "open";
   if (o.kind === "qt" && o.soId && ordById(o.soId)) return "done";
   if (o.conv && books.entries.some(e => e.id === o.conv)) return "done";
   return o.status === "closed" ? "closed" : "open";
@@ -30,7 +33,7 @@ function ordNextNo(kind){
 function ordOnOrder(loc = ""){
   const m = new Map();
   for (const o of orders()) if (o.kind === "po" && ordStatus(o) === "open" && (!loc || o.loc === loc))
-    for (const l of o.lines) if (l.item) m.set(l.item, (m.get(l.item) || 0) + l.q);
+    for (const r of ordByLine(o) ? soProgress(o).rows : o.lines.map(l => ({l, left:l.q}))) if (r.l.item && r.left > 0) m.set(r.l.item, (m.get(r.l.item) || 0) + r.left);
   return m;
 }
 // Each item's latest purchase on a bill: {vendor, cost (cents per unit), date}.
@@ -72,11 +75,11 @@ function ordCheck(f){
     if (isNaN(q) || q <= 0) return {err:`Line ${i + 1}: enter a quantity more than zero.`};
     if (it && qtyProb(it, q)) return {err:`Line ${i + 1}: ${qtyProb(it, q)}.`};
     if (isNaN(p) || p < 0 || !String(r.p).trim()) return {err:`Line ${i + 1}: enter the ${K.price.toLowerCase()}.`};
-    const sid = f.kind === "so" ? {id:r.id || "l" + uid()} : {};
+    const sid = f.kind === "so" || f.kind === "po" ? {id:r.id || "l" + uid()} : {};
     lines.push(it ? {item:it.id, desc:String(r.desc).trim() || it.name, q, p, ...sid} : {a:r.a, desc:String(r.desc).trim(), q, p, ...sid});
   }
   if (!lines.length) return {err:"Add at least one line."};
-  if (f.kind === "so" && f.id){ const e = soEditProblem(ordById(f.id), lines); if (e) return {err:e}; }
+  if ((f.kind === "so" || f.kind === "po") && f.id){ const e = soEditProblem(ordById(f.id), lines); if (e) return {err:e}; }
   return {lines, no};
 }
 function ordSave(){
@@ -94,15 +97,19 @@ function ordSave(){
 function ordConvert(id){
   const o = ordById(id); if (!o || ordStatus(o) !== "open") return;
   if (o.kind === "so"){ soConvert(o); return; }
-  const K = ORD[o.kind], D = newDoc(K.doc, o.party);
+  // A purchase order is billed line by line, so it can be received in parts; an older one gets line ids first.
+  if (o.kind === "po" && !o.conv && o.lines.some(l => !l.id)){ for (const l of o.lines) if (!l.id) l.id = "l" + uid(); persist(); }
+  const K = ORD[o.kind], D = newDoc(K.doc, o.party), byLine = ordByLine(o);
   D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.kind === "po") D.po = o.no;
-  D.lines = [...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.item ? "" : (l.a || ""), desc:l.item ? "" : l.desc, q:String(l.q), p:String(l.p / 100), loc:o.loc, dept:o.dept})), blankDocLine({loc:o.loc, dept:o.dept})];
-  ui.doc = D; ui.docDone = `Filled in from ${K.label.toLowerCase()} ${o.no}. Check it${o.kind === "po" ? ", enter the vendor’s bill number" : ""} and save.`;
+  const rows = byLine ? soProgress(o).rows.filter(r => r.left > 0) : o.lines.map(l => ({l, left:l.q}));
+  D.lines = [...rows.map(({l, left}) => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.item ? "" : (l.a || ""), desc:l.item ? "" : l.desc, q:String(left), p:String(l.p / 100), loc:o.loc, dept:o.dept, ...(byLine ? {pol:soKey(o, l)} : {})})), blankDocLine({loc:o.loc, dept:o.dept})];
+  const part = byLine && soProgress(o).shipped;
+  ui.doc = D; ui.docDone = `Filled in from ${K.label.toLowerCase()} ${o.no}${part ? " with what’s still on order" : ""}. ${o.kind === "po" ? "Change the quantities to what arrived (the rest stays on order), enter the vendor’s bill number" : "Check it"} and save.`;
   go("documents"); scrollTo(0, 0);
 }
 function ordMarkDone(id, e){
   const o = ordById(id); if (!o) return null;
-  if (o.kind === "so") return o;
+  if (ordByLine(o)) return o;
   o.conv = e.id; o.status = "open"; persist(); return o;
 }
 function ordFormHtml(){
@@ -121,7 +128,7 @@ function ordFormHtml(){
   return `<section class="panel stack" id="ord-form">
     <h2>${f.id ? `Change ${K.label.toLowerCase()} ${esc(f.no)}` : `New ${K.label.toLowerCase()}`}</h2>
     <p class="hint" style="margin:0">${f.kind === "po" ? "A purchase order posts nothing. Its items count as on order until you make the bill from it." : f.kind === "so" ? "A sales order posts nothing. Its items are set aside for the customer until they’re invoiced, and you can invoice them in parts as stock arrives." : "A quote posts nothing. Make the invoice from it when the customer accepts."}</p>
-    ${f.kind === "so" && f.id ? soFormNote(ordById(f.id)) : ""}
+    ${(f.kind === "so" || f.kind === "po") && f.id ? soFormNote(ordById(f.id)) : ""}
     <div class="fields hdr">
       <label><span class="lbl">${K.party === "vendor" ? "Vendor" : "Customer"}${REQ}</span><select data-of="party"><option value="">Choose ${K.party}</option>${parties.map(p => `<option value="${p.id}" ${p.id === f.party ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${parties.length ? "" : `<span class="hint">Add ${K.party}s under ${K.party === "vendor" ? "Payables" : "Receivables"} first.</span>`}</label>
       <label><span class="lbl">${K.label} no.${REQ}</span><input data-of="no" value="${esc(f.no)}"></label>
@@ -162,7 +169,7 @@ function renderOrders(){
     .filter(o => !q || keyOf(o.no).includes(q) || keyOf((partyById(o.party) || {}).name).includes(q) || keyOf(o.memo).includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
   const stat = o => { const s = ordStatus(o), e = s === "done" ? books.entries.find(x => x.id === o.conv) : null;
-    if (o.kind === "so") return soStatusHtml(o);
+    if (ordByLine(o)) return soStatusHtml(o);
     if (s === "done" && o.soId && ordById(o.soId)) return `${stPill("Ordered", "ok")} in <button class="acct" data-act="ord-edit" data-id="${o.soId}">sales order ${esc(ordById(o.soId).no)}</button>`;
     return s === "done" ? `${stPill(K.done, "ok")} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
       : s === "closed" ? stPill("Closed", "muted") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open"); };
@@ -176,7 +183,7 @@ function renderOrders(){
         s === "open" ? rmItem("ord-close", o.id, "Close") : "",
         downloads ? rmItem("ord-pdf", o.id, "Download PDF") : "",
         rmItem("ord-email", o.id, "Email"),
-        s !== "done" && !(o.kind === "so" && soProgress(o).shipped) ? rmItem("ord-del", o.id, "Delete", "", "danger") : ""], `More actions for ${o.no}`)}</td></tr>`; }).join("");
+        s !== "done" && !(ordByLine(o) && soProgress(o).shipped) ? rmItem("ord-del", o.id, "Delete", "", "danger") : ""], `More actions for ${o.no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${tabs}
     ${S.done ? `<p class="msg ok" style="margin:0">${esc(S.done)}</p>` : ""}
     ${S.form ? ordFormHtml() : ""}

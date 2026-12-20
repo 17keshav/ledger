@@ -181,6 +181,7 @@ function render(){
   else if (v === "cash-forecast") main.innerHTML = renderForecast();
   else if (v === "inventory-ledger") main.innerHTML = renderInvLedger();
   else if (v === "lot-tracking") main.innerHTML = renderLots();
+  else if (v === "batch-entry") main.innerHTML = renderBatchEntry();
   else if (v === "royalty-report") main.innerHTML = renderRoyalty();
   else if (v === "inventory-valuation") main.innerHTML = renderInvValuation();
   else if (v === "sales-report") main.innerHTML = renderSalesReport();

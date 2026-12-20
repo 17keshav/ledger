@@ -69,10 +69,9 @@ function docViewActions(V){
     locked ? "" : rmItem("del", id, "Delete", "", "danger")].filter(Boolean);
   return `<button class="btn primary" popovertarget="dv-acts" aria-haspopup="menu">Actions<span class="caret" aria-hidden="true"> ▾</span></button><div id="dv-acts" class="tab-pop row-pop" popover role="menu">${items.join("")}</div>`;
 }
-function docView(id){
-  const V = docViewData(id); if (!V) return;
-  ui.docView = id;
-  const {e, DD, p} = V, B = brand(), acc = brandAcc(), pays = docPayments(V);
+// The document as it prints (the preview, and printing several at once).
+function docPaperHtml(V){
+  const {e, p} = V, B = brand(), acc = brandAcc();
   // SKU (first), Qty and Unit price always show; lines without an item leave them blank.
   const extra = [["qty", "Qty", "amt"], ["price", "Unit price", "amt"]];
   const ship = V.ar && !V.credit ? partyShipLines(p) : [];
@@ -94,6 +93,12 @@ function docView(id){
     <table class="dp-tot"><tbody>${totals}</tbody></table>
     ${String(B.note || "").trim() ? `<p class="dp-note">${esc(B.note)}</p>` : ""}
   </div>`;
+  return paper;
+}
+function docView(id){
+  const V = docViewData(id); if (!V) return;
+  ui.docView = id;
+  const {e, DD} = V, pays = docPayments(V), paper = docPaperHtml(V);
   const payHtml = pays.length ? `<section class="dv-pays"><h3>Applied to this ${V.ar ? "invoice" : "bill"}</h3><table class="aging"><thead><tr><th>Date</th><th class="l">What</th><th class="l">Entry</th><th>Amount</th></tr></thead><tbody>
       ${pays.map(r => `<tr><td>${fmtDate(r.x.date, true)}</td><td class="l">${esc(r.what)}</td><td class="l"><button class="acct" data-act="edit" data-id="${r.x.id}" data-je="1">${esc(r.x.pay && r.x.pay.no ? r.x.pay.no : r.x.no)}</button></td><td>${money(r.amt, false)}</td></tr>`).join("")}</tbody></table></section>` : "";
   const dlg = $("#ledger");

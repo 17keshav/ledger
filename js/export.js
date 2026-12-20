@@ -96,7 +96,8 @@ function pdfShipTo(doc, p, M, cy, muted, ink){
   for (const ln of ls){ const t = doc.splitTextToSize(pdfText(ln), 260); doc.text(t, M, cy); cy += 13 * t.length; }
   return cy;
 }
-async function invoicePdfBlob(id){
+// With `into` (a jsPDF document), draws on a new page of it instead, for several documents in one PDF.
+async function invoicePdfBlob(id, into){
   const e = books.entries.find(x => x.id === id), DD = docOf(e); if (!DD) return null;
   setStatus("Preparing PDF…");
   let jsPDF;
@@ -104,7 +105,7 @@ async function invoicePdfBlob(id){
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
   // The same figures as the preview (docViewData).
   const V = docViewData(id), {ar, credit, sr, p, total, open} = V, $c = pdfCur();
-  const doc = new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
+  const doc = into ? (into.__used ? into.addPage() : (into.__used = true, into)) : new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);
   doc.setFontSize(24); doc.setTextColor(...acc); T(V.title.toUpperCase(), W - M, 68, {align:"right"});
@@ -160,6 +161,7 @@ async function invoicePdfBlob(id){
   y = pdfBrandNote(doc, M, W, y + 4, muted);
   doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(...muted);
   T(`${books.company}. Generated ${fmtDate(TODAY)}.`, M, 750);
+  if (into) return {name:"", blob:null};
   return {name:`${DD.no.replace(/[^\w.-]+/g, "_")}.pdf`, blob:doc.output("blob")};
 }
 
