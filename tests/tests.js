@@ -1371,6 +1371,35 @@
     prState().tab = "promos"; render(); ok(/Holiday/.test(mainText()) && /Running/.test(mainText()), "promotions are listed");
     delete p.pl; delete x.qb; delete x.prices; books.priceLevels = []; books.promos = []; x.wholesale = keep.w; x.price = keep.m; prState().tab = "levels"; persist();
   });
+  test("Stripe payments pay the invoices they name or match, less fees, and payouts move to the bank", () => {
+    const pid = state.inv.pid, cu = partyById(pid), loc = state.item.loc, dept = books.departments[0].id, bank = bankAccounts()[0].id, inc = postable().find(a => baseCat(a.cat) === "income-rev" && !a.sub);
+    const D = newDoc("ar", pid); D.no = "STR-1"; D.loc = loc; D.dept = dept; D.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"Consulting", q:"1", p:"200", tax:"none"}];
+    eq(docCheck(D).msg, "", "the invoice"); ui.doc = D; docSave(); ui.doc = null;
+    const em = cu.email || "buyer@example.com"; cu.email = em;
+    Object.assign(chanSet("stripe"), {p:pid, bank, loc, dept});
+    const csv = [`id,Description,Created date (UTC),Amount,Amount Refunded,Currency,Fee,Status,Customer Email,Captured,client_reference_id (metadata)`,
+      `ch_1,Card payment,${TODAY} 10:00:00,120.00,0.00,usd,3.78,Paid,someone@example.com,true,STR-1`,
+      `ch_2,,${TODAY} 11:00:00,80.00,0.00,usd,2.62,Paid,${em},true,`,
+      `ch_3,Coffee subscription,${TODAY} 12:00:00,15.00,5.00,usd,0.74,Paid,nobody@example.com,true,`,
+      `ch_4,,${TODAY} 13:00:00,50.00,0.00,usd,0.00,Failed,${em},false,`].join("\n");
+    let P = chanPlan("stripe", parseDelimited(csv)); eq(P.kind, "payments", "a payments export"); eq(P.probs, [], "no problems");
+    eq(P.items.map(x => [x.kind, x.inv || "", x.skip ? "skip" : ""]), [["spay", "STR-1", ""], ["spay", "STR-1", ""], ["spay", "", ""], ["sref", "", ""], ["spay", "", "skip"]], "matched by the metadata number, then by email and amount; the failed one left out");
+    const ids0 = new Set(books.entries.map(e => e.id)); chanLoad("stripe", parseDelimited(csv), "unified_payments.csv"); chanPost(); const S = chanState(); ok(!S.bad, S.msg);
+    let es = books.entries.filter(e => !ids0.has(e.id)); eq(es.length, 4, "three payments and a refund");
+    const bal = (a, list) => list.reduce((t, e) => t + e.lines.filter(l => l.a === a).reduce((s, l) => s + l.d - l.c, 0), 0), clr = chanSet("stripe").clr;
+    eq(bal(clr, es), 20286, "Stripe balance 116.22 + 77.38 + 14.26 - 5.00 = 202.86"); eq(bal(chanSet("stripe").fee, es), 714, "fees 3.78 + 2.62 + 0.74");
+    eq(bal(chanSet("stripe").oth, es), -1000, "15.00 not matched, 5.00 refunded: 10.00 Stripe sales");
+    ok(!openInvoices("ar", pid).some(o => o.no === "STR-1"), "invoice STR-1 is paid");
+    eq(chanPlan("stripe", parseDelimited(csv)).items.filter(x => !x.skip && !x.done).length, 0, "loading it again posts nothing");
+    const D2 = newDoc("ar", pid); D2.no = "STR-2"; D2.loc = loc; D2.dept = dept; D2.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"More", q:"1", p:"40", tax:"none"}]; ui.doc = D2; docSave(); ui.doc = null;
+    ok(chanPlan("stripe", parseDelimited(csv.split("\n")[0] + `\nch_9,Invoice STR-2,${TODAY},45.00,0,usd,1,Paid,x@example.com,true,`)).probs.some(p => /more than invoice STR-2 has open/.test(p)), "paying more than is open is refused");
+    const pay = [`id,Amount,Currency,Arrival Date (UTC),Status,Description`, `po_1,150.00,usd,${TODAY},paid,STRIPE PAYOUT`, `po_2,52.86,usd,${addDays(TODAY, 2)},pending,STRIPE PAYOUT`].join("\n");
+    P = chanPlan("stripe", parseDelimited(pay)); eq(P.kind, "payouts", "a payouts export"); eq(P.items.filter(x => !x.skip).length, 1, "the pending payout left out");
+    const ids1 = new Set(books.entries.map(e => e.id)); chanLoad("stripe", parseDelimited(pay), "payouts.csv"); chanPost(); ok(!S.bad, S.msg);
+    es = books.entries.filter(e => !ids1.has(e.id)); eq(bal(bank, es), 15000, "150.00 to the bank"); eq(bal(clr, es), -15000, "out of the Stripe balance");
+    show("sales-channels"); S.tab = "stripe"; render(); ok(/Stripe/.test(mainText()) && /client_reference_id/.test(mainText()), "the Stripe tab draws");
+    S.tab = "shopify";
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

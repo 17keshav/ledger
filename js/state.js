@@ -54,7 +54,7 @@ const HUB_GROUPS = {
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
     {label:"People", views:["payroll:emps", "payroll:org"]},
   ],
-  "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Spend management", views:["ramp"]}],
+  "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation"]},
@@ -128,6 +128,7 @@ const SUB_PAGES = {
   "sales-channels:shopify":["Shopify", "Post paid orders, refunds and payouts from Shopify’s Orders and Payouts exports, with stock, tax and fees."],
   "sales-channels:amazon":["Amazon Seller Central", "Post settlement reports as sales by SKU less Amazon’s fees, promotions, refunds and reserves, matching each deposit."],
   "sales-channels:vendor":["Amazon Vendor Central", "Turn Amazon purchase orders into sales orders, and record remittances with co-op, shortages and other deductions."],
+  "sales-channels:stripe":["Stripe", "Card payments from Stripe applied to the invoices they pay, less fees, and payouts to the bank."],
   "receivables:overview":["Aging and invoices", "What each customer owes, by age, with the invoices behind every amount."],
   "receivables:parties":["Customers", "Customers’ details, terms, credit limits and channels; add, edit or import them."],
   "receivables:ledger":["AR subledger", "Every receivables transaction, customer by customer, with running balances."],
