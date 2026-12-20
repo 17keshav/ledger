@@ -104,7 +104,7 @@ async function invoicePdfBlob(id, into){
   try { jsPDF = (await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf && window.jspdf.jsPDF)); }
   catch(err){ setStatus("Couldn’t load the PDF tools. Check your internet connection and try again.", true); return null; }
   // The same figures as the preview (docViewData).
-  const V = docViewData(id), {ar, credit, sr, p, total, open} = V, $c = pdfCur();
+  const V = docViewData(id), {ar, credit, sr, p, total, open} = V, $c = V.fxCur ? V.fxCur + " " : pdfCur();
   const doc = into ? (into.__used ? into.addPage() : (into.__used = true, into)) : new jsPDF({unit:"pt", format:"letter"}), W = 612, M = 54, ink = [19,46,39], muted = [90,113,106], acc = brandAcc();
   const T = (t, x, y, o = {}) => doc.text(pdfText(t), x, y, o);
   doc.setTextColor(...ink); pdfBrandHead(doc, M, 66);

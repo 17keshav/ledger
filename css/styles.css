@@ -772,6 +772,11 @@ table.cr-table td.nw{white-space:nowrap}
 .role-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 14px;margin:0 0 14px;border:1px solid var(--warn);border-radius:8px;font-size:.9rem}
 .role-bar.ro{border-color:var(--red)}
 .role-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.role-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 14px;margin-top:6px}
+.dp-hist{display:flex;flex-wrap:wrap;gap:4px}.dp-hist span{display:flex;flex-direction:column;align-items:center;font-size:.78rem;color:var(--muted);border:1px solid var(--rule);border-radius:6px;padding:2px 6px;min-width:3.4em}.dp-hist b{color:var(--ink);font-size:.9rem}
+.crm-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.crm-kpis .panel{display:flex;flex-direction:column;gap:2px;padding:14px 16px}.crm-kpis b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.crm-board{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));gap:14px;overflow-x:auto}.crm-col{background:var(--paper);border-radius:12px;padding:12px}.crm-col h3{margin:0 0 2px;font-size:1rem}
+.crm-card{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin-bottom:10px;display:flex;flex-direction:column;gap:2px}.crm-card select{flex:1;min-width:0}
 .role-opt{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:inherit;font:inherit;cursor:pointer}
 .role-opt span{font-size:.85rem;color:var(--muted)}
 .role-opt.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}

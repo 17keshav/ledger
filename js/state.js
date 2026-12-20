@@ -1,14 +1,19 @@
 "use strict";
 /* ---------- State ---------- */
 let books = null;
+// Hooks that feature files register in as they load (they all load before events.js): X.act[name](button, event) for clicks
+// on data-act; X.input and X.change, functions (target) that return true when they handled the event; X.view[id]() draws a
+// page; X.forms, functions returning [label, state] pairs for unsaved-work checks; X.attention, functions (att) adding Home
+// items (["go:<view>", text, amount]); X.persist, functions run at the start of every save, after bill approvals.
+const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist:[], pageActs:{}};
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
-  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry"]},
-  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
-  {id:"settings", label:"Settings", views:["settings", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
+  {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm"]},
+  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan", "cash-forecast", "ratios", "custom-report", "saved-reports", "report-schedules"]},
+  {id:"settings", label:"Settings", views:["settings", "approvals", "accounting-books", "currencies", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
-  {id:"receivables", label:"Receivables", views:["receivables-home", "receivables"]},
+  {id:"receivables", label:"Receivables", views:["receivables-home", "receivables", "customer-portal"]},
   {id:"payables", label:"Payables", views:["payables-home", "payables"]},
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
@@ -19,19 +24,19 @@ const TAB_MENUS = [
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
 const HUB_GROUPS = {
   create:[
-    {label:"Sales", views:["documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
-    {label:"Purchases", views:["documents:ap", "documents:dn", "orders:po", "receipts", "batch-entry"]},
-    {label:"Accounting entries", views:["journal", "recurring"]},
+    {label:"Sales", views:["crm", "documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
+    {label:"Purchases", views:["documents:ap", "documents:dn", "orders:po", "receipts", "batch-entry", "expense-reports"]},
+    {label:"Accounting entries", views:["journal", "recurring", "amortization", "allocations"]},
     {label:"Projects & time", views:["projects", "time"]},
   ],
   settings:[
-    {label:"Company", views:["setup", "roles", "audit-log", "versions"]},
-    {label:"Accounts & structure", views:["accounts", "locations", "departments", "calendar", "budgets", "sales-tax"]},
+    {label:"Company", views:["setup", "roles", "approvals", "audit-log", "versions"]},
+    {label:"Accounts & structure", views:["accounts", "accounting-books", "currencies", "locations", "departments", "calendar", "budgets", "sales-tax"]},
     {label:"Clean-up & checks", views:["health-check", "reclassify", "merge"]},
   ],
   "receivables-home":[
     {label:"Customers & invoices", views:["receivables:overview", "receivables:parties", "receivables:ledger", "receivables:statements"]},
-    {label:"Getting paid", views:["receivables:pay", "receivables:pp", "receivables:coll", "receivables:rem"]},
+    {label:"Getting paid", views:["receivables:pay", "receivables:pp", "receivables:coll", "receivables:rem", "customer-portal"]},
   ],
   "payables-home":[
     {label:"Vendors & bills", views:["payables:overview", "payables:parties", "payables:ledger", "payables:t1099"]},
@@ -50,15 +55,20 @@ const HUB_GROUPS = {
   ],
 };
 const REPORT_GROUPS = [
-  {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger"]},
-  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking"]},
+  {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation"]},
+  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "demand-plan"]},
   {label:"Analysis", views:["cash-forecast", "ratios"]},
-  {label:"Your reports", views:["custom-report", "saved-reports"]},
+  {label:"Your reports", views:["custom-report", "saved-reports", "report-schedules"]},
 ];
 const REPORT_DESC = {
   "profit-and-loss":"Income and expenses for a period, by account, with comparisons by period, location, department or budget.",
   "balance-sheet":"What the business owns and owes, and its equity, on a date.",
   "cash-flow":"Where cash came from and went: operating, investing and financing.",
+  "crm":"Leads, opportunities by stage with a weighted pipeline, and calls, emails, meetings and follow-ups.",
+  "report-schedules":"Saved reports sent to people every week, month or quarter: due sends show on Home, ready to download and email.",
+  "customer-portal":"A page for each customer with their balance, open invoices in full, payments and a Pay button, to download or email.",
+  "demand-plan":"A sales forecast for each item from its history and seasons, and what to buy to cover lead times, made into purchase orders.",
+  "consolidation":"One profit and loss or balance sheet for several companies, with intercompany eliminations and currency translation.",
   "trial-balance":"Every account’s debit or credit balance, to check the books balance.",
   "general-ledger":"Every transaction on each account, with running balances.",
   "sales-report":"Sales, cost and gross margin by item, category, collection, licensor or customer.",
@@ -79,7 +89,13 @@ const REPORT_DESC = {
   "projects":"Jobs with their income, costs, profit, hours and unbilled work.",
   "time":"Hours and mileage, billable to customers or expensed.",
   "setup":"Company name, currency, date format, invoice styling, custom fields, Dropbox sync and backups.",
-  "roles":"Owner, bookkeeper or read-only use of this company, and the owner PIN.",
+  "roles":"The people who keep the books and their roles, custom roles, signing in, and the owner PIN.",
+  "currencies":"Exchange rates, the currency each customer and vendor deals in, and revaluing open foreign invoices and bills.",
+  "accounting-books":"Parallel books, such as a tax book, with their own adjustments on top of the primary books.",
+  "allocations":"Costs kept in one location and department, shared out to others each period by percentages or headcount.",
+  "amortization":"Prepaid expenses spread over the periods they cover, and revenue recognized as it’s earned, posted each fiscal period.",
+  "expense-reports":"Employees’ out-of-pocket expenses with receipts, approved, posted as owed to them, and paid.",
+  "approvals":"What needs approval (journal entries, invoices over credit limits, purchase orders, expense reports), and what’s waiting.",
   "audit-log":"Every entry added, changed or deleted, and who closed or reopened the books.",
   "versions":"Copies of the books kept in this browser, to compare with now or restore.",
   "accounts":"The chart of accounts and account categories.",
@@ -144,7 +160,7 @@ const pageBase = k => String(k).split(":")[0];
 const pageName = k => SUB_PAGES[k] ? SUB_PAGES[k][0] : VIEWS[k];
 const pageDesc = k => SUB_PAGES[k] ? SUB_PAGES[k][1] : (REPORT_DESC[k] || "");
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","batch-entry":"Batch entry","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","approvals":"Approvals","expense-reports":"Expense reports","amortization":"Amortization & deferrals","allocations":"Allocations","accounting-books":"Accounting books","currencies":"Currencies","consolidation":"Consolidated statements","demand-plan":"Demand planning","customer-portal":"Customer portal","report-schedules":"Report schedules","crm":"Sales pipeline","batch-entry":"Batch entry","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 

@@ -45,7 +45,7 @@ function docPayments(V){
   }
   return out;
 }
-const curFmt = c => `${c < 0 ? "−" : ""}${curSymbol()}${NF.format(Math.abs(c) / 100)}`;
+const curFmt = c => `${c < 0 ? "−" : ""}${typeof FX_CUR === "string" && FX_CUR ? FX_CUR + " " : curSymbol()}${NF.format(Math.abs(c) / 100)}`;
 function docViewStatus(V){
   if (V.row) return invStatus(V.row);
   if (billWaits(V.e)) return apprPill(V.e);

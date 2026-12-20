@@ -19,6 +19,7 @@ const docState = () => ui.doc || (ui.doc = {...newDoc("ar"), blank:true});
 // Revenue and expense lines are credits on invoices and vendor credits, debits on bills and customer returns.
 const docDebits = kind => kind === "ap" || kind === "cn";
 function docToDraft(D){
+  fxSyncDoc(D);
   const sub = docSub(D.kind), ctrl = D.kind === "sr" ? acctById(D.srA) : sortedAccounts().find(a => a.sub === sub && !a.header), probs = [], lines = [], items = [];
   let total = 0; const bases = new Map();
   D.lines.forEach((r, i) => {
@@ -70,7 +71,8 @@ function docToDraft(D){
   const p = partyById(D.party);
   const memo = D.memo.trim() || `${DOC_KINDS[D.kind].short} ${D.no.trim()}${p ? `, ${p.name}` : ""}`;
   const cf = {}; for (const f of cfList("doc")) if (cfVal(D, f)) cf[f.id] = cfVal(D, f);
-  const draft = {cf, po:String(D.po || "").trim(), prj:D.prj || "", rcpt:D.rcpt || "", srA:D.srA || "", srM:D.srM || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const draft0 = {cf, po:String(D.po || "").trim(), prj:D.prj || "", rcpt:D.rcpt || "", srA:D.srA || "", srM:D.srM || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const draft = draft0, fxp = fxDoc(D, draft, total); if (fxp) probs.push(fxp);
   return {draft, probs, total, taxes};
 }
 function docCheck(D){
@@ -120,7 +122,7 @@ function docFromEntry(e){
     D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl", "sol", "pol"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
   }
   D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D));
-  return D;
+  return fxDocFromEntry(D, e);
 }
 function docAcctOptions(sel, kind){
   const sub = docSub(kind), order = acctTreeOrder().filter(({a}) => !a.ic && a.sub !== sub);
@@ -180,6 +182,7 @@ function renderDocs(){
     <div id="doc-taxsum">${docTaxSummary(chk)}</div>
     <div id="doc-match">${poMatchHtml(D)}</div>
     <div id="doc-credit">${creditHtml(D, chk)}</div>
+    ${fxRateHtml(D)}<div id="doc-fx">${fxDocHtml(D, chk)}</div>
     <div id="doc-lic">${licDocHtml(D)}</div>
     ${attBlock(D.att, "doc", "", "Supporting documents")}
     <div class="form-foot"><span class="msg ${chk.msg ? "bad" : "ok"}" id="doc-msg">${esc(chk.msg || `Ready. Total ${NF.format(chk.total/100)}.`)}</span>
@@ -233,6 +236,7 @@ function docRefresh(){
   const n = $("#doc-neg"); if (n) n.hidden = !(chk.s.negfix && chk.msg === chk.s.hdr);
   const mm = $("#doc-match"); if (mm) mm.innerHTML = poMatchHtml(D);
   const cr = $("#doc-credit"); if (cr) cr.innerHTML = creditHtml(D, chk);
+  const fxe = $("#doc-fx"); if (fxe) fxe.innerHTML = fxDocHtml(D, chk);
   const li = $("#doc-lic"); if (li) li.innerHTML = licDocHtml(D);
 }
 function docSave(andNew){

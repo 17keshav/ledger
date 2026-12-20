@@ -11,6 +11,7 @@ let lsFullWarned = false;
 function setStatus(t, warn=false){ const el = $("#status"); el.textContent = t; el.classList.toggle("warn", warn); }
 function persist(){
   try { apprMark(); } catch(e){ console.error(e); }
+  for (const f of X.persist) try { f(); } catch(e){ console.error(e); }
   if (!roleGuard()) return;
   if (!auditCheck()) return;
   verDaily();

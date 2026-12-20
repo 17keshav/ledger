@@ -22,7 +22,7 @@ function docCtrlLines(kind, no, pid){
   return e ? e.lines.filter(l => subOf(l.a) === kind) : [];
 }
 function cashSelectParty(c, pid){
-  c.pid = pid; c.apply = {}; c.msg = ""; c.done = "";
+  c.pid = pid; c.apply = {}; c.msg = ""; c.done = ""; fxSyncCash(c);
   const p = partyById(pid), sub = c.kind;
   if (!p) return;
   const first = openInvoices(sub, pid)[0];
@@ -31,7 +31,7 @@ function cashSelectParty(c, pid){
 }
 function cashTotals(c){
   let applied = 0, bad = "";
-  const open = new Map(openInvoices(c.kind, c.pid).map(o => [keyOf(o.no), o]));
+  const open = new Map(fxItems(c, openInvoices(c.kind, c.pid)).map(o => [keyOf(o.no), o]));
   for (const [no, v] of Object.entries(c.apply)){
     if (!String(v).trim()) continue;
     const amt = parseAmt(v), o = open.get(keyOf(no));
@@ -49,7 +49,7 @@ function cashTotals(c){
 function renderCash(kind){
   if (ui.cash && ui.cash.kind !== kind){ dropCash(); ui.cash = null; }
   const c = cashState(kind), S = SUBS[c.kind], ar = c.kind === "ar", w = S.party.toLowerCase();
-  const items = c.pid ? openInvoices(c.kind, c.pid) : [], waitNote = c.kind === "ap" && c.pid ? apprPayNote(c.pid) : "";
+  const items = c.pid ? fxItems(c, openInvoices(c.kind, c.pid)) : [], waitNote = c.kind === "ap" && c.pid ? apprPayNote(c.pid) : "";
   const t = cashTotals(c);
   const recent = books.entries.filter(e => e.pay && e.pay.kind === c.kind).slice(-25).reverse();
   const opt = (list, sel, word, lab) => `<option value="">Choose ${word}</option>` + list.map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(lab(x))}</option>`).join("");
@@ -77,6 +77,7 @@ function renderCash(kind){
         <label>Reference<input data-c="ref" value="${esc(c.ref)}" placeholder="Check or transfer no." autocomplete="off"></label>
         <label>${ar ? "Amount received" : "Amount paid"}<input data-c="amount" inputmode="decimal" value="${esc(c.amount)}" placeholder="Total of amounts applied"></label>
         <label>Description<input data-c="memo" value="${esc(c.memo)}"></label>
+        ${fxCashField(c)}
       </div>
       ${!c.pid ? `<p class="hint">Choose a ${w} to see their open ${S.doc}s.</p>`
         : items.length ? `<div class="st-wrap"><table class="lines cash-table"><thead><tr><th></th><th>${ar ? "Invoice" : "Bill"} no.</th><th>Date</th><th>Due</th><th class="amt">Original</th><th class="amt">Open</th><th class="amt">Apply</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -118,13 +119,14 @@ function updateCashTotals(){
   msg.textContent = p; msg.className = "msg " + (p ? "bad" : "ok"); btn.disabled = !!p;
 }
 function cashAuto(){
-  const c = ui.cash, items = openInvoices(c.kind, c.pid).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
+  const c = ui.cash, items = fxItems(c, openInvoices(c.kind, c.pid)).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0);
   let left = String(c.amount).trim() ? parseAmt(c.amount) : items.reduce((x, o) => x + o.open, 0);
   if (isNaN(left)) return;
   c.apply = {};
   for (const o of items){ if (left <= 0) break; const u = Math.min(left, o.open); c.apply[o.no] = centsToInput(u); left -= u; }
 }
 function cashSave(){
+  if (ui.cash && ui.cash.fx) return fxCashSave();
   const c = ui.cash, t = cashTotals(c); if (cashProblem(c, t)) return;
   const kind = c.kind, ar = kind === "ar", p = partyById(c.pid), ctrlDefault = sortedAccounts().find(a => a.sub === kind && !a.header);
   if (!ctrlDefault) return;

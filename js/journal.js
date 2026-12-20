@@ -13,7 +13,7 @@ const docParty = e => (e.lines.find(l => subOf(l.a) === e.inv.kind && l.p) || {}
 // Invoice numbers are unique across the company; bill numbers are the vendor's own, so only unique per vendor.
 const sameDoc = (e, kind, no, pid) => e.inv && e.inv.kind === kind && keyOf(e.inv.no) === keyOf(no) && (kind !== "ap" || pid === undefined || docParty(e) === (pid || ""));
 // Bills waiting for approval keep their numbers too.
-const invNoTaken = (kind, no, exceptId, pid) => books.entries.some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)) || (kind === "ap" && apprWaiting().some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)));
+const invNoTaken = (kind, no, exceptId, pid) => books.entries.some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)) || (kind === "ap" && apprWaiting().some(e => e.id !== exceptId && sameDoc(e, kind, no, pid))) || (kind === "ar" && (books.waiting || []).some(e => e.id !== exceptId && sameDoc(e, kind, no, pid)));
 function nextJeNo(){ let n = nextNo(books.entries.map(e => e.no), "JE-00001"); while (jeNoTaken(n)) n = bumpNo(n); return n; }
 // Document kinds on the Journal form: ar invoice, ap bill, cn customer credit note, dn vendor return (debit note).
 const docSub = t => t === "ar" || t === "cn" ? "ar" : t === "ap" || t === "dn" ? "ap" : "";
@@ -276,6 +276,7 @@ function saveDraft(){
   if (d.prj) entry.prj = d.prj;
   if (d.po && ["ar", "ap", "cn", "dn", "sr"].includes(d.type)) entry.po = d.po;
   if (d.rcpt) entry.rcpt = d.rcpt;
+  if (d.fx && d.type !== "je") entry.fx = d.fx;
   if (isCredit(d.type)) entry.cn = {kind:docSub(d.type), no:d.invNo.trim(), ...(d.type === "cn" && d.dmg ? {dmg:true} : {})};
   else if (d.type === "sr"){ entry.sr = {no:d.invNo.trim(), a:d.srA, ...(d.srM ? {m:d.srM} : {})}; (books.srSet ||= {}).a = d.srA; }
   else if (d.type !== "je"){
@@ -304,6 +305,7 @@ function draftFromEntry(e){
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
   if (e.po) d.po = e.po;
+  if (e.fx && docOf(e)) d.fx = e.fx;
   if (e.rcpt) d.rcpt = e.rcpt;
   const ar = autoRevOf(e.id);
   if (ar){ d.autoRev = true; d.revOn = ar.date; }

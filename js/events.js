@@ -26,6 +26,7 @@ document.addEventListener("click", ev => {
   // Actions in the invoice preview that open another page close the preview first.
   if (b.closest("#dv-acts") && ["rec-new", "rev-open"].includes(act)) closeDlg("#ledger");
   const rp = b.closest(".row-pop"); if (rp) setTimeout(() => { if (!b.dataset.armed && rp.isConnected && rp.matches(":popover-open")) rp.hidePopover(); }, 0);
+  if (X.act[act]){ X.act[act](b, ev); return; }
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
   if (act === "sv-open"){ const sv = (books.savedViews || []).find(x => x.id === b.dataset.id);
     if (sv && sv.view !== ui.view){ const lost = unsavedList(); if (lost.length && !b.dataset.sure){ closeTabMenus(); navOpen(false); leaveAsk(lost, `data-sv="${esc(b.dataset.id)}"`); return; } leaveModule(); }
@@ -255,7 +256,7 @@ document.addEventListener("click", ev => {
   else if (act === "att-open") attOpen(b.dataset.aid, b.dataset.name, b.dataset.type);
   else if (act === "batch-print") docBatchPrint();
   else if (act === "batch-pdf") docBatchPdf();
-  else if (act === "batch-del"){ if (roleNow() !== "owner"){ ui.docDone = "Only the owner can delete documents."; render(); return; } if (!armed(b)) return; docBatchDel(); }
+  else if (act === "batch-del"){ if (!rolePerm("del")){ ui.docDone = "Your role can’t delete documents."; render(); return; } if (!armed(b)) return; docBatchDel(); }
   else if (act === "batch-clear"){ ui.docSel = []; render(); }
   else if (act === "be-kind"){ const B = beState(); B.kind = b.dataset.v; B.msg = ""; B.probs = []; B.done = ""; render(); }
   else if (act === "be-add"){ const B = beState(); for (let k = 0; k < (+b.dataset.n || 1); k++) B.rows.push(beRow(B.rows[B.rows.length - 1])); render(); }
@@ -269,7 +270,7 @@ document.addEventListener("click", ev => {
   else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (ordByLine(o) && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
   else if (act === "ro-create") roCreate();
   else if (act === "ord-pdf") ordPdf(b.dataset.id);
-  else if (act === "ord-email") openOrdEmail(b.dataset.id);
+  else if (act === "ord-email"){ const o = ordById(b.dataset.id); if (o && o.wait){ const S = ordState(); S.done = ""; S.msg = `Purchase order ${o.no} is waiting for approval, so it can’t be emailed yet.`; render(); return; } openOrdEmail(b.dataset.id); }
   else if (act === "ord-em-open") ordEmailSend(b.dataset.id, false);
   else if (act === "ord-em-share") ordEmailSend(b.dataset.id, true);
   else if (act === "fa-template") saveFile("fixed-assets-import-template.csv", csvBlob(FA_TEMPLATE));
@@ -481,6 +482,7 @@ function refocus(sel, pos){ const f = $(sel); if (!f) return; f.focus(); try { f
 document.addEventListener("input", ev => {
   const t = ev.target;
   if (t.hasAttribute && t.hasAttribute("data-rep-search")){ repFilter(t.value); return; }
+  for (const f of X.input) if (f(t, ev)) return;
   if (t.dataset.aud === "q"){ ui.audQ = t.value; ui.audShown = 100; clearTimeout(filterTimer); filterTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus(`[data-aud="q"]`, pos); }, 250); return; }
   if (t.dataset.sv === "name" && ui.svNew){ ui.svNew.name = t.value; return; }
   if (t.dataset.cl === "name" && ui.close){ ui.close.name = t.value; return; }
@@ -597,6 +599,7 @@ document.addEventListener("change", ev => {
 }, true);
 document.addEventListener("change", ev => {
   const t = ev.target;
+  for (const f of X.change) if (f(t, ev)) return;
   if (t.id === "np-terms-sel"){ const w = $("#np-terms-wrap"); if (w) w.hidden = t.value !== "custom"; if (t.value === "custom"){ const c = $("#np-terms"); if (c) c.focus(); } return; }
   if (t.id === "np-ship-same"){ const d = $("#np-ship"); if (d) d.hidden = t.checked; if (!t.checked){ const s = $("#np-s-street"); if (s) s.focus(); } return; }
   if (t.dataset.exbCmp){ ui.exbCmp = t.value; render(); const f = $("[data-exb-cmp]"); if (f) f.focus(); return; }
@@ -716,6 +719,7 @@ document.addEventListener("change", ev => {
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
     else if (k === "lots"){ if (t.checked) x.lots = true; else delete x.lots; }
+    else if (k === "lead"){ const n = v === "" ? 0 : parseInt(v, 10); if (!(n >= 0 && n <= 999) || String(n) !== v && v !== "") ui.itemMsg = "Lead time is a whole number of days, or blank for the default."; else if (n) x.lead = n; else delete x.lead; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder quantity must be a whole number.`; else if (n) x.reorderQty = n; else delete x.reorderQty; }
     else if (k.startsWith("cf:")) cfSet(x, k.slice(3), v);
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder point must be a whole number.`; else x.reorder = n; }

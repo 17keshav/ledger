@@ -79,6 +79,7 @@ function attOwnerList(owner, id){
   if (owner === "draft") return ui.draft ? (ui.draft.att || (ui.draft.att = [])) : null;
   if (owner === "doc") return ui.doc ? (ui.doc.att || (ui.doc.att = [])) : null;
   if (owner === "cash") return ui.cash ? (ui.cash.att || (ui.cash.att = [])) : null;
+  if (owner === "er") return ui.x && ui.x.er && ui.x.er.form ? (ui.x.er.form.att || (ui.x.er.form.att = [])) : null;
   if (owner === "entry"){ const e = books.entries.find(x => x.id === id); return e ? (e.att || (e.att = [])) : null; }
   if (owner === "party"){ const p = partyById(id); return p ? (p.att || (p.att = [])) : null; }
   return null;

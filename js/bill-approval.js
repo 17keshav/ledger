@@ -13,7 +13,7 @@ const billAmt = e => Math.abs(e.lines.filter(l => subOf(l.a) === "ap").reduce((t
 const billVendor = e => partyById((e.lines.find(l => subOf(l.a) === "ap" && l.p) || {}).p);
 function apprMark(){
   if (!books || books !== auditOf) return;
-  const S = apprSet(), bk = roleNow() !== "owner", W = apprWaiting();
+  const S = apprSet(), bk = !rolePerm("approve"), W = apprWaiting();
   for (let i = books.entries.length - 1; i >= 0; i--){
     const e = books.entries[i]; if (!e.inv || e.inv.kind !== "ap") continue;
     const ps = auditFull.get(e.id), wi = W.findIndex(x => x.id === e.id);
@@ -36,7 +36,7 @@ function apprProblem(w){
   return "";
 }
 function apprApprove(ids){
-  if (roleNow() !== "owner"){ ui.apprErr = "Only the owner can approve bills."; return 0; }
+  if (!rolePerm("approve")){ ui.apprErr = "Your role can’t approve bills."; return 0; }
   const W = apprWaiting(); let n = 0; ui.apprErr = "";
   for (const id of ids){
     const w = W.find(x => x.id === id); if (!w) continue;
@@ -62,11 +62,11 @@ function apprAttention(att){
 }
 // The Actions menu of a waiting bill's preview.
 function apprActions(e){
-  const owner = roleNow() === "owner";
+  const owner = rolePerm("approve");
   return [owner ? rmItem("appr-ok", e.id, "Approve and post") : "", rmItem("doc-edit", e.id, "Edit"), rmItem("dv-print", e.id, "Print"), rmItem("appr-del", e.id, e.was ? "Discard the change" : "Discard", "", "danger")].filter(Boolean);
 }
 function renderApprovals(){
-  const S = apprSet(), owner = roleNow() === "owner", list = apprWaiting().slice().sort((a, b) => (a.inv.due || a.date).localeCompare(b.inv.due || b.date));
+  const S = apprSet(), owner = rolePerm("approve"), list = apprWaiting().slice().sort((a, b) => (a.inv.due || a.date).localeCompare(b.inv.due || b.date));
   const recent = books.entries.filter(e => e.inv && e.inv.kind === "ap" && e.inv.apd).sort((a, b) => b.inv.apd.localeCompare(a.inv.apd)).slice(0, 10);
   const rows = list.map(e => { const v = billVendor(e), old = e.was ? books.entries.find(x => x.id === e.id) : null, pr = apprProblem(e);
     return `<tr><td class="l">${esc(v ? v.name : "")}</td><td class="l"><button class="acct" data-act="appr-view" data-id="${e.id}">${esc(e.inv.no)}</button>${e.was ? `<div class="hint">Change to a posted bill${old ? `, was ${NF.format(billAmt(old) / 100)}` : ""}</div>` : ""}</td><td>${fmtDate(e.date, true)}</td><td>${e.inv.due ? fmtDate(e.inv.due, true) : "–"}</td><td class="amt">${money(billAmt(e), false)}</td>

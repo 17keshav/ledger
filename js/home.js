@@ -125,6 +125,7 @@ function renderHome(){
   const rem = remDueCount(); if (rem) att.push(["rem", `${plural(rem, "customer is", "customers are")} due a payment reminder`, null]);
   const hc = hcData(); if (hc.bad) att.push(["health", `${plural(hc.bad, "problem", "problems")} found by the books health check`, null]);
   const cl = clAttention(); if (cl) att.push(["close", `${clPeriodName(cl.m)} isn’t closed: ${cl.left} of ${plural(cl.n, "step", "steps")} left on the month-end checklist`, null]);
+  for (const f of X.attention) try { f(att); } catch(e){ console.error(e); }
   const bk = backupDue(); if (bk) att.push(["backup", bk.days == null ? "No backup downloaded yet. Your books are kept only in this browser" : `Last backup downloaded ${plural(bk.days, "day", "days")} ago. Download a new one`, null]);
   const attList = att.length
     ? `<ul class="home-att">${att.map(([v, text, amt]) => { const s = attSev(v, text);
@@ -178,4 +179,5 @@ function homeGo(v){
   else if (v === "pay"){ sv("ap", "pay"); go("payables"); }
   else if (v === "appr"){ sv("ap", "appr"); go("payables"); }
   else if (v === "journal") jOpen();
+  else if (v.startsWith("go:")){ const [view, sub] = v.slice(3).split(":"); if (sub) pageSub(view, sub); go(view); }
 }

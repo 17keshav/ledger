@@ -156,7 +156,7 @@ function render(){
   else if (v === "departments") main.innerHTML = renderDims("dept");
   else if (v === "calendar") main.innerHTML = renderCalendar();
   else if (v === "home") main.innerHTML = renderHome();
-  else if (v === "general-ledger") main.innerHTML = renderGL();
+  else if (v === "general-ledger") main.innerHTML = mbNote() + withBook(renderGL);
   else if (v === "bank-import") main.innerHTML = `<div class="stack">${bankTabs()}${ui.bankTab === "rec" ? renderRecon() : ui.bankTab === "dep" ? renderDeposits() : renderBank()}</div>`;
   else if (v === "health-check") main.innerHTML = renderHealth();
   else if (v === "ratios") main.innerHTML = renderRatios();
@@ -187,6 +187,7 @@ function render(){
   else if (v === "sales-report") main.innerHTML = renderSalesReport();
   else if (v === "orders") main.innerHTML = renderOrders();
   else if (v === "month-end-close") main.innerHTML = renderClose();
+  else if (X.view[v]) main.innerHTML = X.view[v]();
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "parties" ? renderParties(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
@@ -197,7 +198,7 @@ function render(){
     // Budgets exist only for the P&L; the balance sheet and cash flow show no comparison while Budget is chosen.
     const keep = ui.cmp; if ((keep === "bud" && v !== "profit-and-loss") || v === "trial-balance") ui.cmp = "";
     const body = () => v === "profit-and-loss" ? renderPL() : v === "balance-sheet" ? renderBS() : v === "trial-balance" ? renderTB() : renderCF();
-    try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + (ui.basis === "cash" && (v === "profit-and-loss" || v === "balance-sheet") ? withCashBasis(body) : body()); }
+    try { main.innerHTML = periodBar(v === "balance-sheet" || v === "trial-balance") + mbNote() + withBook(() => ui.basis === "cash" && (v === "profit-and-loss" || v === "balance-sheet") ? withCashBasis(body) : body()); }
     finally { ui.cmp = keep; }
   }
   if (svCan(v)) main.insertAdjacentHTML("afterbegin", svBar(v));
@@ -205,6 +206,7 @@ function render(){
   const firstH = main.querySelector(".page-head ~ * h2, .page-head ~ h2");
   if (firstH && firstH.textContent.trim() === VIEWS[v]) firstH.remove();
   const rb = roleBanner(); if (rb){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", rb); else main.insertAdjacentHTML("afterbegin", rb); }
+  if (ui.wfNote){ const ph = main.querySelector(".page-head"), h = `<p class="msg bad" style="margin:0 0 12px">${esc(ui.wfNote)}</p>`; if (ph) ph.insertAdjacentHTML("afterend", h); else main.insertAdjacentHTML("afterbegin", h); ui.wfNote = ""; }
   const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
   if (v === "inventory") invFolds(main);
   clipHints(main, v);
@@ -348,6 +350,7 @@ function foSet(k, on){ ui.fo = {...(ui.fo || {}), [k]:on}; }
 function pageActions(v){
   const b = (act, label, primary, extra = "") => `<button class="btn${primary ? " primary" : ""}" data-act="${act}" ${extra}>${label}</button>`;
   // While a form holds an entry in progress or an entry being changed, the header has no New buttons that would throw it away.
+  if (X.pageActs[v]) return X.pageActs[v](b);
   if (v === "journal") return ui.draft && !ui.draft.blank ? "" : b("j-new", "New journal entry", true);
   if (v === "documents") return ui.doc && ui.doc.id ? "" : b("doc-new", "New invoice", true, 'data-v="ar"') + b("doc-new", "New bill", false, 'data-v="ap"') + b("doc-new", "New credit note", false, 'data-v="cn"') + b("doc-new", "New vendor credit", false, 'data-v="dn"') + b("doc-new", "New sales receipt", false, 'data-v="sr"');
   if (v === "receivables") return b("home", "New invoice", true, 'data-v="new-inv"') + b("party-new", "New customer", false, 'data-sub="ar"');
@@ -400,7 +403,7 @@ function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.sc
 const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
 // Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
 // the custom report builder keeps what's being built.
-function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }
+function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.book = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }
 /* Moving to another page from the sidebar leaves every page to open fresh next time: forms and changes not yet saved
    are dropped (a customer, vendor or settings row being edited goes back to how it was when Edit was chosen), and each
    page lands on its default tab. Reports reset through reportDefaults. Saved work is untouched. */
@@ -408,7 +411,7 @@ const LEAVE_KEYS = ["draft", "doc", "docDone", "docView", "docShown", "docQ", "d
   "fo", "folds", "itemOpen", "itemMsg", "itemCatNew", "itemUnitNew", "itemCollNew", "itemLicNew", "itemCatMsg", "itemCollMsg", "licMsg", "licTermMsg", "unitMsg", "dimMsg", "accMsg",
   "faForm", "faFormMsg", "faMsg", "faCatMsg", "faTab", "recForm", "recMsg", "rec", "bank", "bankTab", "bankShown", "budEdit", "budId", "budNew", "budMsg", "budUp", "tax", "cf",
   "brandMsg", "lockMsg", "lockPick", "restore", "rcptMsg", "svMsg", "svNew", "mg", "rc", "ver", "dep", "bp", "tm", "prj", "pay", "ord", "inv", "invShown", "close", "rem", "stmt",
-  "sl", "audShown", "audQ", "audK", "collAll", "notice", "calDraft", "hc", "docQ"];
+  "sl", "audShown", "audQ", "audK", "collAll", "notice", "calDraft", "hc", "docQ", "x"];
 function leaveModule(){
   let changed = false;
   const E = ui.pEdit, p = E && partyById(E.id);
@@ -434,6 +437,7 @@ function openForms(){
     S("ord", "form") && ["order", ui.ord.form], S("pay", "form") && ["employee", ui.pay.form], S("pay", "run") && ["pay run", ui.pay.run],
     S("prj", "form") && ["project", ui.prj.form], S("tm", "form") && ["time or mileage entry", ui.tm.form],
     ui.faForm && ["fixed asset", ui.faForm], ui.recForm && ["recurring schedule", ui.recForm], ui.wo && ["write-off", ui.wo], ui.pp && ["deposit or prepayment", ui.pp],
+    ...X.forms.flatMap(f => f() || []),
     ui.budEdit && ["budget", ui.budEdit], ui.inv && ui.inv.asm && ui.inv.asm.form && ["bill of materials", ui.inv.asm.form], ui.inv && ui.inv.asm && ui.inv.asm.build && ["build", ui.inv.asm.build],
   ].filter(Boolean);
 }
@@ -526,6 +530,7 @@ function periodBar(asOf, noDims){
     ${noDims ? "" : dimSelects(colsBy() === "loc", colsBy() === "dept")}
     ${cmp}
     ${ui.view === "profit-and-loss" || ui.view === "balance-sheet" ? `<label>Basis<select data-p="basis">${opt("", "Accrual", ui.basis || "")}${opt("cash", "Cash", ui.basis || "")}</select></label>` : ""}
+    ${mbBar()}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
     <div class="presets"><div class="seg-ctl" role="group" aria-label="Period">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}" aria-pressed="${ui.preset===k}">${l}</button>`).join("")}</div>
     ${!noDims && downloads ? `<button class="btn dl-btn" popovertarget="dl-menu">Download<span class="caret" aria-hidden="true">▾</span></button>

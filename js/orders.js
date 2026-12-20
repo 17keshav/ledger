@@ -89,13 +89,17 @@ function ordSave(){
   const o = f.id ? ordById(f.id) : null;
   const rec = {id:o ? o.id : uid(), kind:f.kind, no:c.no, party:f.party, date:f.date, due:f.due || "", memo:String(f.memo || "").trim(), loc:f.loc, dept:f.dept, lines:c.lines, status:o ? o.status : "open"};
   if (o && o.conv) rec.conv = o.conv;
+  if (o && o.wait) rec.wait = true;
+  if (f.opp || (o && o.opp)) rec.opp = f.opp || o.opp;
+  wfOrderMark(rec); if (o && !rec.wait) delete o.wait;
   if (o) Object.assign(o, rec); else orders().push(rec);
-  S.form = null; S.msg = ""; S.done = `${o ? "Saved" : "Added"} ${ORD[f.kind].label.toLowerCase()} ${rec.no} for ${partyById(rec.party).name}, total ${NF.format(ordTotal(rec)/100)}.`;
+  S.form = null; S.msg = ""; S.done = `${o ? "Saved" : "Added"} ${ORD[f.kind].label.toLowerCase()} ${rec.no} for ${partyById(rec.party).name}, total ${NF.format(ordTotal(rec)/100)}.${rec.wait ? " It needs approval before a bill can be made from it or it’s emailed." : ""}`;
   persist(); render();
 }
 // Opens the bill or invoice form filled in from the order; saving it marks the order done.
 function ordConvert(id){
   const o = ordById(id); if (!o || ordStatus(o) !== "open") return;
+  if (o.wait){ const S = ordState(); S.done = ""; S.msg = `Purchase order ${o.no} is waiting for approval. A bill can be made from it once it’s approved, under Settings, Approvals.`; render(); return; }
   if (o.kind === "so"){ soConvert(o); return; }
   // A purchase order is billed line by line, so it can be received in parts; an older one gets line ids first.
   if (o.kind === "po" && !o.conv && o.lines.some(l => !l.id)){ for (const l of o.lines) if (!l.id) l.id = "l" + uid(); persist(); }
@@ -172,7 +176,7 @@ function renderOrders(){
     if (ordByLine(o)) return soStatusHtml(o);
     if (s === "done" && o.soId && ordById(o.soId)) return `${stPill("Ordered", "ok")} in <button class="acct" data-act="ord-edit" data-id="${o.soId}">sales order ${esc(ordById(o.soId).no)}</button>`;
     return s === "done" ? `${stPill(K.done, "ok")} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
-      : s === "closed" ? stPill("Closed", "muted") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open"); };
+      : s === "closed" ? stPill("Closed", "muted") : o.wait ? stPill("Awaiting approval", "warn", o.by ? `Entered by ${o.by}` : "") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open"); };
   const rows = list.map(o => { const s = ordStatus(o), p = partyById(o.party);
     return `<tr><td class="l"><strong>${esc(o.no)}</strong></td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>
       <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}${o.emailed ? " " + stPill(`Emailed ${fmtDate(o.emailed, true)}`, "muted", `Last emailed ${fmtDate(o.emailed)}`) : ""}</td>
@@ -243,8 +247,8 @@ function roCreate(){
   }
   const d = bkDefaultDims(), made = [];
   for (const [ven, lines] of by){
-    const o = {id:uid(), kind:"po", no:ordNextNo("po"), party:ven, date:TODAY, due:"", memo:"Reorder", loc:S.loc || onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines, status:"open"};
-    orders().push(o); made.push(`${o.no} for ${partyById(ven).name}`);
+    const o = {id:uid(), kind:"po", no:ordNextNo("po"), party:ven, date:TODAY, due:"", memo:"Reorder", loc:S.loc || onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:lines.map(l => ({...l, id:"l" + uid()})), status:"open"};
+    wfOrderMark(o); orders().push(o); made.push(`${o.no} for ${partyById(ven).name}`);
   }
   S.ro = {qty:{}, ven:{}, off:{}}; S.msg = "";
   S.done = `Created ${made.join(", ")}. Check them under Create, Quotes & orders: items without a latest cost need one entered before you make the bill.`;

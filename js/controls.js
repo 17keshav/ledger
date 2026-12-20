@@ -40,7 +40,8 @@ const attOnly = x => x.k === "edit" && noAtt(x.b) === noAtt(x.a);
 const entryAmt = e => e.lines.reduce((t, l) => t + (l.d || 0), 0);
 function auditPush(rec){
   if (!Array.isArray(books.audit)) books.audit = [];
-  books.audit.push({t:Date.now(), w:auditWhere || VIEWS[ui.view] || "", ...rec});
+  const u = typeof userName === "function" ? userName() : "";
+  books.audit.push({t:Date.now(), w:auditWhere || VIEWS[ui.view] || "", ...(u ? {u} : {}), ...rec});
   if (books.audit.length > AUDIT_MAX) books.audit.splice(0, books.audit.length - AUDIT_MAX);
 }
 // Runs at the start of every save. Returns false, after putting the entries back, when a change touches a closed period.
@@ -225,7 +226,7 @@ function renderHistory(){
     const live = r.id && books.entries.some(e => e.id === r.id), det = r.k === "edit" || (r.k === "del" && r.b);
     return `<tr><td style="white-space:nowrap">${esc(auditTime(r.t))}</td><td>${esc(AUDIT_WHAT[r.k] || r.k)}</td>
       <td>${esc(auditDesc(r))}${det ? `<details class="aud-det"><summary>Show details</summary>${auditDetail(r)}</details>` : ""}</td>
-      <td class="amt">${r.amt != null ? NF.format(r.amt/100) : ""}</td><td>${esc(r.w || "")}</td>
+      <td class="amt">${r.amt != null ? NF.format(r.amt/100) : ""}</td><td>${esc(r.w || "")}${r.u ? `<div class="hint">by ${esc(r.u)}</div>` : ""}</td>
       <td class="amt">${live && r.k !== "del" ? `<button class="btn mini-btn" data-act="edit" data-id="${r.id}">Open</button>` : ""}</td></tr>`;
   }).join("");
   const opt = (v, l) => `<option value="${v}" ${kind === v ? "selected" : ""}>${l}</option>`;
