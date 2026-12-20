@@ -35,6 +35,7 @@ function roleGuard(){
     if ((saved.lockDate || "") !== (books.lockDate || "")) return back("a bookkeeper can’t close or reopen the books.");
     if (JSON.stringify(saved.accounts) !== JSON.stringify(books.accounts) && saved.accounts.some(a => !books.accounts.some(b => b.id === a.id))) return back("a bookkeeper can’t delete accounts.");
     if (JSON.stringify(saved.rolePin || null) !== JSON.stringify(books.rolePin || null)) return back("only the owner can change the PIN.");
+    if (JSON.stringify(saved.billAppr || null) !== JSON.stringify(books.billAppr || null) && (saved.billAppr || books.billAppr.on)) return back("only the owner can change bill approval settings.");
   }
   return true;
 }

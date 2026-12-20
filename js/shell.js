@@ -180,6 +180,7 @@ function render(){
   else if (v === "fixed-assets") main.innerHTML = renderFixedAssets();
   else if (v === "cash-forecast") main.innerHTML = renderForecast();
   else if (v === "inventory-ledger") main.innerHTML = renderInvLedger();
+  else if (v === "lot-tracking") main.innerHTML = renderLots();
   else if (v === "royalty-report") main.innerHTML = renderRoyalty();
   else if (v === "inventory-valuation") main.innerHTML = renderInvValuation();
   else if (v === "sales-report") main.innerHTML = renderSalesReport();
@@ -188,7 +189,7 @@ function render(){
   else if (v === "receivables" || v === "payables"){
     const sub = v === "receivables" ? "ar" : "ap", sv = (ui.subView || {})[sub];
     main.innerHTML = `<div class="sub-wrap">${subTabs(sub)}</div>` + (sv === "ledger" ? renderSubledger(sub) : sv === "parties" ? renderParties(sub) : sv === "pay" ? renderCash(sub) : sv === "statements" && sub === "ar" ? renderStatements() : sv === "t1099" && sub === "ap" ? renderT1099()
-      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "rem" && sub === "ar" ? renderReminders() : sv === "pp" ? renderPrepay(sub) : sv === "batch" && sub === "ap" ? renderBatchPay() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
+      : sv === "coll" && sub === "ar" ? renderCollections() : sv === "rem" && sub === "ar" ? renderReminders() : sv === "pp" ? renderPrepay(sub) : sv === "batch" && sub === "ap" ? renderBatchPay() : sv === "appr" && sub === "ap" ? renderApprovals() : periodBar(true, true) + (sub === "ar" && ui.wo ? `<div class="sub-wrap">${renderWriteOff()}</div>` : "") + renderSub(sub));
     if (sv === "pay") updateCashTotals();
   }
   else {
@@ -398,7 +399,7 @@ function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.sc
 const isReport = v => (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
 // Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
 // the custom report builder keeps what's being built.
-function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy"]) ui[k] = null; setPreset("month"); }
+function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }
 /* Moving to another page from the sidebar leaves every page to open fresh next time: forms and changes not yet saved
    are dropped (a customer, vendor or settings row being edited goes back to how it was when Edit was chosen), and each
    page lands on its default tab. Reports reset through reportDefaults. Saved work is untouched. */

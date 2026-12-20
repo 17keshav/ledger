@@ -60,6 +60,7 @@ function invoiceList(sub, asOf){
   }).reverse();
 }
 function invStatus(r){
+  if (r.open > 0 && billWaits(r.e)) return apprPill(r.e) + invStatus({...r, e:{...r.e, inv:{...r.e.inv, wait:false}}});
   // Paid green, overdue red, due within a week amber, later plain.
   if (r.open <= 0) return reversalsOf(r.e.id).some(x => x.date <= TODAY) ? stPill("Reversed", "muted") : stPill("Paid", "ok");
   const part = r.open < r.amt ? ", part paid" : "";
@@ -397,6 +398,7 @@ function subTabs(sub){
     ${sub === "ar" ? `<button class="btn ${v === "statements" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="statements" aria-pressed="${v === "statements"}">Statements</button>` : ""}
     <button class="btn ${v === "pp" ? "on" : ""}" data-act="subview" data-sub="${sub}" data-v="pp" aria-pressed="${v === "pp"}">${PP[sub].tab}</button>
     ${sub === "ap" ? `<button class="btn ${v === "batch" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="batch" aria-pressed="${v === "batch"}">Pay several bills</button>` : ""}
+    ${sub === "ap" ? `<button class="btn ${v === "appr" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="appr" aria-pressed="${v === "appr"}">Approvals${apprWaiting().length ? ` <span class="hint">${apprWaiting().length}</span>` : ""}</button>` : ""}
     ${sub === "ar" ? `<button class="btn ${v === "coll" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="coll" aria-pressed="${v === "coll"}">Collections</button>` : ""}
     ${sub === "ar" ? `<button class="btn ${v === "rem" ? "on" : ""}" data-act="subview" data-sub="ar" data-v="rem" aria-pressed="${v === "rem"}">Reminders</button>` : ""}
     ${sub === "ap" ? `<button class="btn ${v === "t1099" ? "on" : ""}" data-act="subview" data-sub="ap" data-v="t1099" aria-pressed="${v === "t1099"}">1099s</button>` : ""}

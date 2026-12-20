@@ -56,6 +56,7 @@ function renderBatchPay(){
       ${downloads && done.ids.length > 1 ? `<div class="row"><button class="btn" data-act="remit-pdf" data-ids="${esc(done.ids.join(","))}">Download all remittances (one PDF)</button></div>` : ""}</section>` : ""}
     <section class="panel stack">
       <p class="hint" style="margin:0">Tick the bills to pay and change any amount to pay part of a bill. Each vendor gets one payment covering their bills, so their balances and aging update, and you can download a remittance advice to send with it.</p>
+      ${apprPayNote("")}
       <div class="fields hdr">
         <label><span class="lbl">Pay from${REQ}</span><select data-bp="bank"><option value="">Choose bank account</option>${bankAccounts().map(a => `<option value="${a.id}" ${a.id === P.bank ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select></label>
         <label><span class="lbl">Payment date${REQ}</span>${dateBox(`data-bp="date"`, P.date)}</label>

@@ -57,7 +57,8 @@ function revalueInventory(){
   const layers = new Map(), last = new Map();
   const key = (i, l) => i + "|" + l;
   const pend = new Map();
-  const push = (k, q, v) => {
+  // Each cost layer can carry a lot number (lot): stock bought on a bill line with a lot, or opening stock with one.
+  const push = (k, q, v, lot) => {
     const L = layers.get(k) || (layers.set(k, []), layers.get(k));
     // Stock that went below zero is made good first. The gap between what the shortfall was costed at and what this
     // stock cost stays in the item's value, so the cost layers always add up to the books.
@@ -66,16 +67,31 @@ function revalueInventory(){
       if (Math.abs(L[0].q) < 1e-9){ v += L[0].v; L.shift(); }
     }
     if (pend.has(k)){ v += pend.get(k); pend.delete(k); }
-    if (q > 1e-9) L.push({q, v});
+    if (q > 1e-9) L.push({q, v, lot:lot || ""});
     else if (Math.abs(v) > 1e-9){ const pos = L.find(x => x.q > 0); if (pos) pos.v += v; else pend.set(k, v); }
   };
-  const consume = (k, item, q) => {
+  // took, when given, collects the lots the stock came from: [{n lot number ("" for none), q}].
+  const consume = (k, item, q, took) => {
     const L = layers.get(k) || (layers.set(k, []), layers.get(k)); let cost = 0;
     if (pend.has(k)){ cost += pend.get(k); pend.delete(k); }
-    while (q > 1e-9 && L.length && L[0].q > 0){ const lay = L[0], take = Math.min(q, lay.q), part = take === lay.q ? lay.v : lay.v * take / lay.q; cost += part; lay.q -= take; lay.v -= part; q -= take; if (lay.q < 1e-9) L.shift(); }
-    if (q > 1e-9){ const c = (last.get(item) || 0) * q; cost += c; L.push({q:-q, v:-c}); }
+    while (q > 1e-9 && L.length && L[0].q > 0){ const lay = L[0], take = Math.min(q, lay.q), part = take === lay.q ? lay.v : lay.v * take / lay.q; cost += part; lay.q -= take; lay.v -= part; q -= take; if (took) took.push({n:lay.lot || "", q:take}); if (lay.q < 1e-9) L.shift(); }
+    if (q > 1e-9){ const c = (last.get(item) || 0) * q; cost += c; L.push({q:-q, v:-c}); if (took) took.push({n:"", q}); }
     return cost;
   };
+  // Writes the lots a movement used on its line (l.lots [{n, q}]); none when no lot numbers are involved.
+  const setLots = (l, took) => {
+    const m = new Map(); for (const t of took) m.set(t.n, (m.get(t.n) || 0) + t.q);
+    const want = [...m].some(([n]) => n) ? [...m].map(([n, q]) => ({n, q:Math.round(q * 10000) / 10000})).filter(x => x.q > 0) : null;
+    if (JSON.stringify(want) !== JSON.stringify(l.lots || null)){ if (want) l.lots = want; else delete l.lots; changed = true; }
+  };
+  // Stock arriving with the lots it left with (transfers), each part at its share of the value.
+  const pushLots = (k, q, v, took) => {
+    const tq = took.reduce((t, x) => t + x.q, 0);
+    if (!tq || !took.some(x => x.n)){ push(k, q, v); return; }
+    for (const t of took) push(k, t.q * q / tq, v * t.q / tq, t.n);
+  };
+  // The lot a customer return goes back into: the lot its invoice took the item from, when there was just one.
+  const srcLot = (id, item) => { const e = byId.get(id); if (!e) return ""; const ns = new Set(); for (const l of e.lines) if (l.item === item && l.lots) for (const x of l.lots) ns.add(x.n); return ns.size === 1 ? [...ns][0] : ""; };
   const order = books.entries.map((e, i) => ({e, i, inbound: e.lines.some(l => l.item && l.qty > 0 && !l.auto) && !e.lines.some(l => l.auto) ? 0 : 1}));
   order.sort((x, y) => x.e.date < y.e.date ? -1 : x.e.date > y.e.date ? 1 : x.inbound - y.inbound || x.i - y.i);
   const byId = new Map(books.entries.map(e => [e.id, e]));
@@ -88,8 +104,8 @@ function revalueInventory(){
     for (const l of e.lines){
       if (!l.item) continue;
       if (l.ag){ auto = true; if (!groups.has(l.ag)) groups.set(l.ag, []); groups.get(l.ag).push(l); continue; }
-      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v); last.set(l.item, unitCost(v, l.qty)); }
-      else if (l.qty < 0) consume(key(l.item, l.loc), l.item, -l.qty);
+      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v, l.lot); last.set(l.item, unitCost(v, l.qty)); }
+      else if (l.qty < 0){ const took = []; consume(key(l.item, l.loc), l.item, -l.qty, took); setLots(l, took); }
     }
     if (!auto) continue;
     for (const g of groups.values()){
@@ -97,21 +113,21 @@ function revalueInventory(){
       const bin = g.find(l => l.auto === "bin");
       if (bin){
         let v = 0;
-        for (const o of g) if (o.auto === "out"){ const c = Math.round(consume(key(o.item, o.loc), o.item, -o.qty)); setV(o, 0, c); v += c; }
-        v += bin.bx || 0; setV(bin, v, 0); push(key(bin.item, bin.loc), bin.qty, v); last.set(bin.item, unitCost(v, bin.qty));
+        for (const o of g) if (o.auto === "out"){ const took = [], c = Math.round(consume(key(o.item, o.loc), o.item, -o.qty, took)); setV(o, 0, c); setLots(o, took); v += c; }
+        v += bin.bx || 0; setV(bin, v, 0); push(key(bin.item, bin.loc), bin.qty, v, bin.lot); last.set(bin.item, unitCost(v, bin.qty));
         continue;
       }
       const out = g.find(l => l.auto === "out"), inn = g.find(l => l.auto === "in"), cost = g.find(l => l.auto === "cogs" || l.auto === "adj");
       if (out){
-        const v = consume(key(out.item, out.loc), out.item, -out.qty);
-        setV(out, 0, v);
-        if (inn){ setV(inn, v, 0); push(key(inn.item, inn.loc), inn.qty, Math.round(v)); }
+        const took = [], v = consume(key(out.item, out.loc), out.item, -out.qty, took);
+        setV(out, 0, v); setLots(out, took);
+        if (inn){ setV(inn, v, 0); setLots(inn, took); pushLots(key(inn.item, inn.loc), inn.qty, Math.round(v), took); }
         if (cost && cost.fix != null){ const diff = cost.fix - Math.round(v); setV(cost, diff < 0 ? -diff : 0, diff > 0 ? diff : 0); }
         else if (cost) setV(cost, v, 0);
       } else if (inn){
         const sc = inn.src ? srcCost(inn.src, inn.item) : null;
-        const v = (sc != null ? sc : (last.get(inn.item) || 0)) * inn.qty;
-        setV(inn, v, 0); push(key(inn.item, inn.loc), inn.qty, Math.round(v));
+        const v = (sc != null ? sc : (last.get(inn.item) || 0)) * inn.qty, lot = inn.src ? srcLot(inn.src, inn.item) : (inn.lot || "");
+        setV(inn, v, 0); setLots(inn, lot ? [{n:lot, q:inn.qty}] : []); push(key(inn.item, inn.loc), inn.qty, Math.round(v), lot);
         if (cost) setV(cost, 0, v);
       } else {
         // A damaged customer return: the sale's cost moves from cost of sales to Inventory adjustments; no stock comes back.
@@ -444,7 +460,7 @@ function openItem(id){
       ${x.lic === "lic" ? vf("Licensor", x.licensor || "") + vf("Wholesale royalty rate", x.wr != null ? fmtPct(x.wr) + "%" : "") + vf("Retail royalty rate", x.rr != null ? fmtPct(x.rr) + "%" : "") : ""}
       ${vf("Unit", x.unit || "")}${vf("Barcode", x.barcode || "")}
       ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
-      ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}
+      ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}
       ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}
       ${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
     </dl>
@@ -468,6 +484,7 @@ function openItem(id){
         <label><span class="lbl">Wholesale price${REQ}</span><input data-item="wholesale" inputmode="decimal" value="${x.wholesale ? centsToInput(x.wholesale) : ""}"></label>
         <label><span class="lbl">MSRP${REQ}</span><input data-item="price" inputmode="decimal" value="${x.price ? centsToInput(x.price) : ""}"></label>
         <label class="check" style="align-self:end"><input type="checkbox" data-item="taxable" ${x.notTaxable ? "" : "checked"}> Taxable</label>
+        <label class="check" style="align-self:end" title="Bills for this item ask for a lot number, and sales record which lots they took"><input type="checkbox" data-item="lots" ${x.lots ? "checked" : ""}> Track lots</label>
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isInvAcct)}</label>
@@ -478,8 +495,9 @@ function openItem(id){
       ${licHistHtml(x)}` : view}
       ${itemMarginHtml(x, s)}
       <h3>On hand</h3>
-      <p style="margin:4px 0">${fmtQty(s.q)}${x.unit ? " " + esc(x.unit) : ""}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.</p>
+      <p style="margin:4px 0">${fmtQty(s.q)}${x.unit ? " " + esc(x.unit) : ""}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.${(c => c ? ` ${fmtQty(c)} committed to open sales orders, so ${fmtQty(s.q - c)} available.` : "")(soCommitted().get(x.id) || 0)}</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${lotItemHtml(x)}
       <h3>History</h3>
       ${hist.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th>Date</th><th>Entry</th><th>Type</th><th>Location</th><th class="amt">In</th><th class="amt">Out</th><th class="amt">Value</th></tr></thead><tbody>
         ${hist.slice(-200).reverse().map(({e, l}) => { const q = l.sq ? -l.sq : l.qty; return `<tr><td>${fmtDate(e.date)}</td><td><button class="acct" data-act="edit" data-id="${e.id}">${esc(e.no)}</button></td><td>${kindOf(e, l)}</td><td>${esc((locById(l.loc) || {}).code || "")}</td>
@@ -784,7 +802,8 @@ function itemRowLines(d){
     const sales = docSide(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
-    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {})});
+    if (d.type === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
+    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sol ? {sol:r.sol} : {})});
   });
   return {lines:out, probs};
 }

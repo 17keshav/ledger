@@ -251,7 +251,10 @@ document.addEventListener("click", ev => {
   else if (act === "ord-line-del"){ const f = ordState().form; if (f){ f.lines.splice(+b.dataset.i, 1); if (!f.lines.length) f.lines.push(blankOrdLine()); render(); } }
   else if (act === "ord-convert") ordConvert(b.dataset.id);
   else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
-  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done") return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
+  else if (act === "ord-to-so") soFromQuote(b.dataset.id);
+  else if (act === "appr-ok" || act === "appr-all"){ const ids = act === "appr-ok" ? [b.dataset.id] : apprWaiting().map(e => e.id), n = apprApprove(ids); ui.apprMsg = n ? `Approved ${plural(n, "bill", "bills")}. ${n === 1 ? "It" : "They"} can now be paid.` : ""; closeDlg("#ledger"); render(); }
+  else if (act === "lot-open"){ const S = lotState(); S.open = b.dataset.k; closeDlg("#ledger"); if (ui.view !== "lot-tracking"){ const k = S.open; reportDefaults(); lotState().open = k; go("lot-tracking"); } else render(); }
+  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (o.kind === "so" && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
   else if (act === "ro-create") roCreate();
   else if (act === "ord-pdf") ordPdf(b.dataset.id);
   else if (act === "ord-email") openOrdEmail(b.dataset.id);
@@ -626,6 +629,8 @@ document.addEventListener("change", ev => {
   if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
   if (t.dataset.royset){ const R = roySet(); R[t.dataset.royset] = t.value; royState().msg = null; persist(); render(); return; }
   if (t.dataset.sr){ srState()[t.dataset.sr] = t.value; render(); return; }
+  if (t.dataset.lots){ const S = lotState(); S[t.dataset.lots] = t.value; S.open = ""; render(); if (t.dataset.lots === "q"){ const n = document.querySelector('[data-lots="q"]'); if (n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } return; }
+  if (t.dataset.appr){ if (roleNow() !== "owner") return; const A = apprSet(); if (t.dataset.appr === "on") A.on = t.checked; else { const n = t.value.trim() ? parseAmt(t.value) : 0; if (isNaN(n) || n < 0){ ui.apprMsg = ""; render(); return; } A.over = n; } persist(); render(); return; }
   if (t.dataset.ival){ const S = ivalState(); if (t.dataset.ival === "only") S.only = t.checked; else S[t.dataset.ival] = t.value; render(); return; }
   if (t.dataset.invl && t.dataset.invl !== "q"){ const S = invlState(); S[t.dataset.invl] = t.value; S.shown = 1000; render(); return; }
   if (t.dataset.t99){ const S = t99State(), k = t.dataset.t99; S[k] = t.value; if (k === "year") S.min = centsToInput(t99Default(t.value)); render(); return; }
@@ -695,6 +700,7 @@ document.addEventListener("change", ev => {
     else if (k === "barcode"){ const ex = v && itemIndex().code.get("sku:" + keyOf(v)); if (ex && ex !== x) ui.itemMsg = `That barcode is used by ${ex.code}. Enter a different barcode.`; else { x.barcode = v; itemIdx.len = -1; } }
     else if (k === "price"){ const n = parseAmt(v); if (isNaN(n)) ui.itemMsg = "MSRP must be a number."; else if (!n) ui.itemMsg = "Enter the MSRP. The item keeps its old MSRP until you do."; else x.price = n; }
     else if (k === "taxable"){ if (t.checked) delete x.notTaxable; else x.notTaxable = true; }
+    else if (k === "lots"){ if (t.checked) x.lots = true; else delete x.lots; }
     else if (k === "reorderQty"){ const n = v === "" ? 0 : parseQty(v); if (isNaN(n) || n < 0) ui.itemMsg = "Reorder quantity must be a number more than zero, or blank."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder quantity must be a whole number.`; else if (n) x.reorderQty = n; else delete x.reorderQty; }
     else if (k.startsWith("cf:")) cfSet(x, k.slice(3), v);
     else if (k === "reorder"){ const n = v === "" ? null : parseQty(v); if (n !== null && isNaN(n)) ui.itemMsg = "Reorder quantity must be a number."; else if (n && qtyProb(x, n)) ui.itemMsg = `${x.code} uses the unit “${x.unit}”, so its reorder point must be a whole number.`; else x.reorder = n; }

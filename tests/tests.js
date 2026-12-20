@@ -558,6 +558,122 @@
     eq(wages, 200000, "gross pay: 52,000.00 a year over 26 pay periods");
     sound("pay run");
   });
+  /* ---------- Lot tracking ---------- */
+  const billFor = (code, q, p, date, extra = {}) => {
+    const v = vendor(), D = newDoc("ap", v.id); D.no = "TB-" + uid().slice(-6); D.date = date || TODAY; D.loc = state.item.loc;
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:code, q:String(q), p:String(p), ...extra}];
+    const chk = docCheck(D); if (chk.msg) return {msg:chk.msg};
+    ui.doc = D; docSave(); ui.doc = null;
+    return {e:books.entries.find(x => x.inv && x.inv.kind === "ap" && x.inv.no === D.no)};
+  };
+  test("an item that tracks lots needs a lot number on its bills", () => {
+    const Df = invDefaults(), x = {id:"i" + uid(), code:"TEST-LOT", name:"Lot mug", cat:"Test goods", coll:"Test line", desc:"Mug with lots", lic:"non", wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs, lots:true};
+    items().push(x); persist(); state.lot = x;
+    ok(/lot number/i.test(billFor(x.code, 5, 2, addDays(TODAY, -2)).msg || ""), "a bill with no lot number was accepted");
+    ok(billFor(x.code, 5, 2, addDays(TODAY, -2), {lot:"A1"}).e, "bill for lot A1");
+    ok(billFor(x.code, 5, 3, addDays(TODAY, -1), {lot:"B2"}).e, "bill for lot B2");
+    eq(lotsOnHand(x.id).map(L => [L.lot, L.onHand]), [["A1", 5], ["B2", 5]], "lots on hand");
+    sound("lot bills");
+  });
+  test("a sale takes the oldest lot first and the invoice shows the lots", () => {
+    const x = state.lot, p = partyById(state.inv.pid), D = newDoc("ar", p.id); D.loc = state.item.loc;
+    D.lines = [{...blankDocLine({loc:D.loc, dept:D.dept}), t:x.code, q:"7", p:"20"}];
+    eq(docCheck(D).msg, "", "the invoice form's message"); ui.doc = D; docSave(); ui.doc = null;
+    const e = books.entries.find(z => z.inv && z.inv.no === D.no), out = e.lines.find(l => l.item === x.id && l.auto === "out");
+    eq(out.lots, [{n:"A1", q:5}, {n:"B2", q:2}], "lots on the sale");
+    eq(e.lines.find(l => l.item === x.id && l.auto === "cogs").d, 5 * 200 + 2 * 300, "cost of sales: 5 at 2.00 and 2 at 3.00");
+    ok(docViewData(e.id).lines.some(l => /Lots A1 × 5, B2 × 2/.test(l.desc)), "the invoice doesn't show its lots");
+    const L = lotData().find(z => z.item === x.id && z.lot === "A1");
+    eq([L.rec, L.out, L.onHand], [5, 5, 0], "lot A1 received, out and on hand");
+    ok(L.moves.some(m => m.party && m.party.id === p.id && m.q === -5), "lot A1 doesn't list the customer");
+    state.lotInv = e;
+    sound("lot sale");
+  });
+  test("a transfer carries the lot to the other location; the lot report and item window draw", () => {
+    const x = state.lot, to = other();
+    const r = postMove("transfer", {date:TODAY, loc:state.item.loc, to:to.id, dept:dept0(), rows:[{t:x.code, q:"1", c:""}]}); ok(!r.err, r.err); persist();
+    const inn = r.entry.lines.find(l => l.item === x.id && l.auto === "in");
+    eq(inn.lots, [{n:"B2", q:1}], "lot on the transfer in");
+    const L = lotsOnHand(x.id)[0]; eq([L.lot, L.onHand, L.locs.get(to.id)], ["B2", 3, 1], "lot B2 after the transfer");
+    lotState().open = L.key; show("lot-tracking");
+    ok(/Sold to 1 customer/.test(mainText()) && document.querySelector("#lot-detail"), "the lot's detail");
+    openItem(x.id); ok(/Lots on hand/.test($("#ledger").textContent), "the item window's lots"); closeDlg("#ledger");
+    sound("lot transfer");
+  });
+
+  /* ---------- Approving bills ---------- */
+  test("with approvals on, a bookkeeper's bill waits and can't be paid", () => {
+    const v = vendor(); Object.assign(apprSet(), {on:true, over:0}); persist();
+    roleSet("bk");
+    try {
+      const r = billFor(mug().code, 1, 4); ok(r.e, "bill saved: " + r.msg); state.apprBill = r.e.id;
+      const e = () => books.entries.find(z => z.id === state.apprBill);
+      ok(billWaits(e()), "the bill isn't waiting");
+      ok(!openInvoices("ap", v.id).some(o => o.no === e().inv.no), "a waiting bill can be paid");
+      ok(openInvoices("ap", v.id, "", true).some(o => o.no === e().inv.no), "the bill isn't open at all");
+      eq(apprApprove([e().id]), 0, "a bookkeeper approved a bill");
+      delete e().inv.wait; persist(); ok(billWaits(e()), "a bookkeeper took the wait off");
+      show("home"); ok(/waiting for the owner’s approval/.test(mainText()), "Home doesn't say a bill is waiting");
+    } finally { roleSet("owner"); }
+  });
+  test("the owner approves it, and a bookkeeper changing its amount sends it back", () => {
+    const v = vendor(), e = () => books.entries.find(z => z.id === state.apprBill);
+    ui.subView = {...(ui.subView || {}), ap:"appr"}; show("payables");
+    ok(document.querySelector('[data-act="appr-ok"]'), "no Approve button on the approvals tab");
+    eq(apprApprove([state.apprBill]), 1, "approved");
+    ok(!billWaits(e()) && e().inv.apd === TODAY, "still waiting");
+    ok(openInvoices("ap", v.id).some(o => o.no === e().inv.no), "an approved bill can't be paid");
+    roleSet("bk");
+    try {
+      const D = docFromEntry(e()); D.lines[0].p = "6"; ui.doc = D; docSave(); ui.doc = null;
+      ok(billWaits(e()), "a changed amount didn't send it back for approval");
+      const D2 = docFromEntry(e()); D2.memo = "Just a note"; ui.doc = D2; docSave(); ui.doc = null;
+      ok(billWaits(e()), "an edit took the wait off");
+    } finally { roleSet("owner"); }
+    apprApprove([state.apprBill]); apprSet().on = false; persist();
+    ok(!billWaits(e()), "the bill still waits");
+    sound("approvals");
+  });
+
+  /* ---------- Sales orders and backorders ---------- */
+  test("a sales order sets stock aside and is invoiced in parts as stock comes in", () => {
+    const p = partyById(state.inv.pid), loc = state.item.loc, inc = books.accounts.find(a => !a.header && isCat(a, "income"));
+    billFor(mug().code, 4, 5);
+    const have = stockQ(mug().id, loc); ok(have >= 4, "stock to sell");
+    const S = ordState(); S.tab = "so"; S.form = ordNew("so", p.id); S.form.loc = loc;
+    S.form.lines = [{t:mug().code, a:"", desc:"", q:String(have + 3), p:"10"}, {t:"", a:inc.id, desc:"Setup", q:"1", p:"50"}];
+    ordSave(); eq(S.msg, "", "the sales order form's message");
+    const o = orders().filter(x => x.kind === "so").pop(); state.so = o.id;
+    ok(o.lines.every(l => l.id), "lines without ids");
+    eq(soCommitted().get(mug().id), have + 3, "committed");
+    ordConvert(o.id); const D = ui.doc;
+    eq(D.lines.filter(r => r.sol).map(r => r.q), [String(have), "1"], "what the invoice took: all in stock, and the setup");
+    eq(docCheck(D).msg, "", "the invoice form's message"); docSave(); ui.doc = null;
+    eq(ordStatus(o), "open", "status after the first invoice");
+    eq(soCommitted().get(mug().id), 3, "left on backorder");
+    ok(/Part invoiced/.test(soStatusHtml(o)), "status shown");
+    ordConvert(o.id); ok(/Nothing on sales order/.test(S.done), "converted with nothing in stock: " + S.done);
+    billFor(mug().code, 5, 5);
+    ordConvert(o.id); const D2 = ui.doc;
+    D2.lines[0].q = "4"; ok(/left to invoice/.test(docCheck(D2).msg), "invoicing more than is left was allowed");
+    D2.lines[0].q = "3"; eq(docCheck(D2).msg, "", "the second invoice's message"); docSave(); ui.doc = null;
+    eq(ordStatus(o), "done", "status when fully invoiced");
+    ok(!soCommitted().has(mug().id), "still committed");
+    eq(soInvoices(o).length, 2, "invoices made from it");
+    sound("sales order");
+  });
+  test("a sales order can't be cut below what's invoiced, and a quote becomes a sales order", () => {
+    const o = ordById(state.so), S = ordState();
+    ok(/can’t be less/.test(soEditProblem(o, [{...o.lines[0], q:1}, o.lines[1]])), "a line cut below what's invoiced");
+    ok(/can’t be removed/.test(soEditProblem(o, [o.lines[0]])), "an invoiced line removed");
+    S.form = ordToForm(o); ok(/can’t be changed/.test(ordFormHtml()), "a fully invoiced sales order can be changed"); S.form = null;
+    const p = partyById(state.inv.pid); S.tab = "qt"; S.form = ordNew("qt", p.id); S.form.lines = [{t:mug().code, a:"", desc:"", q:"2", p:"10"}]; ordSave();
+    const q = orders().filter(x => x.kind === "qt").pop(); soFromQuote(q.id);
+    const so = ordById(q.soId); ok(so && so.kind === "so" && so.lines[0].id, "no sales order made from the quote");
+    eq(ordStatus(q), "done", "the quote's status");
+    S.tab = "so"; show("orders"); ok(/Committed stock/.test(mainText()), "the committed stock panel");
+    books.orders = orders().filter(x => x !== so); delete q.soId; persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

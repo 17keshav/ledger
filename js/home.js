@@ -109,7 +109,7 @@ function renderHome(){
   if (ap.nSoon) att.push(["ap", `${plural(ap.nSoon, "bill", "bills")} due in the next 7 days`, ap.soon]);
   if (ar.nSoon) att.push(["ar", `${plural(ar.nSoon, "invoice", "invoices")} due in the next 7 days`, ar.soon]);
   const stock = new Map(); for (const s of stockSums(TODAY).values()) stock.set(s.item, (stock.get(s.item) || 0) + s.q);
-  const onOrd = ordOnOrder(), low = items().filter(x => x.reorder != null && (stock.get(x.id) || 0) + (onOrd.get(x.id) || 0) <= x.reorder).length;
+  const onOrd = ordOnOrder(), com = soCommitted(), low = items().filter(x => x.reorder != null && (stock.get(x.id) || 0) + (onOrd.get(x.id) || 0) - (com.get(x.id) || 0) <= x.reorder).length;
   if (low) att.push(["low", `${plural(low, "item needs", "items need")} reordering`, null]);
   licAttention(att, stock);
   const lastBank = books.entries.reduce((d, e) => e.bank && e.date > d ? e.date : d, "");
@@ -118,6 +118,7 @@ function renderHome(){
   const fp = faPurchases().length; if (fp) att.push(["fa-add", `${plural(fp, "asset purchase isn’t", "asset purchases aren’t")} in the fixed asset register yet`, null]);
   const rd = recDueCount(); if (rd) att.push(["recurring", `${recWord(rd)} ${rd === 1 ? "is" : "are"} due to be created`, null]);
   ppAttention(att);
+  apprAttention(att);
   for (const [k, sub, one, many] of [["customer", "ar", "customer is", "customers are"], ["vendor", "ap", "vendor is", "vendors are"]]){
     const n = partiesOf(k).filter(p => !p.inactive && partyGaps(p).length).length; if (n) att.push(["gaps-" + sub, `${plural(n, one, many)} missing required details`, null]);
   }
@@ -175,5 +176,6 @@ function homeGo(v){
   else if (v === "new-inv" || v === "new-bill" || v === "new-sr"){ ui.doc = newDoc(v === "new-inv" ? "ar" : v === "new-sr" ? "sr" : "ap"); ui.docDone = ""; go("documents"); }
   else if (v === "receive"){ sv("ar", "pay"); go("receivables"); }
   else if (v === "pay"){ sv("ap", "pay"); go("payables"); }
+  else if (v === "appr"){ sv("ap", "appr"); go("payables"); }
   else if (v === "journal") jOpen();
 }

@@ -25,7 +25,8 @@ function docViewData(id){
     const a = acctById(l.a), amt = amtOf(l);
     const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
     // Invoices and bills show the item's SKU, quantity and unit price; accounts, locations and departments stay off them.
-    return it ? {desc:it.name, sku:it.code, qty:`${fmtQty(iq)}${it.unit ? " " + it.unit : ""}`, price:NF.format(amt / iq / 100), amt}
+    const lt = it ? lotText(e, it.id) : "";
+    return it ? {desc:it.name + (lt ? ` (${lt})` : ""), sku:it.code, qty:`${fmtQty(iq)}${it.unit ? " " + it.unit : ""}`, price:NF.format(amt / iq / 100), amt}
       : {desc:l.m || e.memo || (a ? a.name : ""), sku:"", qty:"", price:"", amt};
   });
   const items = lines.some(l => l.sku);
@@ -47,6 +48,7 @@ function docPayments(V){
 const curFmt = c => `${c < 0 ? "−" : ""}${curSymbol()}${NF.format(Math.abs(c) / 100)}`;
 function docViewStatus(V){
   if (V.row) return invStatus(V.row);
+  if (billWaits(V.e)) return apprPill(V.e);
   if (reversalsOf(V.e.id).length) return stPill("Reversed", "muted");
   if (V.sr) return stPill("Paid", "ok");
   return "";
@@ -55,8 +57,9 @@ function docViewActions(V){
   const {e, kind, ar, p} = V, id = e.id, locked = isLocked(e.date);
   const late = V.row && V.row.open > 0 && V.row.late > 0;
   const items = [
+    billWaits(e) && roleNow() === "owner" && !locked ? rmItem("appr-ok", id, "Approve") : "",
     locked ? "" : rmItem("doc-edit", id, "Edit"),
-    !V.credit && !V.sr && V.open > 0 && p ? `<button data-act="prefill" data-kind="pay" data-sub="${kind}" data-id="${p.id}">${ar ? "Receive payment" : "Pay bill"}</button>` : "",
+    !V.credit && !V.sr && V.open > 0 && p && !billWaits(e) ? `<button data-act="prefill" data-kind="pay" data-sub="${kind}" data-id="${p.id}">${ar ? "Receive payment" : "Pay bill"}</button>` : "",
     ar ? rmItem("email", id, "Email") : "",
     rmItem("dv-print", id, "Print"),
     downloads ? rmItem("pdf", id, "Download PDF") : "",

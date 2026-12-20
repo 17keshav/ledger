@@ -10,6 +10,7 @@ function lsSet(b){ try { localStorage.setItem(lsKey, JSON.stringify(b)); return 
 let lsFullWarned = false;
 function setStatus(t, warn=false){ const el = $("#status"); el.textContent = t; el.classList.toggle("warn", warn); }
 function persist(){
+  try { apprMark(); } catch(e){ console.error(e); }
   if (!roleGuard()) return;
   if (!auditCheck()) return;
   verDaily();

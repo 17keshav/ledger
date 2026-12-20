@@ -33,7 +33,8 @@ function docToDraft(D){
     if (it){
       if (amt <= 0) return probs.push(`Line ${i + 1}: an item line needs a positive amount`);
       const tid = lineTaxId(D, r); if (tid !== "none") bases.set(tid, (bases.get(tid) || 0) + amt);
-      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {})}); total += amt; return;
+      if (D.kind === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Line ${i + 1}: enter the lot number for ${it.code}`);
+      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...(D.kind === "ap" && it.lots ? {lot:String(r.lot).trim()} : {}), ...(r.sol && docSide(D.kind) === "ar" ? {sol:r.sol} : {})}); total += amt; return;
     }
     if (!r.a) return probs.push(`Line ${i + 1}: choose an item or an account`);
     const debit = docDebits(D.kind) ? amt >= 0 : amt < 0, v = Math.abs(amt);
@@ -42,6 +43,7 @@ function docToDraft(D){
     if (D.kind === "ap" && r.bc && !r.bid) r.bid = "b" + uid();
     const bill = D.kind === "ap" && r.bc ? {bc:r.bc, bid:r.bid, ...(+r.bm ? {bm:+r.bm} : {})} : {};
     const from = D.kind === "ar" ? {...(r.bfrom ? {bfrom:r.bfrom} : {}), ...(r.tl ? {tl:r.tl} : {})} : {};
+    if (r.sol && docSide(D.kind) === "ar") from.sol = r.sol;
     lines.push({a:r.a, p:subOf(r.a) ? D.party : "", inv:"", icl:"", loc, dept, m:r.desc || "", d:debit ? centsToInput(v) : "", c:debit ? "" : centsToInput(v), ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...bill, ...from});
     total += amt;
   });
@@ -93,6 +95,7 @@ function docCheck(D){
   else if (s.hdr) msg = s.hdr;
   if (!msg) msg = poMatchMsg(D);
   if (!msg) msg = licDocMsg(D);
+  if (!msg) msg = soDocMsg(D);
   return {draft, s, msg, total, taxes};
 }
 function docTaxSummary(chk){
@@ -109,11 +112,11 @@ function docFromEntry(e){
     loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, po:e.po || "", prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
-  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr)});
+  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sol ? {sol:r.sol} : {})});
   for (const l of d.lines){
     if (l === ctrl || l.tx || !(parseAmt(l.d) || parseAmt(l.c))) continue;
     const v = (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), signed = docDebits(kind) ? v : -v;
-    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
+    D.lines.push({t:"", a:l.a, desc:l.m || "", q:"1", p:(signed / 100).toFixed(2), loc:l.loc, dept:l.dept, tax:tx(l.txr), ...["bc", "bm", "bid", "bfrom", "tl", "sol"].reduce((o, k) => l[k] !== undefined ? {...o, [k]:l[k]} : o, {})});
   }
   D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D));
   return D;
@@ -130,13 +133,13 @@ function renderDocs(){
   const D = docState(), K = DOC_KINDS[D.kind], sub = docSide(D.kind), S = SUBS[sub], pw = K.party, cap = pw[0].toUpperCase() + pw.slice(1);
   const chk = docCheck(D), parties = pickParties(S.kind, D.party), p = partyById(D.party);
   const opts = (list, sel) => [...list].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("");
-  const openDocs = p ? openInvoices(sub, p.id, D.id) : [];
+  const openDocs = p ? openInvoices(sub, p.id, D.id, true) : [];
   const priceLabel = D.kind === "ap" ? "Unit cost" : D.kind === "dn" ? "Credit per unit" : "Unit price";
   const showTax = taxDocKind(D.kind) && taxRates().length > 0, billCol = D.kind === "ap", billed = billCol ? bxBilledMap() : null;
   const rows = D.lines.map((r, i) => { const it = itemFromText(r.t), amt = docLineAmount(r);
     const acct = it ? acctById(docSide(D.kind) === "ar" ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv)) : null;
     return `<tr data-di="${i}">
-      <td style="min-width:13em"><input list="item-dl" data-dl="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i+1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}</td>
+      <td style="min-width:13em"><input list="item-dl" data-dl="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i+1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}${it && it.lots && D.kind === "ap" ? `<input data-dl="lot" value="${esc(r.lot || "")}" placeholder="Lot number (required)" style="width:100%;margin-top:4px" aria-label="Lot number, line ${i+1}" aria-required="true">` : ""}${r.sol ? `<div class="hint">${esc(soLineLabel(r.sol))}</div>` : ""}</td>
       <td style="min-width:14em">${it ? `<span class="hint" title="Set on the item">${esc(acctLabel(acct))}</span>` : `<select data-dl="a" style="width:100%" aria-label="Account, line ${i+1}">${docAcctOptions(r.a, D.kind)}</select>`}</td>
       <td style="min-width:12em"><input data-dl="desc" value="${esc(it && !r.desc ? it.name : r.desc)}" placeholder="Description" style="width:100%" ${it ? "disabled" : ""} aria-label="Description, line ${i+1}"></td>
       <td><select data-dl="loc" aria-label="Location, line ${i+1}">${opts(books.locations, r.loc || D.loc)}</select></td>
@@ -239,7 +242,7 @@ function docSave(andNew){
   const pp = partyById(D.party);
   const fromOrd = e && D.fromOrd ? ordMarkDone(D.fromOrd, e) : null;
   if (e && pm){ poMatchRecord(D, e, pm); persist(); }
-  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? ` ${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.` : ""}` : "Saved.";
+  ui.docDone = e ? `Saved ${DOC_KINDS[kind].short.toLowerCase()} ${(docOf(e) || {}).no}${pp ? ` for ${pp.name}` : ""}, total ${NF.format(Math.abs(chk.total)/100)}, as ${e.no}.${fromOrd ? " " + (fromOrd.kind === "so" ? soDoneText(fromOrd) : `${ORD[fromOrd.kind].label} ${fromOrd.no} is marked as ${ORD[fromOrd.kind].done.toLowerCase()}.`) : ""}` : "Saved.";
   // Save keeps the document open (to print or change it); Save and new starts a blank one.
   ui.doc = andNew || !e ? newDoc(kind) : docFromEntry(e);
   render(); scrollTo(0, 0);

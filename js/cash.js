@@ -49,7 +49,7 @@ function cashTotals(c){
 function renderCash(kind){
   if (ui.cash && ui.cash.kind !== kind){ dropCash(); ui.cash = null; }
   const c = cashState(kind), S = SUBS[c.kind], ar = c.kind === "ar", w = S.party.toLowerCase();
-  const items = c.pid ? openInvoices(c.kind, c.pid) : [];
+  const items = c.pid ? openInvoices(c.kind, c.pid) : [], waitNote = c.kind === "ap" && c.pid ? apprPayNote(c.pid) : "";
   const t = cashTotals(c);
   const recent = books.entries.filter(e => e.pay && e.pay.kind === c.kind).slice(-25).reverse();
   const opt = (list, sel, word, lab) => `<option value="">Choose ${word}</option>` + list.map(x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(lab(x))}</option>`).join("");
@@ -82,6 +82,7 @@ function renderCash(kind){
         : items.length ? `<div class="st-wrap"><table class="lines cash-table"><thead><tr><th></th><th>${ar ? "Invoice" : "Bill"} no.</th><th>Date</th><th>Due</th><th class="amt">Original</th><th class="amt">Open</th><th class="amt">Apply</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="row" style="margin-top:10px"><button class="btn" data-act="cash-auto">Apply to oldest first</button><button class="btn" data-act="cash-clear">Clear amounts</button></div>`
         : `<p class="hint">This ${w} has no open ${S.doc}s. A payment will be kept on their account as a credit.</p>`}
+      ${waitNote}
       ${attBlock(c.att, "cash", "", "Supporting documents")}
       <div class="form-foot"><span class="msg" id="cash-msg"></span>
         <span class="hint" id="cash-totals"></span>

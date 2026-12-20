@@ -4,7 +4,7 @@ let books = null;
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts"]},
-  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
+  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "cash-forecast", "ratios", "custom-report", "saved-reports"]},
   {id:"settings", label:"Settings", views:["settings", "accounts", "budgets", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
@@ -19,7 +19,7 @@ const TAB_MENUS = [
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
 const HUB_GROUPS = {
   create:[
-    {label:"Sales", views:["documents:ar", "documents:sr", "documents:cn", "orders:qt"]},
+    {label:"Sales", views:["documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
     {label:"Purchases", views:["documents:ap", "documents:dn", "orders:po", "receipts"]},
     {label:"Accounting entries", views:["journal", "recurring"]},
     {label:"Projects & time", views:["projects", "time"]},
@@ -35,7 +35,7 @@ const HUB_GROUPS = {
   ],
   "payables-home":[
     {label:"Vendors & bills", views:["payables:overview", "payables:parties", "payables:ledger", "payables:t1099"]},
-    {label:"Paying", views:["payables:pay", "payables:batch", "payables:pp"]},
+    {label:"Paying", views:["payables:pay", "payables:batch", "payables:pp", "payables:appr"]},
   ],
   "bank-home":[{label:"", views:["bank-import:import", "bank-import:rec", "bank-import:dep"]}],
   "fixed-assets-home":[{label:"", views:["fixed-assets:register", "fixed-assets:categories", "fixed-assets:report"]}],
@@ -51,7 +51,7 @@ const HUB_GROUPS = {
 };
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger"]},
-  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger"]},
+  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking"]},
   {label:"Analysis", views:["cash-forecast", "ratios"]},
   {label:"Your reports", views:["custom-report", "saved-reports"]},
 ];
@@ -65,6 +65,7 @@ const REPORT_DESC = {
   "royalty-report":"Royalties owed to each licensor, with advances and yearly minimums, and booking royalty bills.",
   "inventory-valuation":"Stock on hand at FIFO cost on a date, aged by when it came in, with slow-moving items.",
   "inventory-ledger":"Each item’s opening stock, every movement and closing stock at FIFO cost.",
+  "lot-tracking":"Every lot of items that track lots: when it came in, where it went and who bought it, for recalls.",
   "cash-forecast":"Cash expected over the next 13 weeks from open invoices, bills and recurring entries.",
   "ratios":"Liquidity, margins, days to collect and pay, and more, over the last 12 periods.",
   "custom-report":"Build your own report from transaction lines or invoices and bills: pick columns, filters and grouping.",
@@ -97,6 +98,7 @@ const SUB_PAGES = {
   "documents:sr":["Sales receipts", "Sales paid on the spot, by cash, card or bank."],
   "documents:cn":["Credit notes", "Credit customers for returns and allowances."],
   "orders:qt":["Quotes", "Quotes for customers, which post nothing until made into an invoice."],
+  "orders:so":["Sales orders", "Customer orders that set stock aside and can be invoiced in parts, with backorders."],
   "documents:ap":["Bills", "Vendor bills to pay later."],
   "documents:dn":["Vendor credits", "Credits from vendors for returns and allowances."],
   "orders:po":["Purchase orders", "Orders to vendors, which post nothing until the bill comes."],
@@ -116,6 +118,7 @@ const SUB_PAGES = {
   "payables:pay":["Pay bills", "Pay a vendor’s open bills, with remittance advice."],
   "payables:batch":["Pay several bills", "Pay open bills across vendors due by a date, one payment per vendor."],
   "payables:pp":["Vendor prepayments", "Money paid before a bill, applied to bills later or refunded."],
+  "payables:appr":["Bill approvals", "Bills a bookkeeper entered, waiting for the owner’s approval before they can be paid."],
   "bank-import:import":["Import a statement", "Bank and credit card CSV files, matched to the books with rules."],
   "bank-import:rec":["Reconcile", "Tick cleared transactions until they match the statement’s ending balance."],
   "bank-import:dep":["Bank deposits", "Group receipts waiting in Undeposited funds into one deposit."],
@@ -140,7 +143,7 @@ const pageBase = k => String(k).split(":")[0];
 const pageName = k => SUB_PAGES[k] ? SUB_PAGES[k][0] : VIEWS[k];
 const pageDesc = k => SUB_PAGES[k] ? SUB_PAGES[k][1] : (REPORT_DESC[k] || "");
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","royalty-report":"Royalties","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 
