@@ -1484,6 +1484,17 @@
     show("tax-zip"); render(); ok(/2 ZIP codes loaded/.test(mainText()), "the page says what's loaded");
     c.inactive = true; books.taxZip = {rows:{}, file:"", at:""}; persist();
   });
+  test("each person picks their own dashboard figures on Home", () => {
+    localStorage.removeItem(dashKey()); show("home"); render(); ok(/Add figures to my dashboard/.test(mainText()), "an empty dashboard offers to add figures");
+    X.act["dash-edit"](); ok(/Tick the figures/.test(mainText()), "the picker opens");
+    for (const [k, t] of Object.entries(DASH_TILES)){ let r = null; try { r = t.calc(); } catch(e){ ok(false, `${k} throws: ${e.message}`); } ok(r && r.v, `${k} works out a figure`); }
+    dashPut(["inv", "so", "gm"]); X.act["dash-done"](); const txt = mainText();
+    ok(/My dashboard/.test(txt) && /Inventory value/.test(txt) && /Open sales orders/.test(txt) && /Gross margin, this period/.test(txt), "the chosen tiles show");
+    let v = 0; for (const s of stockSums().values()) v += s.v; ok(txt.includes(cur(Math.round(v))), "inventory value matches stock on hand");
+    const fy = fiscalYearOf(TODAY), p = dashPl(fy.start, TODAY); eq(p.ni, p.rev - p.cogs - p.opex + p.oinc - p.oexp, "net income adds up");
+    roleSet("bk"); eq(dashGet(), null, "a bookkeeper on this browser has a dashboard of their own"); roleSet("owner");
+    eq(dashGet(), ["inv", "so", "gm"], "the owner's choice is kept"); localStorage.removeItem(dashKey()); render();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

@@ -925,3 +925,7 @@ span.exb-row{cursor:default}
 .th-sort.on .th-arrow{opacity:1;color:var(--accent)}
 .stack label.mv-to,label.mv-to{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin:0;white-space:nowrap}
 .mv-to select{width:auto;max-width:12em;padding-top:3px;padding-bottom:3px}
+/* My dashboard on Home (dashboard.js) */
+.dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 8px}.dash-head h2{margin:0;font-size:1.05rem}
+.dash-none{margin:12px 0 0}.dash-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px}
+.dash-tiles{margin-bottom:4px}
