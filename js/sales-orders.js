@@ -70,7 +70,7 @@ function soConvert(o){
   const S = ordState();
   if (!lines.length){ S.msg = ""; S.done = `Nothing on sales order ${o.no} can be invoiced yet: none of what’s left is in stock at ${dimLabel(locById(o.loc))}. It stays on backorder (${back.join(", ")}).`; render(); return; }
   const D = newDoc("ar", o.party);
-  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id;
+  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.vc) D.po = o.vc;
   D.lines = [...lines, blankDocLine({loc:o.loc, dept:o.dept})];
   ui.doc = D; ui.docDone = `Filled in from sales order ${o.no}${back.length ? `. Not enough in stock, so these stay on backorder: ${back.join(", ")}` : ""}. Check it and save.`;
   go("documents"); scrollTo(0, 0);

@@ -1179,6 +1179,49 @@
     show("integrations-home"); ok(/Shopify/.test(mainText()) && /Amazon Seller Central/.test(mainText()), "the Integrations page lists both"); ok(!menuOf("sales-channels") || menuOf("sales-channels").id !== "create", "not under Create");
     books.entries = books.entries.filter(e => !e.chan); delete books.chan; books.parties = books.parties.filter(p => p.id !== "pShop"); persist();
   });
+  test("Amazon Vendor Central purchase orders become sales orders, and remittances settle invoices and book deductions", () => {
+    const x = itemById(state.item.id), base = books.parties.find(p => p.kind === "customer" && !p.inactive && !partyGaps(p).length), inc = postable().find(a => baseCat(a.cat) === "income-rev");
+    books.parties.push({...JSON.parse(JSON.stringify(base)), id:"pAmz", name:"Amazon.com Services", taxExempt:true}); { const c = partyById("pAmz"); delete c.cur; delete c.limit; }
+    x.asin = "B0TEST1234"; persist();
+    const bank = bankAccounts()[0].id, loc = state.item.loc, dept = books.departments[0].id;
+    Object.assign(chanSet("vendor"), {p:"pAmz", bank, loc, dept});
+    show("sales-channels"); const S = chanState(); S.tab = "vendor"; render(); ok(/Amazon Vendor Central/.test(mainText()) && /PO items/.test(mainText()), "the Vendor Central tab draws");
+    const po = [`PO,Vendor,Ordered On,Window End,ASIN,Model Number,Title,Quantity Requested,Accepted Quantity,Unit Cost`,
+      `5ABC123,NFCR1,${addDays(TODAY, -5)},${addDays(TODAY, 10)},B0TEST1234,,Mug,10,8,$12.50`,
+      `5ABC123,NFCR1,${addDays(TODAY, -5)},${addDays(TODAY, 10)},B0NONE0000,,Cancelled thing,5,0,$9.00`,
+      `6DEF456,NFCR1,${addDays(TODAY, -4)},,,${x.code},Mug,4,,12.50`].join("\n");
+    chanLoad("vendor", parseDelimited(po), "po_items.csv"); eq(S.file.kind, "vendor-po", "recognized as purchase order items"); eq(S.file.probs, [], "no problems: the cancelled line is left out");
+    chanPost(); ok(!S.bad, S.msg);
+    const so1 = orders().find(o => o.vc === "5ABC123"), so2 = orders().find(o => o.vc === "6DEF456");
+    ok(so1 && so1.kind === "so" && so1.party === "pAmz", "PO 5ABC123 is a sales order for Amazon");
+    eq(so1.lines.map(l => [l.item, l.q, l.p]), [[x.id, 8, 1250]], "matched by ASIN at the accepted quantity and Amazon's cost");
+    eq(so2.lines.map(l => [l.item, l.q]), [[x.id, 4]], "matched by model number, at the quantity requested");
+    ok(so1.lines[0].id && so1.due === addDays(TODAY, 10), "lines have ids and the ship window end is the due date");
+    chanLoad("vendor", parseDelimited(po), "po_items.csv"); eq(S.file.items.filter(i => !i.skip && !i.done).length, 0, "loading it again makes nothing new");
+    chanLoad("vendor", parseDelimited(po.replace("B0TEST1234,,Mug,10,8", "B0UNKNOWN1,,Mug,10,8")), "bad.csv"); ok(S.file.probs.some(p => /B0UNKNOWN1/.test(p)), "an unknown ASIN is a problem");
+    soConvert(so1); eq(ui.doc && ui.doc.po, "5ABC123", "invoicing the sales order puts Amazon's PO number on the invoice"); ui.doc = null;
+    const mkInv = amt => { const D = newDoc("ar", "pAmz"); D.loc = loc; D.dept = dept; D.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"Wholesale", q:"1", p:amt}]; ui.doc = D; ui.flashId = null; docSave(); return books.entries.find(e => e.id === ui.flashId); };
+    const i1 = mkInv("1,000.00"), i2 = mkInv("500.00"); ui.doc = null;
+    ok(i1 && i2, "two invoices to Amazon");
+    const rem = [`Payment Number,Payment Date,Invoice Number,Invoice Date,Invoice Amount,Amount Paid,Terms Discount Taken,Transaction Type`,
+      `P-1,${TODAY},${i1.inv.no},${i1.date},1000.00,980.00,20.00,Invoice`,
+      `P-1,${TODAY},${i2.inv.no},${i2.date},500.00,450.00,0.00,Invoice`,
+      `P-1,${TODAY},COOP-778,${TODAY},-75.00,-75.00,0.00,Co-op`,
+      `P-1,${TODAY},SC-12,${TODAY},-30.00,-30.00,0.00,Shortage claim`].join("\n");
+    chanLoad("vendor", parseDelimited(rem), "remittance.csv"); eq(S.file.kind, "vendor-pay", "recognized as a remittance"); eq(S.file.probs, [], "no problems");
+    eq(S.file.items[0].total, 132500, "the deposit: 980 + 450 − 75 − 30 = 1,325");
+    chanPost(); ok(!S.bad, S.msg);
+    const pe = books.entries.find(e => e.chan && e.chan.k === "vc-pay|P-1"), V = chanSet("vendor"), sum = a => pe.lines.filter(l => l.a === a).reduce((t, l) => t + l.d - l.c, 0);
+    ok(pe, "a journal entry for the payment"); eq(sum(bank), 132500, "1,325 into the bank"); eq(sum(V.disc), 2000, "20 early payment discount");
+    eq(sum(V.coop), 7500, "75 co-op"); eq(sum(V.short), 3000, "30 shortage claim");
+    eq(pe.lines.filter(l => l.inv).map(l => [l.inv, l.c]), [[i1.inv.no, 100000], [i2.inv.no, 45000]], "each invoice credited by what was paid plus the discount");
+    const open = openInvoices("ar", "pAmz"); ok(!open.some(o => o.no === i1.inv.no), "the first invoice is settled"); eq((open.find(o => o.no === i2.inv.no) || {}).open, 5000, "50 stays open on the second, to dispute");
+    chanLoad("vendor", parseDelimited(rem), "remittance.csv"); eq(S.file.items[0].done, true, "the same payment isn't posted twice");
+    chanLoad("vendor", parseDelimited(rem.replace(`P-1,${TODAY},${i2.inv.no}`, `P-2,${TODAY},INV-NOPE`)), "bad.csv"); ok(S.file.probs.some(p => /INV-NOPE/.test(p)), "an invoice not in the books is a problem");
+    render(); ok(/Amazon PO 5ABC123/.test(mainText()), "the sales orders are listed");
+    books.entries = books.entries.filter(e => !e.chan && e !== i1 && e !== i2); books.orders = orders().filter(o => !o.vc); delete books.chan; delete x.asin;
+    books.parties = books.parties.filter(p => p.id !== "pAmz"); persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

@@ -488,6 +488,7 @@ function openItem(id){
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Lead time (days)<input data-item="lead" inputmode="numeric" value="${x.lead > 0 ? x.lead : ""}" placeholder="Default"></label>
+        <label>Amazon ASIN<input data-item="asin" value="${esc(x.asin || "")}" placeholder="Optional, for Vendor Central" autocomplete="off"></label>
         <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isInvAcct)}</label>
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
