@@ -1400,6 +1400,25 @@
     show("sales-channels"); S.tab = "stripe"; render(); ok(/Stripe/.test(mainText()) && /client_reference_id/.test(mainText()), "the Stripe tab draws");
     S.tab = "shopify";
   });
+  test("purchase requisitions are approved or rejected, then made into purchase orders by vendor", () => {
+    const S = rqState(), v = vendor(), exp = postable().find(a => baseCat(a.cat) === "exp-op" && !a.sub), loc = state.item.loc;
+    const make = (lines, vid) => { S.form = rqNew(); S.form.loc = loc; S.form.v = vid || ""; S.form.memo = "For the fair"; S.form.lines = lines; rqSave(); ok(!S.bad, S.msg); return reqs()[reqs().length - 1]; };
+    S.form = rqNew(); rqSave(); ok(S.bad && /at least one line/.test(S.msg), "an empty requisition is refused");
+    S.form = rqNew(); S.form.lines = [{t:"", a:"", desc:"Chairs", q:"2", p:""}]; rqSave(); ok(S.bad && /account/.test(S.msg), "a line needs an item or an account");
+    const r1 = make([{t:mug().code, a:"", desc:"", q:"10", p:"5"}], v.id), r2 = make([{t:"", a:exp.id, desc:"Booth rental", q:"1", p:"250"}], v.id), r3 = make([{t:"", a:exp.id, desc:"Snacks", q:"3", p:"10"}]);
+    eq([r1.st, r1.no.startsWith("REQ-"), rqTotal(r1), rqTotal(r2)], ["sub", true, 5000, 25000], "sent for approval with their estimates");
+    show("home"); ok(/requisitions are waiting for approval/.test(mainText()), "Home says they're waiting");
+    roleSet("bk"); rqApprove(r1.id); ok(S.bad && r1.st === "sub", "a bookkeeper can't approve"); roleSet("owner");
+    rqApprove(r1.id); rqApprove(r2.id); rqApprove(r3.id); eq([r1.st, r2.st, r3.st], ["apd", "apd", "apd"], "approved");
+    S.rej = {id:r3.id, why:""}; r3.st = "sub"; rqReject(); ok(S.bad, "rejecting needs a reason"); S.rej.why = "Bring your own"; rqReject(); eq([r3.st, r3.why], ["rej", "Bring your own"], "rejected with the reason");
+    const n0 = orders().length; rqMakePos(); ok(!S.bad, S.msg);
+    eq(orders().length, n0 + 1, "one purchase order for the vendor"); const o = orders()[orders().length - 1];
+    eq([o.kind, o.party, o.loc, o.reqs.length], ["po", v.id, loc, 2], "for both requisitions");
+    eq(o.lines.map(l => [l.item || l.a, l.q, l.p]), [[mug().id, 10, 500], [exp.id, 1, 25000]], "with their lines and estimated costs");
+    eq([r1.st, r1.po, r2.st], ["po", o.id, "po"], "the requisitions are marked ordered");
+    show("requisitions"); S.show = "all"; render(); ok(/REQ-/.test(mainText()) && /Rejected/.test(mainText()) && new RegExp("On " + o.no).test(mainText()), "the list shows each status");
+    books.orders = orders().filter(x => x !== o); S.show = "open"; persist();
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
