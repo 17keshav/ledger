@@ -5,7 +5,7 @@ let books = null;
 // on data-act; X.input and X.change, functions (target) that return true when they handled the event; X.view[id]() draws a
 // page; X.forms, functions returning [label, state] pairs for unsaved-work checks; X.attention, functions (att) adding Home
 // items (["go:<view>", text, amount]); X.persist, functions run at the start of every save, after bill approvals.
-const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist:[], pageActs:{}};
+const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist:[], pageActs:{}, ordMenu:[], ordPanel:[]};
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions"]},

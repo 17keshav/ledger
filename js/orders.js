@@ -187,10 +187,12 @@ function renderOrders(){
         s === "open" ? rmItem("ord-close", o.id, "Close") : "",
         downloads ? rmItem("ord-pdf", o.id, "Download PDF") : "",
         rmItem("ord-email", o.id, "Email"),
+        ...X.ordMenu.map(f => f(o, s)),
         s !== "done" && !(ordByLine(o) && soProgress(o).shipped) ? rmItem("ord-del", o.id, "Delete", "", "danger") : ""], `More actions for ${o.no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${tabs}
     ${S.done ? `<p class="msg ok" style="margin:0">${esc(S.done)}</p>` : ""}
     ${S.form ? ordFormHtml() : ""}
+    ${X.ordPanel.map(f => f(S)).join("")}
     <section class="panel stack">
       <div class="ent-head"><h2>${K.plural} <span class="hint">(${list.length})</span></h2>
         <input type="search" data-ordq value="${esc(S.q)}" placeholder="Search number, ${K.party} or memo" aria-label="Search ${K.plural.toLowerCase()}">

@@ -24,7 +24,9 @@ async function ordPdfBlob(id){
   let cy = 137;
   for (const ln of partyContact(p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
   if (!po) cy = pdfShipTo(doc, p, M, cy, muted, ink);
-  if (po && loc){ cy += 8; doc.setTextColor(...muted); T("Deliver to", M, cy); cy += 13; doc.setTextColor(...ink); T(`${books.company}, ${loc.name}`, M, cy); cy += 13; }
+  const dsc = po && o.ds && ordById(o.ds) ? partyById(ordById(o.ds).party) : null;
+  if (dsc){ cy += 8; doc.setTextColor(...muted); T("Drop ship to", M, cy); cy += 13; doc.setTextColor(...ink); for (const ln of [dsc.name, ...(partyShipLines(dsc).length ? partyShipLines(dsc) : addrLines(dsc.bill))]){ const t = doc.splitTextToSize(pdfText(ln), 260); doc.text(t, M, cy); cy += 13 * t.length; } }
+  else if (po && loc){ cy += 8; doc.setTextColor(...muted); T("Deliver to", M, cy); cy += 13; doc.setTextColor(...ink); T(`${books.company}, ${loc.name}`, M, cy); cy += 13; }
   if (o.memo){ const ls = doc.splitTextToSize(pdfText(o.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + 6); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;
   const cols = [M, W - M - 190, W - M - 95, W - M];

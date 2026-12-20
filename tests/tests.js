@@ -1312,6 +1312,39 @@
     R.types = {};
     show("ramp"); S.file = null; render(); ok(/Ramp Bill Pay/.test(mainText()) && /statement payment/.test(mainText()), "recently posted lists them");
   });
+  test("shipments record what goes out with a packing slip, invoices follow them, and drop-ship lines are bought for the customer", () => {
+    const p = partyById(state.inv.pid), loc = state.item.loc, v = vendor(), S = ordState(); S.tab = "so";
+    billFor(mug().code, 5, 5);
+    S.form = ordNew("so", p.id); S.form.loc = loc; S.form.lines = [{t:mug().code, a:"", desc:"", q:"3", p:"20"}, {t:mug().code, a:"", desc:"Gift box mug", q:"2", p:"25"}];
+    ordSave(); eq(S.msg, "", "the sales order saved"); const o = orders().filter(x => x.kind === "so").pop(), [l1, l2] = o.lines;
+    show("orders"); render(); ok(fulCanShip(o) && fulCanDs(o), "Ship and Drop ship are offered");
+    const committed0 = soCommitted().get(mug().id) || 0;
+    // Drop ship the second line
+    fulDsOpen(o.id); const F = fulState(); eq(F.ds.rows.length, 2, "both lines can be drop-shipped"); F.ds.rows[0].on = false; F.ds.rows[1].p = "7.00"; F.ds.v = v.id;
+    render(); ok(/Drop ship from/.test(mainText()), "the drop-ship form draws"); fulDsSave(); ok(!F.bad, F.msg);
+    const po = orders().find(x => x.kind === "po" && x.ds === o.id); ok(po && l2.ds === po.id, "a purchase order linked to the line");
+    eq(po.lines.map(l => [l.item, l.q, l.p, l.dsl]), [[mug().id, 2, 700, soKey(o, l2)]], "for 2 at 7.00, naming the sales order line");
+    eq(soCommitted().get(mug().id) || 0, committed0 - 2, "the drop-ship line isn't committed stock");
+    eq(fulRows(o).map(r => r.l.id), [l1.id], "only the first line ships from stock");
+    // Ship 2 of 3
+    fulOpen(o.id); eq(F.form.rows.length, 1, "one line to ship"); F.form.rows[0].q = "9"; fulSave(); ok(F.bad && /left to ship/.test(F.msg), "can't ship more than ordered: " + F.msg);
+    F.form.rows[0].q = "2"; F.form.carrier = "UPS"; F.form.track = "1Z999"; fulSave(); ok(!F.bad, F.msg);
+    const s = ships().find(x => x.so === o.id); eq(s.lines, [{l:l1.id, q:2}], "the shipment"); ok(/SHP-\d+/.test(s.no), "numbered");
+    eq(fulOut(loc).get(mug().id), 2, "2 out and not invoiced"); ok(/Shipped 2 of 3/.test(soStatusHtml(o)), "status shows it");
+    ok(fulToInvoice().includes(o), "Home will say it's waiting to be invoiced");
+    const slip = fulSlipHtml(s); ok(/Packing slip/.test(slip) && slip.includes(esc(p.name)) && /UPS, 1Z999/.test(slip) && !/<script/i.test(slip), "the packing slip");
+    // Invoice: the shipped 2, not the drop-ship line until it's billed
+    ordConvert(o.id); let D = ui.doc; eq(D.lines.filter(r => r.sol).map(r => [r.sol, r.q]), [[soKey(o, l1), "2"]], "the invoice takes what's shipped");
+    ok(/not billed yet/.test(ui.docDone) && /not shipped yet/.test(ui.docDone), "and says what's still to come: " + ui.docDone);
+    eq(docCheck(D).msg, "", "the invoice form's message"); docSave(); ui.doc = null;
+    ok(!fulOut(loc).get(mug().id), "nothing out once invoiced");
+    // Bill the drop-ship order, then invoice it
+    ordConvert(po.id); D = ui.doc; D.no = "DS-TEST-1"; eq(docCheck(D).msg, "", "the drop-ship bill's message"); docSave(); ui.doc = null;
+    ordConvert(o.id); D = ui.doc; eq(D.lines.filter(r => r.sol).map(r => [r.sol, r.q]), [[soKey(o, l2), "2"]], "the billed drop-ship line is ready to invoice");
+    eq(docCheck(D).msg, "", "second invoice"); docSave(); ui.doc = null;
+    eq(soProgress(o).rows.map(r => r.left), [1, 0], "1 mug left to ship, the drop ship done");
+    S.done = ""; show("orders"); S.tab = "so"; render(); ok(/Shipments/.test(mainText()), "shipments are listed");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
