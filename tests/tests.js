@@ -346,6 +346,11 @@
       eq(cards.map(c => c.dataset.view).sort(), [...want].sort(), `${hub} cards`);
       for (const k of want){
         const card = [...document.querySelectorAll("#main .rep-open")].find(c => c.dataset.view === k);
+        if (!k.includes(":")){
+          card.click(); await until(() => ui.view === k, 3000);
+          ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === hub).getAttribute("aria-current") === "page", `${k}: sidebar item not marked`);
+          show(hub); await until(() => ui.view === hub, 3000); continue;
+        }
         card.click(); await until(() => ui.view === view, 3000);
         eq(tabNow(), k.split(":")[1], `${k} opened on the wrong tab`);
         const on = document.querySelector("#main .sub-tabs .btn.on"); ok(on, `${k}: no tab marked`);
@@ -1527,7 +1532,7 @@
   // run.ps1 -Only "pattern" runs just the tests whose names match, plus the setup tests the others build on.
   const ONLY = (() => { try { return new URLSearchParams(parent.location.search).get("only") || ""; } catch(e){ return ""; } })();
   const CORE = new Set(["the sample company loads", "a bill for an item brings in stock at its cost", "an invoice posts receivables, takes stock and keeps the books balanced", "the books still balance and stay healthy after all of the above"]);
-  const chosen = ONLY ? tests.filter(t => CORE.has(t.name) || new RegExp(ONLY, "i").test(t.name)) : tests;
+  const chosen = ONLY ? tests.filter(t => CORE.has(t.name) || new RegExp(ONLY, "i").test(t.name)) : tests.slice();
   tests.length = 0; tests.push(...chosen);
   const lines = []; let failed = 0;
   for (const t of tests){
