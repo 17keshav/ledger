@@ -82,6 +82,8 @@ function startReport(noElim, asOf){
   if (ui.cmp === "per"){ ({cols, base} = periodCols(asOf)); }
   else if (ui.cmp === "bud"){ ({cols, base} = budCols()); }
   else { cols = reportCols(noElim); base = cols.length - 1; }
+  // Columns the reader added (report-columns.js) go after the others.
+  const more = rcolStCols(asOf); if (more.length){ if (cols.length === 1 && cols[0].single) cols[0].label = asOf ? `As of ${fmtDate(ui.to, true)}` : "Selected period"; cols = [...cols, ...more]; }
   for (const c of cols) if (!c.period && !c.vary && !c.pct){ c.from = ui.from; c.to = ui.to; }
   RC = {cols, n:cols.length, base, summary:false};
   return RC;

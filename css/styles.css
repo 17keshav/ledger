@@ -939,3 +939,9 @@ span.exb-row{cursor:default}
 .acc-top.fold-top{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 /* A row button pinned to the right edge of a table that scrolls sideways. */
 table.aging .act-col{position:sticky;right:0;background:var(--sheet);z-index:1}
+/* Choosing a report's columns */
+#col-panel{margin-bottom:14px}
+#col-panel hr{border:0;border-top:1px solid var(--rule);margin:0;width:100%}
+.col-ticks{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.col-ticks label{display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-weight:500;color:var(--ink);white-space:nowrap}
+.col-added{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--rule);border-radius:999px;padding:1px 4px 1px 12px;font-size:.88rem}

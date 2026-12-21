@@ -25,7 +25,7 @@ function glData(g){
 const glMatch = (q, e, l) => !q || e.memo.toLowerCase().includes(q) || keyOf(e.no).includes(q) || (e.inv && keyOf(e.inv.no).includes(q)) || (e.pay && keyOf(e.pay.no).includes(q)) || keyOf(l.inv).includes(q) || (partyById(l.p) && partyById(l.p).name.toLowerCase().includes(q));
 function renderGL(){
   ui.drills = [];
-  const g = glState(), d = glData(g), q = g.q.trim().toLowerCase(), LIMIT = 1500;
+  const g = glState(), d = glData(g), q = g.q.trim().toLowerCase(), LIMIT = ui.colAll ? Infinity : 1500;
   let body = "", count = 0, more = 0, TD = 0, TC = 0, n = 0;
   for (const a of d.accts){
     const list = d.rows[a.id] || [], op = d.open[a.id] || 0;

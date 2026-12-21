@@ -215,6 +215,7 @@ function render(){
   const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
   if (v === "inventory") invFolds(main);
   if (v === "setup") setupFolds(main);
+  if (rcolCan(v)) rcolApply(main, v);
   clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();
@@ -414,7 +415,7 @@ function reportDefaults(){ ui.loc = ""; ui.nzOnly = false; ui.dept = ""; ui.cmp 
 /* Moving to another page from the sidebar leaves every page to open fresh next time: forms and changes not yet saved
    are dropped (a customer, vendor or settings row being edited goes back to how it was when Edit was chosen), and each
    page lands on its default tab. Reports reset through reportDefaults. Saved work is untouched. */
-const LEAVE_KEYS = ["draft", "accCopy", "partyCopy", "itemCopy", "doc", "docDone", "docView", "docShown", "docQ", "docFilter", "subView", "partyMsg", "partyOpen", "pEdit", "pInact", "rowEd", "cash", "pp", "ppMsg", "wo",
+const LEAVE_KEYS = ["colOpen", "colAdd", "draft", "accCopy", "partyCopy", "itemCopy", "doc", "docDone", "docView", "docShown", "docQ", "docFilter", "subView", "partyMsg", "partyOpen", "pEdit", "pInact", "rowEd", "cash", "pp", "ppMsg", "wo",
   "fo", "folds", "itemOpen", "itemMsg", "itemCatNew", "itemUnitNew", "itemCollNew", "itemLicNew", "itemCatMsg", "itemCollMsg", "licMsg", "licTermMsg", "unitMsg", "dimMsg", "accMsg",
   "faForm", "faFormMsg", "faMsg", "faCatMsg", "faTab", "recForm", "recMsg", "rec", "bank", "bankTab", "bankShown", "budEdit", "budId", "budNew", "budMsg", "budUp", "tax", "cf",
   "brandMsg", "lockMsg", "lockPick", "restore", "rcptMsg", "svMsg", "svNew", "mg", "rc", "ver", "dep", "bp", "tm", "prj", "pay", "ord", "inv", "invShown", "close", "rem", "stmt",

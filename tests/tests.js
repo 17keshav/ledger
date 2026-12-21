@@ -2131,6 +2131,48 @@
     }
   });
 
+  test("a report's columns can be taken out and added, downloaded and kept in a custom report", async () => {
+    const heads = () => rcolCols(rcolTables(document.getElementById("main"))[0]).map(c => c.key), press = s => document.querySelector("#main " + s).click();
+    const tick = (name, on) => { const i = [...document.querySelectorAll("#col-panel [data-col-t]")].find(x => x.value === name); i.checked = on; i.dispatchEvent(new Event("change", {bubbles:true})); };
+    const pick = (k, v) => { const s = document.querySelector(`#col-panel [data-col-add="${k}"]`); s.value = v; ok(s.value === v, `offers ${v}`); s.dispatchEvent(new Event("change", {bubbles:true})); };
+    const wide = () => { const t = rcolTables(document.getElementById("main"))[0], w = tr => [...tr.cells].reduce((n, c) => n + c.colSpan, 0), n = w(rcolHead(t)); return [...t.rows].every(r => w(r) === n); };
+    const cell = (label, i) => { const r = [...document.querySelectorAll("#main table.st tr")].find(x => x.cells[0].textContent.startsWith(label)); return r.cells[i].textContent.trim(); };
+    const keepSv = books.savedViews, saveWas = saveFile, sv0 = ui.svCur;
+    try {
+      // General ledger: remove a column, add a detail
+      reportDefaults(); ui.preset = ""; ui.from = addDays(TODAY, -60); ui.to = TODAY; ui.colOpen = ""; show("general-ledger"); const usual = heads();
+      press('[data-act="col-open"]'); tick("Location", false); eq(heads(), usual.filter(h => h !== "Location"), "Location is gone"); ok(wide(), "every row is as wide as the headings");
+      pick("what", "f:entry.doc"); press('[data-act="col-add"]'); eq(heads().slice(-1), ["Document no."], "a detail is added"); ok(wide(), "still lined up");
+      const b = [...document.querySelectorAll("#main table.gl button[data-id]")].find(x => { const e = books.entries.find(y => y.id === x.dataset.id); return e && e.inv; });
+      ok(b, "an invoice or bill is listed"); eq(b.closest("tr").lastElementChild.textContent, books.entries.find(e => e.id === b.dataset.id).inv.no, "with its number");
+      let file = null; saveFile = async (n, blob) => { file = {n, text:await blob.text()}; return "ok"; };
+      await glCsv(); const h = file.text.replace(/^\uFEFF/, "").split("\r\n")[0]; ok(!/Location/.test(h) && /Document no\./.test(h), "the download has the same columns: " + h);
+      ui.colsMem = {}; reportDefaults(); show("general-ledger"); ok(!heads().includes("Location"), "remembered next time");
+      // Kept in a custom report, while the usual one goes back
+      ui.svNew = {view:"general-ledger", name:"Column test"}; svSave(); const sv = books.savedViews.find(s => s.name === "Column test"); eq(sv.st.cols.t0.hide, ["Location"], "saved with the custom report");
+      svReset("general-ledger"); ui.colOpen = "general-ledger"; render(); press('[data-act="col-reset"]'); eq(heads(), usual, "back to the usual columns");
+      svOpen(sv.id); render(); ok(!heads().includes("Location") && heads().includes("Document no."), "the custom report keeps its own"); reportDefaults();
+      // Profit and loss: dates of their own, and columns worked out from others
+      ui.preset = ""; ui.from = fiscalYearOf(TODAY).start; ui.to = TODAY; ui.colOpen = "profit-and-loss"; show("profit-and-loss");
+      const now = cell("Total revenue", 1); pick("what", "per:ly"); press('[data-act="col-add"]'); eq(cell("Total revenue", 1), now, "the first column is unchanged");
+      ui.from = shiftDate(ui.from, -12); ui.to = shiftDate(TODAY, -12); const hold = rcolGet("profit-and-loss"); rcolPut("profit-and-loss", {}); render(); const ly = cell("Total revenue", 1);
+      ui.from = fiscalYearOf(TODAY).start; ui.to = TODAY; rcolPut("profit-and-loss", hold); render(); eq(cell("Total revenue", 2), ly, "last year matches the report run for last year");
+      pick("what", "c:diff"); pick("a", "Selected period"); pick("b", "Same period last year"); press('[data-act="col-add"]');
+      const N = s => stValue(s) ? stValue(s).v : 0; eq(Math.round(N(cell("Total revenue", 3)) * 100), Math.round((N(now) - N(ly)) * 100), "the difference");
+      pick("what", "c:share"); pick("a", "Selected period"); press('[data-act="col-add"]'); eq(cell("Total revenue", 4), "100.0%", "share of revenue"); ok(wide(), "lined up");
+      eq(stRead().cols.length, 4, "the statement downloads read them"); press('[data-act="col-add"]'); ok(/Choose what to add/.test(document.getElementById("col-panel").textContent), "says what's missing");
+      // Every report offers it, hides a column and adds one
+      const bad = []; reportDefaults(); rcolPut("profit-and-loss", {});
+      for (const v of Object.keys(VIEWS).filter(rcolCan)){
+        ui.colOpen = v; show(v); if (!document.querySelector('#main [data-act="col-open"]') || !document.getElementById("col-panel")){ bad.push(v + ": no Columns"); continue; }
+        const I = ui.colInfo.info[0]; if (!I) continue; const names = I.cols.filter((k, i) => k && !(I.first && !i)), n0 = heads().length; if (names.length < 2) continue;
+        rcolPut(v, {t0:{hide:[names[0]], add:I.nums.length ? [{k:"c", v:"share", a:I.nums[0]}] : []}}); render();
+        if (heads().length !== n0 - 1 + (I.nums.length ? 1 : 0) || !wide()) bad.push(`${v}: ${heads().join("|")}`); rcolPut(v, {});
+      }
+      eq(bad, [], "reports that don't line up");
+    } finally { saveFile = saveWas; for (const v of Object.keys(VIEWS)) if (rcolCan(v)) rcolPut(v, {}); localStorage.removeItem(rcolKey()); ui.colsMem = {}; ui.colOpen = ""; ui.svCur = sv0; if (keepSv) books.savedViews = keepSv.filter(s => s.name !== "Column test"); else delete books.savedViews; reportDefaults(); persist(); show("home"); }
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
