@@ -65,7 +65,7 @@ function hcChecks(){
     else if (t.q > 1e-9 && t.v <= 0) nocost.push({key:"nocost:" + id, label:`${x.code} ${x.name}: ${fmtQty(t.q)} on hand at no cost`, sub:"Cost of sales will be understated. Enter the opening stock or the bill at its cost.", acts:hcBtn("item-open", "Open item", `data-id="${id}"`)}); }
   add("neg", "Items below zero", "Selling stock you don’t have leaves cost of sales and stock value wrong until it is counted.", "bad", neg);
   add("nocost", "Stock on hand with no cost", "These items will sell at no cost, which overstates margins.", "warn", nocost);
-  const invAccts = new Set(items().map(x => x.inv).filter(Boolean)); if (invDefaults().inv) invAccts.add(invDefaults().inv);
+  const invAccts = invAcctIds();
   const fifo = [...byItem.values()].reduce((t, s) => t + s.v, 0), gl = [...invAccts].reduce((t, id) => t + (bal[id] || 0), 0);
   add("fifo", "Stock value that disagrees with the general ledger", "Stock on hand, valued by each item’s cost method, should equal the inventory accounts.", "bad", items().length && Math.abs(Math.round(fifo) - gl) > 1 ? [{key:"fifo", label:`Stock on hand ${NF.format(Math.round(fifo) / 100)}, inventory accounts ${NF.format(gl / 100)}`, sub:"Check for journal entries posted straight to an inventory account.", acts:hcBtn("go", "Open inventory", `data-view="inventory"`)}] : []);
   // Money left in suspense or uncategorized accounts.

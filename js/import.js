@@ -523,7 +523,7 @@ function doImport(btn){
         const it = itemById(l.item);
         if (!ar) return [{...base, item:l.item, qty:l.iq}];
         const ag = "g" + uid();
-        return [{...base, item:l.item, sq:l.iq}, {a:it.cogs || invDefaults().cogs, d:0, c:0, loc, dept, item:l.item, auto:"cogs", ag}, {a:it.inv || invDefaults().inv, d:0, c:0, loc, dept, item:l.item, qty:-l.iq, auto:"out", ag}];
+        return [{...base, item:l.item, sq:l.iq}, {a:it.cogs || invDefaults().cogs, d:0, c:0, loc, dept, item:l.item, auto:"cogs", ag}, {...saleInv(it, g.date), d:0, c:0, loc, dept, item:l.item, qty:-l.iq, auto:"out", ag}];
       });
       // one receivables or payables line per location and department, so each location stays in balance
       const cls = [...ctl.values()].map(c => { const n = c.d - c.c; return {...c, d: n > 0 ? n : 0, c: n < 0 ? -n : 0}; }).filter(c => c.d || c.c);

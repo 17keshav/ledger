@@ -30,7 +30,7 @@ function mbAcctBad(a){
   if (!a || a.header) return "a header account";
   if (a.sub) return "receivables or payables"; if (a.ic) return "an intercompany account"; if (a.uf || a.pp) return "a deposit or prepayment account";
   if (baseCat(a.cat) === "asset-cash") return "a cash or bank account";
-  if (items().some(x => x.inv === a.id) || (invDefaults() || {}).inv === a.id) return "an inventory account";
+  if (items().some(x => x.inv === a.id) || (invDefaults() || {}).inv === a.id || soldAcctIds().has(a.id)) return "an inventory account";
   return "";
 }
 function mbNextNo(){ const n = bookAdj().reduce((m, x) => { const r = /^ADJ-(\d+)$/.exec(x.no || ""); return r ? Math.max(m, +r[1]) : m; }, 0); return "ADJ-" + String(n + 1).padStart(5, "0"); }

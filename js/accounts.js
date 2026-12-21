@@ -41,7 +41,8 @@ const acctTrack = a => a.header ? "" : a.sub === "ar" ? "Customers" : a.sub === 
 function renderAccounts(){
   const bal = balancesAt(TODAY);
   const used = new Set(); for (const e of books.entries) for (const l of e.lines) used.add(l.a);
-  for (const x of books.items || []) for (const k of ["inv", "sales", "cogs"]) if (x[k]) used.add(x[k]);
+  for (const x of books.items || []) for (const k of ["inv", "sales", "cogs", "sold"]) if (x[k]) used.add(x[k]);
+  if (isdSet().on) used.add(soldDefault());
   // A sales tax rate posts to its account, so that account can't be deleted while the rate exists.
   for (const r of taxRates()) if (r.acct) used.add(r.acct);
   // A budget amount belongs to its account, so an account with one can't be deleted while the budget exists.

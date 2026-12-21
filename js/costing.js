@@ -118,6 +118,7 @@ function renderCosting(){
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="l">Method today</th><th class="amt">Standard cost</th><th class="amt">On hand</th><th class="amt">Value</th><th class="amt">Unit cost</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
         : emptyState(items().length ? "No items match" : "No items yet", items().length ? "Try another SKU or name." : "Add items under Inventory, Items.", "")}</section>
     ${typeof paTolPanel === "function" ? paTolPanel() : ""}
+    ${isdPanel()}
     ${hist.length ? `<section class="panel stack"><h2>Changes</h2><div class="st-wrap"><table class="ledger"><thead><tr><th>From</th><th class="l">SKU</th><th class="l">Method</th><th class="amt">Standard cost</th></tr></thead><tbody>
       ${hist.map(({x, h}) => `<tr><td>${fmtDate(h.from)}</td><td class="l">${esc(x.code)}</td><td class="l">${CM_NAMES[h.cm]}</td><td class="amt">${h.cm === "std" ? NF.format(h.std / 100) : ""}</td></tr>`).join("")}</tbody></table></div></section>` : ""}</div>`;
 }

@@ -48,7 +48,8 @@ function ensureAcct(key, name, cat, test){
 }
 const adjAcct = () => ensureAcct("adj", "Inventory adjustments", "exp-cogs", a => /inventory adjust/i.test(a.name));
 const obAcct = () => ensureAcct("ob", "Opening balance equity", "equity", a => /opening balance/i.test(a.name));
-const invAcctIds = () => new Set([invDefaults().inv, ...items().map(x => x.inv)].filter(Boolean));
+// The accounts stock value sits on: items’ inventory accounts and, when stock sold is kept apart, those (inventory-sold.js).
+const invAcctIds = () => new Set([invDefaults().inv, ...items().map(x => x.inv), ...soldAcctIds()].filter(Boolean));
 
 // Replays every stock movement in date order, sets the value of each automatic line by FIFO, and rebuilds the
 // intercompany lines of transfers. Returns true if anything changed.
@@ -225,6 +226,8 @@ function renderInventory(){
 }
 const acctPick = (attr, sel, test) => `<select ${attr}>${postable().filter(test).map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select>`;
 const isInvAcct = a => CATS[a.cat].t === "asset" && !a.sub && !a.ic && baseCat(a.cat) !== "asset-cash";
+// An item’s inventory account: not one that holds stock sold.
+const isStockAcct = a => isInvAcct(a) && !soldAcctIds().has(a.id);
 const isSalesAcct = a => CATS[a.cat].t === "income";
 const isCogsAcct = a => CATS[a.cat].t === "expense";
 function itemMatches(x, q){ return !q || [x.code, x.name, x.barcode, x.cat, x.coll, x.licensor, x.desc].some(v => keyOf(v).includes(q)); }
@@ -283,7 +286,7 @@ function invItemsView(){
         <label><span class="lbl">MSRP${REQ}</span><input id="ni-price"${cp && cp.price ? pre(centsToInput(cp.price)) : ""} inputmode="decimal" placeholder="0.00"></label>
         <label>Reorder at (quantity)<input id="ni-reorder"${cp && cp.reorder != null ? pre(fmtQty(cp.reorder)) : ""} inputmode="decimal" placeholder="Optional"></label>
         <label>Reorder quantity<input id="ni-reorderqty"${cp && cp.reorderQty > 0 ? pre(fmtQty(cp.reorderQty)) : ""} inputmode="decimal" placeholder="Optional"></label>
-        <label>Inventory account${acctPick('id="ni-inv"', (cp && cp.inv) || D.inv, isInvAcct)}</label>
+        <label>Inventory account${acctPick('id="ni-inv"', (cp && cp.inv) || D.inv, isStockAcct)}</label>
         <label>Sales account${acctPick('id="ni-sales"', (cp && cp.sales) || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('id="ni-cogs"', (cp && cp.cogs) || D.cogs, isCogsAcct)}</label>
       </div>
@@ -350,7 +353,7 @@ function invMoveView(kind){
 // Inventory account value that isn't on item lines (posted without an item), by account.
 function untrackedByAcct(asOf){
   const ids = invAcctIds(), m = new Map();
-  for (const e of books.entries){ if (e.date > asOf) break; for (const l of e.lines){ if (!ids.has(l.a) || l.item) continue; m.set(l.a, (m.get(l.a) || 0) + l.d - l.c); } }
+  for (const e of books.entries){ if (e.date > asOf) break; for (const l of e.lines){ if (!ids.has(l.a) || l.item || l.ia) continue; m.set(l.a, (m.get(l.a) || 0) + l.d - l.c); } }
   for (const [k, v] of m) if (!v) m.delete(k);
   return m;
 }
@@ -501,7 +504,7 @@ function openItem(id){
       ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
       ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}${vf("Track serial numbers", x.serial ? "Yes" : "No")}
       ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}${vf("Lead time", x.lead > 0 ? plural(x.lead, "day", "days") : "")}
-      ${vf("Cost method", cmText(x))}${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
+      ${vf("Cost method", cmText(x))}${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${soldOn(TODAY) ? vf("Inventory sold account", acctLabel(acctById(soldAcctFor(x)))) : ""}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
     </dl>
     ${missing ? `<p class="msg bad" style="margin:0">${esc(missing)} Select Edit to fill it in.</p>` : ""}
     ${(x.rh || []).length ? `<h3>Royalty history</h3><table class="ledger"><thead><tr><th class="l">Sales dated</th><th class="l">Terms</th></tr></thead><tbody>${x.rh.map(r => `<tr><td class="l">Before ${esc(fmtDate(r.until))}</td><td class="l">${esc(licTermsText(r))}</td></tr>`).join("")}<tr><td class="l">From ${esc(fmtDate(x.rh[x.rh.length - 1].until))}</td><td class="l">${esc(licTermsText(licTermsOf(x)))} <span class="hint">(now)</span></td></tr></tbody></table>` : ""}`;
@@ -529,7 +532,7 @@ function openItem(id){
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Lead time (days)<input data-item="lead" inputmode="numeric" value="${x.lead > 0 ? x.lead : ""}" placeholder="Default"></label>
         <label>Amazon ASIN<input data-item="asin" value="${esc(x.asin || "")}" placeholder="Optional, for Vendor Central" autocomplete="off"></label>
-        <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isInvAcct)}</label>
+        <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isStockAcct)}</label>${soldOn(TODAY) ? isdPick(x) : ""}
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
         <label>Cost of sales account${acctPick('data-item="cogs"', x.cogs || D.cogs, isCogsAcct)}</label>
       </div>
@@ -551,7 +554,7 @@ function openItem(id){
 }
 /* Copy (Items table and item window): opens Add an item filled in from the item ui.itemCopy names. SKU, barcode and ASIN belong
    to one item, so they start blank; what the form doesn't show (ITEM_COPY) comes along when the item is added. */
-const ITEM_COPY = ["notTaxable", "lots", "serial", "lead", "prices", "qb", "cf"];
+const ITEM_COPY = ["sold", "notTaxable", "lots", "serial", "lead", "prices", "qb", "cf"];
 const itemCopySrc = () => (ui.itemCopy && itemById(ui.itemCopy)) || null;
 function itemCopyExtra(x){
   const o = {}; if (x) for (const k of ITEM_COPY) if (x[k] !== undefined) o[k] = JSON.parse(JSON.stringify(x[k]));

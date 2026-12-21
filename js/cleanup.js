@@ -12,7 +12,7 @@
 function rcState(){ return ui.rc || (ui.rc = {f:{a:"", from:"", to:"", loc:"", dept:"", p:"", q:"", min:"", max:""}, to:{a:"", loc:"", dept:""}, off:new Set(), msg:""}); }
 function rcMovable(e, l){
   if (isLocked(e.date) || e.revAuto || e.fad || e.dep) return false;
-  if (l.auto || l.tx || l.item || l.icl || l.fa || l.ud) return false;
+  if (l.auto || l.tx || l.item || l.icl || l.fa || l.ud || l.ia) return false;
   const a = acctById(l.a); if (!a || a.sub || a.ic || a.uf || a.pp) return false;
   return true;
 }
@@ -148,7 +148,7 @@ function mgRefs(type, from){
   if (type === "account"){
     add((books.budgets || []).filter(b => b.lines.some(l => l.a === from)).length, ["budget", "budgets"]);
     add((books.bankRules || []).filter(r => r.acct === from).length, ["bank rule", "bank rules"]);
-    add(items().filter(x => [x.inv, x.sales, x.cogs].includes(from)).length, ["item", "items"]);
+    add(items().filter(x => [x.inv, x.sales, x.cogs, x.sold].includes(from)).length, ["item", "items"]);
     add((books.fixedAssets || []).filter(x => [x.acct, x.accum, x.exp].includes(from)).length, ["fixed asset", "fixed assets"]);
     add((books.taxRates || []).filter(r => r.acct === from).length, ["sales tax rate", "sales tax rates"]);
   }
@@ -174,6 +174,7 @@ function mgProblem(M){
     const a = acctById(from), b = acctById(into);
     if (a.cat !== b.cat) return `The accounts are in different categories (${CATS[a.cat].label} and ${CATS[b.cat].label}). Only accounts in the same category can be merged; reclassify the lines instead.`;
     for (const k of ["sub", "ic", "uf", "pp"]) if ((a[k] || "") !== (b[k] || "")) return "One of the accounts has a special role (receivables, payables, intercompany, undeposited funds or deposits) and the other doesn’t. They can’t be merged.";
+    if (soldAcctIds().has(from) !== soldAcctIds().has(into)) return "One of the accounts holds stock sold and the other doesn’t. They can’t be merged.";
     const recA = (books.recons || []).some(r => r.acct === from), recB = (books.recons || []).some(r => r.acct === into);
     if (recA && recB) return "Both accounts have bank reconciliations. Merging would mix their reconciled balances, so it isn’t allowed.";
   }
@@ -203,7 +204,7 @@ function mgDo(){
     if (a.cf) b.cf = {...a.cf, ...(b.cf || {})};
     books.items = books.items.filter(x => x.id !== from);
   } else {
-    for (const e of books.entries) for (const l of e.lines) sw(l, "a");
+    for (const e of books.entries) for (const l of e.lines){ sw(l, "a"); sw(l, "ia"); }
     for (const r of books.recurring || []) for (const l of r.src.lines) sw(l, "a");
     for (const b of books.budgets || []){
       const keep = [];
@@ -215,7 +216,7 @@ function mgDo(){
       b.lines = keep;
     }
     for (const r of books.bankRules || []) sw(r, "acct");
-    for (const x of items()) for (const k of ["inv", "sales", "cogs"]) sw(x, k);
+    for (const x of items()) for (const k of ["inv", "sales", "cogs", "sold"]) sw(x, k);
     for (const x of books.fixedAssets || []) for (const k of ["acct", "accum", "exp"]) sw(x, k);
     for (const x of books.faCats || []) for (const k of ["acct", "accum", "exp"]) sw(x, k);
     for (const r of books.taxRates || []) sw(r, "acct");

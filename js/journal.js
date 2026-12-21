@@ -246,7 +246,7 @@ function saveDraft(){
     if (l.m) out.m = l.m;
     if (sub && l.inv && sub !== d.type) out.inv = l.inv;
     if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
-    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt", "pap", "paq", "pad"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt", "pap", "paq", "pad", "ia"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
     return out;
   }).filter(l => l.d || l.c || l.auto || l.item);
   const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
@@ -258,20 +258,20 @@ function saveDraft(){
       lines.push({a:r.a, d:r.amt, c:0, loc:L, dept:D, item:r.item, sq:-r.iq, m:it.name, ...(r.txr ? {txr:r.txr} : {}), ...(r.sn ? {sn:r.sn} : {})});
       const src = srcE ? {src:srcE.id} : {};
       if (d.dmg) lines.push({a:cogs, d:0, c:0, loc:L, dept:D, item:r.item, auto:"cogs", ag, rq:r.iq, ...src}, {a:adjAcct(), d:0, c:0, loc:L, dept:D, item:r.item, auto:"adj", ag});
-      else lines.push({a:inv, d:0, c:0, loc:L, dept:D, item:r.item, qty:r.iq, auto:"in", ag, ...src}, {a:cogs, d:0, c:0, loc:L, dept:D, item:r.item, auto:"cogs", ag});
+      else lines.push({...saleInv(it, d.date), d:0, c:0, loc:L, dept:D, item:r.item, qty:r.iq, auto:"in", ag, ...src}, {a:cogs, d:0, c:0, loc:L, dept:D, item:r.item, auto:"cogs", ag});
     }
     else if (d.type === "dn") lines.push({a:inv, d:0, c:0, loc:L, dept:D, item:r.item, qty:-r.iq, auto:"out", ag, m:it.name}, {a:adjAcct(), d:0, c:0, loc:L, dept:D, item:r.item, auto:"adj", ag, fix:r.amt, ...(r.sn ? {sn:r.sn} : {})});
     else {
       const ag = "g" + uid();
       lines.push({a:r.a, d:0, c:r.amt, loc:r.loc, dept:r.dept, item:r.item, sq:r.iq, m:it.name, ...(r.txr ? {txr:r.txr} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.sn ? {sn:r.sn} : {})},
         {a:it.cogs || invDefaults().cogs, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, auto:"cogs", ag},
-        {a:it.inv || invDefaults().inv, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
+        {...saleInv(it, d.date), d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
     }
   }
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs", "chan", "cmr", "rcv"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs", "chan", "cmr", "rcv", "isc"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
   if (d.po && ["ar", "ap", "cn", "dn", "sr"].includes(d.type)) entry.po = d.po;

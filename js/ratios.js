@@ -16,7 +16,7 @@ const RATIOS = [
 ];
 // What each account counts as. Stock: the inventory accounts items use, and any current asset account named for inventory or stock.
 function ratInfo(){
-  const invA = new Set(items().map(x => x.inv).filter(Boolean)), info = {};
+  const invA = new Set([...items().map(x => x.inv).filter(Boolean), ...soldAcctIds()]), info = {};
   for (const a of books.accounts) if (!a.header && baseCat(a.cat) === "asset-op" && /inventor|stock/i.test(a.name)) invA.add(a.id);
   for (const a of books.accounts){ const c = CATS[a.cat] || CATS[baseCat(a.cat)] || {}; info[a.id] = {t:c.t, bs:c.bs, pl:c.pl, cash:baseCat(a.cat) === "asset-cash", sub:a.sub, inv:invA.has(a.id)}; }
   return info;

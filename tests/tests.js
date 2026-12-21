@@ -2097,6 +2097,40 @@
     }
   });
 
+  test("stock sold can post to its own account, with a clearing entry", () => {
+    const keep = JSON.stringify(books.entries), keepA = books.accounts.slice(), keepD = {...invDefaults()}, x = mug(), inv = x.inv, B = id => balancesAt(TODAY)[id] || 0;
+    const agree = w => { const v = Math.round([...stockByItem(TODAY).values()].reduce((t, s) => t + s.v, 0)), g = [...invAcctIds()].reduce((t, id) => t + B(id), 0); eq(g - gap, v, w); };
+    const v0 = Math.round([...stockByItem(TODAY).values()].reduce((t, s) => t + s.v, 0)), gap = [...invAcctIds()].reduce((t, id) => t + B(id), 0) - v0;
+    const set = (on, from) => { delete (ui.x ||= {}).isd; const S = isdState(); S.on = on; if (from) S.from = from; isdSave(); return isdState(); };
+    try {
+      ok(billFor(x.code, 10, 4.5, addDays(TODAY, -6)).e, "stock bought");
+      const old = invFor("ar", x.code, 1, 20, addDays(TODAY, -5)).e, mid = invFor("ar", x.code, 2, 20, addDays(TODAY, -3)).e, out = e => books.entries.find(b => b.id === e.id).lines.find(l => l.auto === "out");
+      const tot = [...invAcctIds()].reduce((t, id) => t + B(id), 0), ni = B(x.cogs);
+      let R = set(true, addDays(TODAY, -4)); ok(!R.bad, R.msg);
+      const sold = invDefaults().sold; ok(sold && sold !== inv && acctById(sold).cat === acctById(inv).cat, "an account beside the inventory account");
+      eq([out(old).a, out(old).ia, out(mid).a, out(mid).ia], [inv, undefined, sold, inv], "only sales from the start date move");
+      eq([[...invAcctIds()].reduce((t, id) => t + B(id), 0), B(x.cogs)], [tot, ni], "total inventory and cost of sales stay the same"); const cost = books.entries.filter(e => e.date >= addDays(TODAY, -4) && e.date <= TODAY).flatMap(e => e.lines).filter(l => l.auto === "cogs" && !l.rq).reduce((t, l) => t + l.d - l.c, 0); eq(B(sold), -cost, "the sold account holds the cost of what was sold since then");
+      const s2 = invFor("ar", x.code, 1, 20, addDays(TODAY, -2)).e, cn = invFor("cn", x.code, 1, 20, addDays(TODAY, -1)).e, b2 = billFor(x.code, 1, 4.5, TODAY).e;
+      eq([out(s2).a, cn.lines.find(l => l.auto === "in").a, b2.lines.find(l => l.qty > 0).a], [sold, sold, inv], "sales and returns there, purchases on inventory");
+      agree("stock value equals both accounts together");
+      const E = docFromEntry(s2); E.memo = "Changed"; ui.doc = E; docSave(); ui.doc = null; eq([out(s2).a, out(s2).ia], [sold, inv], "editing keeps it there");
+      ok(set(true, addDays(TODAY, -4)).msg.startsWith("Nothing"), "no change, nothing saved");
+      show("costing"); ok(/Total inventory/.test(document.getElementById("isd-panel").textContent), "the page shows both accounts");
+      const soldAt = balancesAt(addDays(TODAY, -2))[sold], pa = B(inv); ok(soldAt < 0, "something to clear");
+      let S = isdState(); S.date = addDays(TODAY, -2); isdClear(); ok(!isdState().bad, isdState().msg);
+      const c = books.entries.find(e => e.isc); eq(balancesAt(addDays(TODAY, -2))[sold] || 0, 0, "cleared through the date"); eq(B(inv), pa + soldAt, "against the inventory account"); eq(c.date, addDays(TODAY, -2), "dated then");
+      agree("still equal after clearing"); ok(![...untrackedByAcct(TODAY).keys()].includes(sold), "the clearing entry isn't unlinked stock");
+      isdState().date = addDays(TODAY, -3); isdClear(); ok(isdState().bad && /already cleared/.test(isdState().msg), "can't clear earlier again");
+      isdState().date = addDays(TODAY, 1); isdClear(); ok(isdState().bad, "or in the future");
+      R = set(true, addDays(TODAY, -3)); ok(R.bad && /already cleared/.test(R.msg), "can't restart inside a cleared period");
+      set(false); eq([out(s2).a, books.entries.find(b => b.id === cn.id).lines.find(l => l.auto === "in").a], [sold, inv], "turning off moves back only what wasn't cleared");
+      eq(B(sold), 0, "nothing left on the sold account"); eq(out(invFor("ar", x.code, 1, 20, TODAY).e).a, inv, "new sales come off inventory"); agree("equal once off");
+      const lk = books.lockDate; books.lockDate = addDays(TODAY, -1); R = set(true, addDays(TODAY, -1)); books.lockDate = lk; ok(R.bad && /closed/.test(R.msg), "can't start in a closed period");
+    } finally {
+      delete books.invSold; books.entries = JSON.parse(keep); books.accounts = keepA; books.invDefaults = keepD; delete ui.x.isd; ui.doc = null; ui.docDone = ""; persist(); show("home");
+    }
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
