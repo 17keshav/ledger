@@ -29,6 +29,8 @@ function acctTreeOrder(){
   for (const a of acc) if (!seen.has(a.id)) walk(a, 0);
   return out;
 }
+// Every account strictly by code, for the chart of accounts and its downloads, each with its depth under its headers.
+const acctCodeOrder = () => { const d = new Map(acctTreeOrder().map(x => [x.a.id, x.depth])); return sortedAccounts().map(a => ({a, depth:d.get(a.id) || 0})); };
 function balancesAt(date){
   const s = sums(d => d <= date, true), bal = {};
   for (const a of books.accounts) if (!a.header) bal[a.id] = nat(a, s[a.id] || 0);
@@ -49,11 +51,14 @@ function renderAccounts(){
   for (const bd of budgets()) for (const l of bd.lines) used.add(l.a);
   const hasKids = new Set(books.accounts.filter(a => a.parent).map(a => a.parent));
   const catOpts = sel => Object.entries(CATS).map(([k,c]) => `<option value="${k}" ${k===sel?"selected":""}>${esc(c.label)}</option>`).join("");
-  const order = acctTreeOrder();
-  const rows = TYPES.map(([t,label]) => {
-    const list = order.filter(x => CATS[x.a.cat].t === t);
-    if (!list.length) return "";
-    return `<tr class="typehead"><td colspan="7">${label}</td></tr>` + list.map(({a, depth}) => !rowEdOn("acc", a.id) ? `${rowEdTr("acc", a.id, a.header ? "hrow" : "")}
+  // Strictly by code. A type's heading comes before each run of its accounts, so a code out of its usual range shows where it falls.
+  // The search looks in the code, name, category, tracking and every header above an account; the row being edited always shows.
+  const all = acctCodeOrder(), words = keyOf(ui.accQ).split(/\s+/).filter(Boolean);
+  const hit = a => { const t = keyOf([a.code, a.name, CATS[a.cat].label, acctTrack(a), ...acctAncestors(a).map(acctLabel)].join(" ")); return words.every(w => t.includes(w)); };
+  const shown = words.length ? all.filter(x => rowEdOn("acc", x.a.id) || hit(x.a)) : all;
+  const runs = []; for (const x of shown){ const t = CATS[x.a.cat].t; if (!runs.length || runs[runs.length - 1].t !== t) runs.push({t, list:[]}); runs[runs.length - 1].list.push(x); }
+  const rows = runs.map(({t, list}) => {
+    return `<tr class="typehead"><td colspan="7">${TYPES.find(y => y[0] === t)[1]}</td></tr>` + list.map(({a, depth}) => !rowEdOn("acc", a.id) ? `${rowEdTr("acc", a.id, a.header ? "hrow" : "")}
       <td>${esc(a.code)}</td>
       <td class="nm-ro" style="padding-left:${6 + depth*18}px" title="${esc(a.name)}">${a.header ? `<b>${esc(a.name)}</b>` : esc(a.name)}</td>
       <td>${esc(CATS[a.cat].label)}</td>
@@ -94,9 +99,10 @@ function renderAccounts(){
       <div class="ent-head"><h2>Chart of accounts</h2>${downloads ? `<div class="row"><button class="btn" data-act="coa-xlsx">Download all (Excel)</button><button class="btn" data-act="coa-csv">Download CSV</button></div>` : ""}</div>
       <p class="hint">Choose Edit on a row to change its code, name, category, header or tracking; each change saves as you make it, and Cancel puts the account back as it was. Codes are 5 digits. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
       ${ui.accMsg ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.accMsg)}</p>` : ""}
+      <div class="row" style="margin:0 0 10px"><input type="search" data-accq value="${esc(ui.accQ || "")}" placeholder="Search code, name, category or header" aria-label="Search the chart of accounts" style="width:min(24em,100%)">${words.length ? `<span class="hint">${shown.length} of ${plural(all.length, "account", "accounts")}</span>` : ""}</div>
       <div class="row" style="justify-content:flex-end;margin:0 0 6px"><span class="hint" style="margin-right:auto">Drag the edge of a column heading to make it wider or narrower.</span>${acctColsCustom() ? `<button class="linkish" data-act="acct-cols-reset">Reset column widths</button>` : ""}</div>
       <div class="st-wrap accts-scroll scroll-keep" id="accts-scroll" tabindex="0" aria-label="Chart of accounts"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
-        <thead><tr>${ACCT_COL_NAMES.map((n, i) => `<th${i === 5 ? ' class="amt"' : ""} title="${n}">${n}${i < ACCT_COL_NAMES.length - 1 ? `<button class="col-grip" data-grip="${i}" aria-label="Resize the ${n || "last"} column; use the left and right arrow keys" title="Drag to resize. Double-click to reset."></button>` : ""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+        <thead><tr>${ACCT_COL_NAMES.map((n, i) => `<th${i === 5 ? ' class="amt"' : ""} title="${n}">${n}${i < ACCT_COL_NAMES.length - 1 ? `<button class="col-grip" data-grip="${i}" aria-label="Resize the ${n || "last"} column; use the left and right arrow keys" title="Drag to resize. Double-click to reset."></button>` : ""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>${shown.length ? "" : `<p class="hint" style="margin:12px 6px">No account matches “${esc(ui.accQ.trim())}”.</p>`}</div>
     </section>
   </div>`;
 }
@@ -168,7 +174,7 @@ function addAccount(){
   if (ph && secOf(ph.cat) !== secOf(cat)){ msg.textContent = `${ph.name} groups ${CATS[ph.cat].label.toLowerCase()} accounts, so its sub-accounts need a category from the same section.`; return; }
   let id = (header ? "h" : "a") + code.replace(/[^\w-]/g,""); if (id.length < 2 || books.accounts.some(a => a.id === id)) id = "a" + uid();
   const src = ui.accCopy && acctById(ui.accCopy.from), eb = !header && src && src.ebitda && CATS[cat] && CATS[cat].pl ? src.ebitda : "";
-  books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {}), ...(eb ? {ebitda:eb} : {})}); ui.accCopy = null; persist(); render();
+  books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {}), ...(eb ? {ebitda:eb} : {})}); ui.accCopy = null; ui.accQ = ""; persist(); render();
 }
 
 /* Boxes with their own scroll bar (.scroll-keep with an id, such as the chart of accounts list) keep their scroll position when

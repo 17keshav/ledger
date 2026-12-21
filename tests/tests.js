@@ -2262,6 +2262,26 @@
       press(q('#main [data-act="drill"]')); await at("general-ledger"); go("journal"); await at("journal"); dropDraft(); ui.draft = newDraft(); render(); ui.draft.memo = "typed"; if (unsavedList().length){ const f = crumb(); if (f.dataset.act === "nav-back"){ press(f); ok(q('[data-act="leave-confirm"][data-back]'), "unsaved work is asked about"); press(q('[data-act="leave-confirm"]')); await at("general-ledger"); ok(!unsavedList().length, "and dropped"); } }
     } finally { closeDlg("#ledger"); dropDraft(); leaveModule(); reportDefaults(); go("home"); await at("home"); }
   });
+  test("the chart of accounts and its download are in code order, whatever header an account is under", async () => {
+    const h = books.accounts.find(a => a.header && a.cat === "exp-op") || books.accounts.find(a => a.header && CATS[a.cat].t === "expense"), keep = books.accounts.slice();
+    try {
+      books.accounts.push({id:"aOrd1", code:"99991", name:"Late code", cat:h.cat, parent:h.id}, {id:"aOrd2", code:"10001", name:"Early code", cat:h.cat, parent:h.id});
+      show("accounts"); const codes = [...document.querySelectorAll("#accts-scroll tbody tr:not(.typehead)")].map(r => r.cells[0].textContent.trim());
+      eq(codes.length, books.accounts.length, "every account is listed once"); eq(codes, [...codes].sort((a, b) => +a - +b), "by code"); eq(codes[codes.length - 1], "99991", "a high code comes last");
+      const save = saveFile, got = []; saveFile = async (n, b) => { got.push(b); return "ok"; }; try { coaCsv(); } finally { saveFile = save; }
+      const out = (await got[0].text()).split("\r\n").slice(1).map(l => l.split(",")[0]); eq(out, codes, "the download too");
+    } finally { books.accounts = keep; show("home"); }
+  });
+  test("searching the chart of accounts lists the matching accounts", async () => {
+    const h = books.accounts.find(a => a.header && acctKids(a.id).length > 1), k = acctKids(h.id)[0]; show("accounts");
+    const codes = () => [...document.querySelectorAll("#accts-scroll tbody tr:not(.typehead)")].map(r => r.cells[0].textContent.trim());
+    const type = async v => { const i = document.querySelector("[data-accq]"); i.focus(); i.value = v; i.dispatchEvent(new Event("input", {bubbles:true})); await until(() => ui.accQ === v && document.querySelector("[data-accq]") !== i, 3000); };
+    await type(k.code); eq(codes(), [k.code], "by code"); eq(document.activeElement, document.querySelector("[data-accq]"), "typing can go on");
+    await type(k.name.toUpperCase()); ok(codes().includes(k.code), "by name, in any case");
+    await type(h.name); ok([h, ...acctLeaves(h)].every(a => codes().includes(a.code)), "a header's name lists what's under it");
+    await type("zz <none>"); eq(codes(), [], "nothing matches"); ok(document.querySelector("#accts-scroll").textContent.includes("No account matches “zz <none>”"), "and says so");
+    await type(""); eq(codes().length, books.accounts.length, "clearing it shows them all"); ui.accQ = "x"; leaveModule(); ok(!ui.accQ, "leaving the page clears it"); show("home");
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

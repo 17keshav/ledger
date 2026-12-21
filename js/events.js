@@ -521,6 +521,7 @@ document.addEventListener("input", ev => {
   if (t.dataset.cnt){ invState().count.counts[t.dataset.cnt] = t.value; return; }
   if (t.dataset.of && ordState().form){ ordState().form[t.dataset.of] = t.value; return; }
   if (t.dataset.ol && ordState().form){ const tr = t.closest("tr[data-oi]"), r = tr && ordState().form.lines[+tr.dataset.oi]; if (r){ r[t.dataset.ol] = t.value; if (t.dataset.ol === "q" || t.dataset.ol === "p") ordRefreshTotals(); } return; }
+  if (t.matches("[data-accq]")){ ui.accQ = t.value; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-accq]", pos); }, 200); return; }
   if (t.dataset.ordq !== undefined && t.matches("[data-ordq]")){ ordState().q = t.value; clearTimeout(glTimer); glTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus("[data-ordq]", pos); }, 250); return; }
   if (t.dataset.ro === "qty"){ const S = invState(); (S.ro || (S.ro = {qty:{}, ven:{}, off:{}})).qty[t.dataset.id] = t.value; return; }
   if (t.dataset.invl === "q"){ invlState().q = t.value; invlState().shown = 1000; clearTimeout(glTimer);

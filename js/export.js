@@ -44,7 +44,7 @@ function glCsv(){
 function coaCsv(){
   const bal = balancesAt(TODAY);
   const out = [["Code","Name","Type","Category","Header account","Header code","Header name","Subledger","EBITDA add-back",`Balance at ${TODAY}`]];
-  for (const {a} of acctTreeOrder()){
+  for (const {a} of acctCodeOrder()){
     const h = a.parent && acctById(a.parent);
     out.push([a.code, a.name, TYPES.find(t => t[0] === CATS[a.cat].t)[1], CATS[a.cat].label, a.header ? "Yes" : "No", h ? h.code : "", h ? h.name : "",
       a.ic ? `Intercompany ${a.ic === "rec" ? "receivable" : "payable"}` : a.sub === "ar" ? "Customers" : a.sub === "ap" ? "Vendors" : "", EBITDA_ROLES[a.ebitda] || "", dec(bal[a.id] || 0)]);
@@ -58,7 +58,7 @@ async function coaXlsx(){
   catch(e){ setStatus("Couldn’t load the spreadsheet tools", true); return; }
   const bal = balancesAt(TODAY), wb = X.utils.book_new();
   const accts = [["Code","Name","Type","Category","Header account","Header code","Header name","Subledger","EBITDA add-back",`Balance at ${TODAY}`]];
-  for (const {a} of acctTreeOrder()){
+  for (const {a} of acctCodeOrder()){
     const h = a.parent && acctById(a.parent);
     accts.push([a.code, a.name, TYPES.find(t => t[0] === CATS[a.cat].t)[1], CATS[a.cat].label, a.header ? "Yes" : "No", h ? h.code : "", h ? h.name : "", a.ic ? `Intercompany ${a.ic === "rec" ? "receivable" : "payable"}` : a.sub === "ar" ? "Customers" : a.sub === "ap" ? "Vendors" : "", EBITDA_ROLES[a.ebitda] || "", (bal[a.id] || 0)/100]);
   }
