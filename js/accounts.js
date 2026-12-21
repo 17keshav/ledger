@@ -74,18 +74,10 @@ function renderAccounts(){
     </tr>`).join("");
   }).join("");
   const allHeaders = sortedAccounts().filter(h => h.header);
-  return `<div class="acc-grid${accFull() ? " full" : ""}">
-    <section class="panel">
-      <div class="ent-head"><h2>Chart of accounts</h2>${downloads ? `<div class="row"><button class="btn" data-act="coa-xlsx">Download all (Excel)</button><button class="btn" data-act="coa-csv">Download CSV</button></div>` : ""}</div>
-      <p class="hint">Choose Edit on a row to change its code, name, category, header or tracking; each change saves as you make it, and Cancel puts the account back as it was. Codes are 5 digits. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
-      ${ui.accMsg ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.accMsg)}</p>` : ""}
-      <div class="row" style="justify-content:flex-end;margin:0 0 6px"><span class="hint" style="margin-right:auto">Drag the edge of a column heading to make it wider or narrower.</span>${acctColsCustom() ? `<button class="linkish" data-act="acct-cols-reset">Reset column widths</button>` : ""}<button class="btn mini-btn" data-act="acct-full" aria-pressed="${accFull()}">${accFull() ? "Show side panels" : "Full-width table"}</button></div>
-      <div class="st-wrap accts-scroll scroll-keep" id="accts-scroll" tabindex="0" aria-label="Chart of accounts"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
-        <thead><tr>${ACCT_COL_NAMES.map((n, i) => `<th${i === 5 ? ' class="amt"' : ""} title="${n}">${n}${i < ACCT_COL_NAMES.length - 1 ? `<button class="col-grip" data-grip="${i}" aria-label="Resize the ${n || "last"} column; use the left and right arrow keys" title="Drag to resize. Double-click to reset."></button>` : ""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-    </section>
-    <div class="stack">
-      <section class="panel stack">
-        <h2>Add an account</h2>
+  return `<div class="stack">
+    <div class="acc-top">
+      <section class="panel"><details class="fold" data-fold="acc-add" ${foldOpen("acc-add") ? "open" : ""}><summary><h2 style="display:inline">Add an account</h2></summary>
+        <div class="stack" style="margin-top:10px">
         <label><span class="lbl">Code, 5 digits${REQ}</span><input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300"></label>
         <label><span class="lbl">Name${REQ}</span><input id="na-name" placeholder="For example, Subscription revenue"></label>
         <label><span class="lbl">Category${REQ}</span><select id="na-cat">${catOpts("income-rev")}</select></label>
@@ -93,9 +85,17 @@ function renderAccounts(){
         <label>Under header<select id="na-parent"><option value="">None</option>${allHeaders.map(h => `<option value="${h.id}">${esc(h.code)} ${esc(h.name)}</option>`).join("")}</select></label>
         <div class="row"><button class="btn primary" data-act="addacc">Add account</button></div>
         <p class="msg bad" id="na-msg" style="font-size:.85rem;margin:0"></p>
-      </section>
+        </div></details></section>
       ${categoriesPanel()}
     </div>
+    <section class="panel">
+      <div class="ent-head"><h2>Chart of accounts</h2>${downloads ? `<div class="row"><button class="btn" data-act="coa-xlsx">Download all (Excel)</button><button class="btn" data-act="coa-csv">Download CSV</button></div>` : ""}</div>
+      <p class="hint">Choose Edit on a row to change its code, name, category, header or tracking; each change saves as you make it, and Cancel puts the account back as it was. Codes are 5 digits. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
+      ${ui.accMsg ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.accMsg)}</p>` : ""}
+      <div class="row" style="justify-content:flex-end;margin:0 0 6px"><span class="hint" style="margin-right:auto">Drag the edge of a column heading to make it wider or narrower.</span>${acctColsCustom() ? `<button class="linkish" data-act="acct-cols-reset">Reset column widths</button>` : ""}</div>
+      <div class="st-wrap accts-scroll scroll-keep" id="accts-scroll" tabindex="0" aria-label="Chart of accounts"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
+        <thead><tr>${ACCT_COL_NAMES.map((n, i) => `<th${i === 5 ? ' class="amt"' : ""} title="${n}">${n}${i < ACCT_COL_NAMES.length - 1 ? `<button class="col-grip" data-grip="${i}" aria-label="Resize the ${n || "last"} column; use the left and right arrow keys" title="Drag to resize. Double-click to reset."></button>` : ""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    </section>
   </div>`;
 }
 // Column widths for the chart of accounts, in pixels, remembered in this browser.
@@ -108,8 +108,6 @@ function acctCols(){
   acctColsCache = Array.isArray(w) && w.length === ACCT_COL_DEFAULT.length && w.every(Number.isFinite) ? w.map((x, i) => Math.max(ACCT_COL_MIN[i], Math.min(900, x))) : [...ACCT_COL_DEFAULT];
   return acctColsCache;
 }
-// Full-width table: the add-account and categories panels move below it. Remembered in this browser.
-const accFull = () => { try { return localStorage.getItem("ledger-acct-full") === "1"; } catch(e){ return false; } };
 const acctColsCustom = () => acctCols().some((w, i) => w !== ACCT_COL_DEFAULT[i]);
 function saveAcctCols(){ try { localStorage.setItem(ACCT_COL_KEY, JSON.stringify(acctCols())); } catch(e){} }
 // Changes a column's width in place, without redrawing the page, so a drag stays smooth.
@@ -143,8 +141,9 @@ document.addEventListener("keydown", ev => {
 function categoriesPanel(){
   const used = new Set(books.accounts.map(a => a.cat));
   const baseOpts = sel => BUILTIN.map(k => `<option value="${k}" ${k===sel?"selected":""}>${CATS[k].label}</option>`).join("");
-  return `<section class="panel stack">
-    <h2>Categories</h2>
+  const open = foldOpen("acc-cats") || !!(ui.rowEd && ui.rowEd.k === "cat");
+  return `<section class="panel"><details class="fold" data-fold="acc-cats" ${open ? "open" : ""}><summary><h2 style="display:inline">Categories</h2> <span class="hint">(${(books.categories || []).length} of your own)</span></summary>
+    <div class="stack" style="margin-top:10px">
     <p class="hint" style="margin:0">A category decides where an account appears on the statements and cash flow. Add your own: each works like the built-in category you pick, and shows as its own group with a subtotal.</p>
     <table class="accts parties"><thead><tr><th>Category</th><th>Works like</th><th></th></tr></thead><tbody>
       ${(books.categories || []).map(c => rowEdOn("cat", c.id) ? `<tr class="row-ed"><td><input class="nm" data-catname="${c.id}" value="${esc(c.name)}" aria-label="Name of category ${esc(c.name)}"></td>
@@ -156,7 +155,7 @@ function categoriesPanel(){
     <div class="addrow" style="margin-top:4px"><label class="grow"><span class="lbl">New category${REQ}</span><input id="nc-name" placeholder="For example, Research and development"></label>
       <label><span class="lbl">Works like${REQ}</span><select id="nc-base">${baseOpts("exp-op")}</select></label>
       <button class="btn" data-act="addcat">Add category</button></div>
-  </section>`;
+  </div></details></section>`;
 }
 function addAccount(){
   const code = $("#na-code").value.trim(), name = $("#na-name").value.trim(), cat = $("#na-cat").value, header = $("#na-header").checked, parent = $("#na-parent").value, msg = $("#na-msg");

@@ -396,8 +396,8 @@ table.accts.rs input,table.accts.rs select{width:100%;max-width:100%}
 .col-grip::after{content:"";position:absolute;top:2px;bottom:6px;right:4px;width:2px;border-radius:1px;background:var(--rule)}
 .col-grip:hover::after,.col-grip:focus-visible::after,.col-grip.on::after{background:var(--accent)}
 body.resizing{cursor:col-resize;user-select:none}
-.acc-grid.full{grid-template-columns:minmax(0,1fr)}
-.acc-grid.full>.stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
+.acc-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:22px;align-items:start}
+@media (max-width:900px){.acc-top{grid-template-columns:1fr}}
 label.check{flex-direction:row !important;align-items:center;gap:8px !important}
 label.inline{display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:600;color:var(--muted)}
 .setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;align-items:start}
@@ -933,3 +933,4 @@ span.exb-row{cursor:default}
 .accts-scroll{max-height:calc(100vh - 260px);min-height:320px;overflow:auto;overscroll-behavior:contain}
 #accts-scroll #accts-table thead th{position:sticky;top:0;background:var(--sheet);z-index:2}
 #accts-scroll #accts-table thead th:last-child{z-index:3}
+.acc-top details.fold > summary{align-items:center;min-height:32px}

@@ -1864,6 +1864,20 @@
     ok(!(m.end <= lockDate()) || !lk, "closing the books stays a mark when closed");
   });
 
+  test("on the chart of accounts, Add an account and Categories fold and sit above the list", () => {
+    ui.folds = {}; ui.rowEd = null; show("accounts");
+    const add = document.querySelector('details.fold[data-fold="acc-add"]'), cats = document.querySelector('details.fold[data-fold="acc-cats"]'), tbl = document.querySelector("#accts-table");
+    ok(add && cats && tbl, "both folds and the table are drawn");
+    ok(!add.open && !cats.open, "both start folded");
+    ok(add.compareDocumentPosition(tbl) & Node.DOCUMENT_POSITION_FOLLOWING, "Add an account comes before the list");
+    ok(cats.compareDocumentPosition(tbl) & Node.DOCUMENT_POSITION_FOLLOWING, "Categories comes before the list");
+    ok(add.querySelector("#na-code") && cats.querySelector("#nc-name"), "the forms are inside the folds");
+    add.querySelector("summary").click(); render();
+    ok(document.querySelector('details.fold[data-fold="acc-add"]').open, "opened by hand, it stays open after a redraw");
+    ok(!document.querySelector('[data-act="acct-full"]'), "the full-width toggle is gone");
+    ui.folds = {};
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
