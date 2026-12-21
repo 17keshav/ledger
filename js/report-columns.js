@@ -2,7 +2,7 @@
 /* ---------- Choosing a report's columns ---------- */
 /* Works on the table a report has drawn, so every report has it: render() calls rcolApply(main, v), which adds the chosen
    columns at the end of each row and takes out the hidden ones, shrinking cells that span several. The choice for a report is
-   {t<n>: {hide:[column names], add:[…]}} for the nth table on the page (rcolTables). Added columns are one of
+   {t<n>: {hide:[column names], add:[…], order:[column names]}} for the nth table on the page (rcolTables). Added columns are one of
      {k:"per", v:"prev"|"ly"|"ytd"|"fye"|"bud"}  a statement column with its own dates (rcolStCols, called by startReport)
      {k:"f", v:"entry.po"|"item.cat"|"acct.cat"|…} a detail of the entry, item or account the row is about (RCOL_F)
      {k:"c", v:"diff"|"chg"|"of"|"share", a, b}   worked out from other columns, by name
@@ -17,13 +17,13 @@ function rcolStore(){ try { const o = JSON.parse(localStorage.getItem(rcolKey())
 const rcolSv = v => !!ui.svCur && svList().some(s => s.id === ui.svCur && s.view === v);
 const rcolGet = v => (rcolSv(v) ? ui.colsSv : (ui.colsMem ||= {})[lsKey + v] ||= rcolStore()[v]) || {};
 function rcolPut(v, spec){
-  for (const k of Object.keys(spec)) if (!spec[k].hide.length && !spec[k].add.length) delete spec[k];
+  for (const k of Object.keys(spec)) if (!spec[k].hide.length && !spec[k].add.length && !(spec[k].order || []).length) delete spec[k];
   if (rcolSv(v)){ ui.colsSv = spec; return; }
   (ui.colsMem ||= {})[lsKey + v] = spec;
   const all = rcolStore(); if (Object.keys(spec).length) all[v] = spec; else delete all[v];
   try { localStorage.setItem(rcolKey(), JSON.stringify(all)); } catch(e){}
 }
-const rcolOf = (spec, t) => ({hide:[], add:[], ...(spec[t] || {})});
+const rcolOf = (spec, t) => ({hide:[], add:[], order:[], ...(spec[t] || {})});
 const rcolChanged = v => Object.keys(rcolGet(v)).length > 0;
 
 /* Statement columns with dates of their own */
@@ -102,6 +102,27 @@ function rcolCalc(a, tr, ix, total){
   if (a.v === "diff"){ const d = x - y; return (A && A.pct) || (B && B.pct) ? rcolP(d * 100) : (A && (A.money || A.dash)) || (B && (B.money || B.dash)) ? money(Math.round(d * 100)) : fmtQty(d); }
   return !y ? (x ? "n/a" : "–") : rcolP((a.v === "chg" ? (x - y) / Math.abs(y) : x / y) * 100);
 }
+// The columns in the order wanted, as a list of where each one is now. Columns the order doesn't name follow the one before them.
+function rcolOrder(keys, fixed, want){
+  const free = keys.map((k, i) => i).filter(i => !fixed[i]); if (!want || !want.length) return keys.map((k, i) => i);
+  const out = [...new Set(want)].map(k => free.find(i => keys[i] === k)).filter(i => i !== undefined);
+  free.forEach((i, n) => { if (!out.includes(i)) out.splice(n ? out.indexOf(free[n - 1]) + 1 : 0, 0, i); });
+  return keys.map((k, i) => fixed[i] ? i : out.shift());
+}
+// Puts each row's cells in that order. A cell across several columns that end up apart is split: its text stays with the first
+// part, except in a row of group headings, where every part keeps the name.
+function rcolMove(rows, order, heading){
+  for (const tr of rows){
+    const at = []; for (const c of tr.cells) for (let i = 0; i < c.colSpan; i++) at.push(c);
+    if (at.length !== order.length || new Set(at).size === 1) continue;
+    const used = new Set(), out = []; let prev = null;
+    for (const i of order){
+      const c = at[i]; if (c === prev){ out[out.length - 1].colSpan++; continue; }
+      let n = c; if (used.has(c)){ n = c.cloneNode(heading(tr)); n.removeAttribute("id"); } used.add(c); n.colSpan = 1; out.push(n); prev = c;
+    }
+    tr.replaceChildren(...out);
+  }
+}
 function rcolApply(main, v){
   const spec = rcolGet(v), info = [];
   rcolTables(main).forEach((t, n) => {
@@ -128,8 +149,13 @@ function rcolApply(main, v){
         });
       }
     }
-    const gone = new Set(S.hide.map(k => ix.get(k)).filter(i => i !== undefined && !(st && i === 0)));
-    if (gone.size && gone.size < cols.length) for (const tr of rows){
+    // The order: every column by name, the hidden ones too, so one put back returns to its place. A statement's first column
+    // stays first and unnamed columns (tick boxes, buttons) stay where they are.
+    const keys = [...cols.map(c => c.key), ...add.map(a => rcolAddName(a, v))], fixed = keys.map((k, i) => !k || (st && i === 0)), order = rcolOrder(keys, fixed, S.order);
+    if (order.some((o, i) => o !== i)) rcolMove(rows, order, tr => !body.includes(tr) && tr !== head);
+    Object.assign(info[info.length - 1], {order:order.filter(i => !fixed[i]).map(i => keys[i])});
+    const gone = new Set(S.hide.map(k => order.findIndex(i => i < cols.length && keys[i] === k)).filter(i => i >= 0 && !(st && i === 0)));
+    if (gone.size && gone.size < keys.length) for (const tr of rows){
       let at = 0;
       for (const c of [...tr.cells]){ const w = c.colSpan; let cut = 0; for (let i = at; i < at + w; i++) if (gone.has(i)) cut++; at += w; if (cut === w) c.remove(); else if (cut) c.colSpan = w - cut; }
     }
@@ -149,8 +175,9 @@ function rcolPanel(v, info){
     const S = rcolOf(spec, "t" + I.n), f = F[I.n] || {}, per = I.n === 0 ? pers.filter(p => !S.add.some(a => a.k === "per" && a.v === p)) : [], what = f.what || "", calc = what.startsWith("c:") ? what.slice(2) : "";
     const pick = (k, lab) => `<label>${lab}<select data-col-add="${k}" data-t="${I.n}"><option value="">Choose a column</option>${I.nums.map(x => o(x, x, f[k])).join("")}</select></label>`;
     return `<div class="stack" style="gap:10px">${info.length > 1 ? `<h3 style="margin:0">${esc(I.title)}</h3>` : ""}
-      <div class="col-ticks">${I.cols.map((k, i) => !k || (I.first && i === 0) || S.add.some(a => a.k === "per" && rcolAddName(a, v) === k) ? "" : `<label><input type="checkbox" data-col-t="${I.n}" value="${esc(k)}" ${S.hide.includes(k) ? "" : "checked"}> ${esc(k)}</label>`).join("")}
-        ${S.add.map((a, i) => `<span class="col-added">${esc(rcolAddName(a, v) || "Deleted field")} <button class="x" data-act="col-rm" data-t="${I.n}" data-i="${i}" aria-label="Remove the column ${esc(rcolAddName(a, v) || "")}" title="Remove this column">×</button></span>`).join("")}</div>
+      <ul class="col-list" data-t="${I.n}">${I.order.map((k, i, all) => { const j = S.add.findIndex(a => rcolAddName(a, v) === k), mv = (d, sign, word) => `<button data-act="col-mv" data-t="${I.n}" data-k="${esc(k)}" data-d="${d}" ${all[i + d] === undefined ? "disabled" : ""} aria-label="Move ${esc(k)} ${word}" title="Move ${word}">${sign}</button>`;
+        return `<li draggable="true" data-t="${I.n}" data-k="${esc(k)}">${mv(-1, "‹", "left")}${j < 0 ? `<label><input type="checkbox" data-col-t="${I.n}" value="${esc(k)}" ${S.hide.includes(k) ? "" : "checked"}> ${esc(k)}</label>` : `<span>${esc(k)}</span><button class="x" data-act="col-rm" data-t="${I.n}" data-i="${j}" aria-label="Remove the column ${esc(k)}" title="Remove this column">×</button>`}${mv(1, "›", "right")}</li>`; }).join("")}
+        ${S.add.map((a, i) => I.order.includes(rcolAddName(a, v)) ? "" : `<li><span class="hint">${esc(rcolAddName(a, v) || "Deleted field")} (not in this view)</span><button class="x" data-act="col-rm" data-t="${I.n}" data-i="${i}" aria-label="Remove this column" title="Remove this column">×</button></li>`).join("")}</ul>
       ${per.length || I.fields.length || I.nums.length ? `<div class="row" style="align-items:end"><label>Add a column<select data-col-add="what" data-t="${I.n}"><option value="">Choose what to add</option>
         ${per.length ? `<optgroup label="Other dates">${per.map(p => o("per:" + p, rcolAddName({k:"per", v:p}, v), what)).join("")}</optgroup>` : ""}
         ${I.fields.length ? `<optgroup label="Details">${I.fields.map(([k, n]) => o("f:" + k, n, what)).join("")}</optgroup>` : ""}
@@ -160,13 +187,29 @@ function rcolPanel(v, info){
       ${f.msg ? `<p class="msg bad" style="margin:0">${esc(f.msg)}</p>` : ""}</div>`;
   };
   return `<section class="panel stack" id="col-panel"><div class="ent-head"><h2>Columns</h2><div class="row">${rcolChanged(v) ? `<button class="btn" data-act="col-reset">Back to the usual columns</button>` : ""}<button class="btn primary" data-act="col-open">Done</button></div></div>
-    <p class="hint" style="margin:0">Untick a column to remove it. ${rcolSv(v) ? "Choose Update above the report to keep these columns in this custom report." : `This browser remembers your columns for this report.${svCan(v) ? " Save as custom report keeps a version of its own." : ""}`}</p>
+    <p class="hint" style="margin:0">Untick a column to remove it. Drag a column, or use its arrows, to move it. ${rcolSv(v) ? "Choose Update above the report to keep these columns in this custom report." : `This browser remembers your columns for this report.${svCan(v) ? " Save as custom report keeps a version of its own." : ""}`}</p>
     ${info.length ? info.map(one).join("<hr>") : `<p class="hint" style="margin:0">There’s no table to change yet. Choose dates or filters with something in them.</p>`}</section>`;
 }
 const rcolEdit = (t, fn) => { const v = ui.view, spec = JSON.parse(JSON.stringify(rcolGet(v))), S = spec[t] = rcolOf(spec, t); fn(S); rcolPut(v, spec); render(); };
 X.act["col-open"] = () => { ui.colOpen = ui.colOpen === ui.view ? "" : ui.view; ui.colAdd = {}; render(); const p = $("#col-panel"); if (p) p.scrollIntoView({block:"nearest"}); };
 X.act["col-reset"] = () => { rcolPut(ui.view, {}); ui.colAdd = {}; render(); };
 X.act["col-rm"] = b => rcolEdit("t" + b.dataset.t, S => { S.add.splice(+b.dataset.i, 1); });
+// Moves a column one place, or (dropped on another) to that one's place.
+function rcolMoveTo(n, key, to){
+  const I = ((ui.colInfo || {}).info || [])[+n]; if (!I) return;
+  const list = [...I.order], i = list.indexOf(key); if (i < 0 || to < 0 || to >= list.length || to === i) return;
+  list.splice(i, 1); list.splice(to, 0, key); rcolEdit("t" + n, S => { S.order = list; });
+}
+X.act["col-mv"] = b => {
+  const {t, k, d} = b.dataset, I = ui.colInfo.info[+t]; rcolMoveTo(t, k, I.order.indexOf(k) + +d);
+  const same = [...document.querySelectorAll('#col-panel [data-act="col-mv"]')].filter(x => x.dataset.t === t && x.dataset.k === k), f = same.find(x => x.dataset.d === d && !x.disabled) || same.find(x => !x.disabled); if (f) f.focus({preventScroll:true});
+};
+let rcolDrag = null;
+const rcolLi = e => e.target.closest && e.target.closest(".col-list li[data-k]");
+document.addEventListener("dragstart", e => { const li = rcolLi(e); if (!li) return; rcolDrag = {t:li.dataset.t, k:li.dataset.k}; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", li.dataset.k); li.classList.add("drag"); });
+document.addEventListener("dragover", e => { const li = rcolDrag && rcolLi(e); document.querySelectorAll(".col-list li.over").forEach(x => { if (x !== li) x.classList.remove("over"); }); if (li && li.dataset.t === rcolDrag.t){ e.preventDefault(); if (li.dataset.k !== rcolDrag.k) li.classList.add("over"); } });
+document.addEventListener("drop", e => { const li = rcolDrag && rcolLi(e); if (!li || li.dataset.t !== rcolDrag.t) return; e.preventDefault(); const d = rcolDrag; rcolDrag = null; rcolMoveTo(d.t, d.k, ui.colInfo.info[+d.t].order.indexOf(li.dataset.k)); });
+document.addEventListener("dragend", () => { rcolDrag = null; document.querySelectorAll(".col-list li").forEach(x => x.classList.remove("drag", "over")); });
 X.act["col-add"] = b => {
   const n = b.dataset.t, F = (ui.colAdd ||= {}), f = F[n] ||= {}, i = (f.what || "").indexOf(":"), k = (f.what || "").slice(0, i), v = (f.what || "").slice(i + 1);
   const bad = m => { f.msg = m; render(); };

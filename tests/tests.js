@@ -2147,6 +2147,10 @@
       ok(b, "an invoice or bill is listed"); eq(b.closest("tr").lastElementChild.textContent, books.entries.find(e => e.id === b.dataset.id).inv.no, "with its number");
       let file = null; saveFile = async (n, blob) => { file = {n, text:await blob.text()}; return "ok"; };
       await glCsv(); const h = file.text.replace(/^\uFEFF/, "").split("\r\n")[0]; ok(!/Location/.test(h) && /Document no\./.test(h), "the download has the same columns: " + h);
+      const o0 = heads(); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); eq(heads(), ["Date", "Entry", "Description", "Name", "Department", "Balance", "Debit", "Credit", "Document no."], "Balance moves two places left"); ok(wide(), "lined up after moving");
+      const cbRow = document.querySelector("#main table.gl tr.cb"), glI = heads().indexOf("Balance"), a0 = acctById((books.accounts.find(a => cbRow.parentElement.textContent.trim().startsWith(a.code + " ")) || {}).id); eq(rcolTx(rcolCell(cbRow, glI)), rcolTx(Object.assign(document.createElement("i"), {innerHTML:money(nat(a0, balancesAt(TODAY)[a0.id] || 0), false)})), "the closing balance is under Balance");
+      rcolMoveTo("0", "Document no.", 0); eq(heads()[0], "Document no.", "an added column can go first"); ok(wide(), "spanning rows split"); tick("Location", true); eq(heads().indexOf("Location"), heads().indexOf("Name") + 1, "a column put back returns to its place"); tick("Location", false);
+      await glCsv(); ok(/^\uFEFF?"?Document no/.test(file.text), "the download follows the order");
       ui.colsMem = {}; reportDefaults(); show("general-ledger"); ok(!heads().includes("Location"), "remembered next time");
       // Kept in a custom report, while the usual one goes back
       ui.svNew = {view:"general-ledger", name:"Column test"}; svSave(); const sv = books.savedViews.find(s => s.name === "Column test"); eq(sv.st.cols.t0.hide, ["Location"], "saved with the custom report");
@@ -2166,8 +2170,8 @@
       for (const v of Object.keys(VIEWS).filter(rcolCan)){
         ui.colOpen = v; show(v); if (!document.querySelector('#main [data-act="col-open"]') || !document.getElementById("col-panel")){ bad.push(v + ": no Columns"); continue; }
         const I = ui.colInfo.info[0]; if (!I) continue; const names = I.cols.filter((k, i) => k && !(I.first && !i)), n0 = heads().length; if (names.length < 2) continue;
-        rcolPut(v, {t0:{hide:[names[0]], add:I.nums.length ? [{k:"c", v:"share", a:I.nums[0]}] : []}}); render();
-        if (heads().length !== n0 - 1 + (I.nums.length ? 1 : 0) || !wide()) bad.push(`${v}: ${heads().join("|")}`); rcolPut(v, {});
+        rcolPut(v, {t0:{hide:[names[0]], add:I.nums.length ? [{k:"c", v:"share", a:I.nums[0]}] : [], order:[...names].reverse()}}); render();
+        if (heads().length !== n0 - 1 + (I.nums.length ? 1 : 0) || !wide() || heads().filter(h => names.includes(h)).join() !== names.slice(1).reverse().join()) bad.push(`${v}: ${heads().join("|")}`); rcolPut(v, {});
       }
       eq(bad, [], "reports that don't line up");
     } finally { saveFile = saveWas; for (const v of Object.keys(VIEWS)) if (rcolCan(v)) rcolPut(v, {}); localStorage.removeItem(rcolKey()); ui.colsMem = {}; ui.colOpen = ""; ui.svCur = sv0; if (keepSv) books.savedViews = keepSv.filter(s => s.name !== "Column test"); else delete books.savedViews; reportDefaults(); persist(); show("home"); }
