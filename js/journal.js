@@ -246,7 +246,7 @@ function saveDraft(){
     if (l.m) out.m = l.m;
     if (sub && l.inv && sub !== d.type) out.inv = l.inv;
     if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
-    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt", "pap", "paq", "pad"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
     return out;
   }).filter(l => l.d || l.c || l.auto || l.item);
   const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
@@ -301,7 +301,7 @@ function jOpen(){
 }
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
-    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx","lot","lots","sol","pol","sn","bin","pvg","ppv","rpol","rq","tq","rg","rt"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx","lot","lots","sol","pol","sn","bin","pvg","ppv","rpol","rq","tq","rg","rt","pap","paq","pad"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
   if (e.po) d.po = e.po;

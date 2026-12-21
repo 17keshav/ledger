@@ -1702,6 +1702,47 @@
     for (const t of ["to", "grni", "transit", "hist"]){ S.tab = t; show("receiving"); ok(/RCV-|PO-RCV1|Nothing/.test(mainText()), "the " + t + " tab"); }
     S.tab = "to"; S.msg = ""; sound("receiving");
   });
+  test("price differences on received goods go onto the stock still on hand when over the tolerance", () => {
+    const Df = invDefaults(), v = vendor(), loc = state.item.loc, dept = dept0(), T = n => addDays(TODAY, n);
+    delete books.paTol;
+    const x = {id:"i" + uid(), code:"TEST-PA", name:"Adjusted cup", cat:"Test goods", coll:"Test line", desc:"Cup for price adjustments", lic:"non", wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(x);
+    const po = no => { const o = {id:"po" + uid(), kind:"po", no, party:v.id, date:T(-20), due:"", memo:"", loc, dept, lines:[{id:"l1", item:x.id, desc:x.name, q:10, p:500}], status:"open", rcv:true}; orders().push(o); persist(); return o; };
+    const rcv = (o, date) => { rvOpen(o.id); const S = rvSt(); S.form.date = date; rvSave(); ok(!S.bad, S.msg); };
+    const bill = (o, no, date, p) => { ordConvert(o.id); const D = ui.doc; D.no = no; D.date = date; D.lines[0].p = p; const m = poMatch(D); if (m && m.diffs.length) D.matchOk = m.sig; eq(docCheck(D).msg, "", no); docSave(); ui.doc = null; return books.entries.find(e => e.inv && e.inv.no === no); };
+    const st = () => stockSums().get(x.id + "|" + loc) || {q:0, v:0}, cogsOf = e => e.lines.filter(l => l.item === x.id && l.auto === "cogs").reduce((t, l) => t + l.d - l.c, 0);
+    // 10 received at 5.00, 4 sold, then billed at 6.00: 10.00 more, over 5.00 and 1%.
+    const o1 = po("PO-PA1"); rcv(o1, T(-15));
+    const s1 = invFor("ar", "TEST-PA", 4, "10", T(-14)); ok(s1.e, s1.msg); eq(cogsOf(s1.e), 2000, "4 sold at 5.00");
+    const b1 = bill(o1, "PA-BILL-1", T(-12), "6.00"), pa = b1.lines.find(l => l.auto === "pa"), pac = b1.lines.find(l => l.auto === "pac");
+    ok(pa && pac && !b1.lines.some(l => l.a === cmVarAcct().id), "the bill posts a price adjustment, not a variance");
+    eq([pa.d, pac.d, b1.lines.find(l => l.rq).d], [600, 400, 5000], "6.00 onto the 6 on hand, 4.00 to cost of sales for the 4 sold, 50.00 clears Goods received not billed");
+    eq(b1.lines.filter(l => subOf(l.a) === "ap").reduce((t, l) => t + l.c - l.d, 0), 6000, "owed 60.00");
+    eq([st().q, Math.round(st().v)], [6, 3600], "6 on hand worth 36.00");
+    eq(docViewData(b1.id).lines.map(l => l.amt), [6000], "the bill shows what the vendor charged");
+    eq(docFromEntry(b1).lines.filter(l => l.t).map(l => [l.q, l.p]), [["10", "6.00"]], "editing the bill keeps its price");
+    const s2 = invFor("ar", "TEST-PA", 6, "10", T(-10)); ok(s2.e, s2.msg); eq(cogsOf(s2.e), 3600, "the other 6 sell at 6.00");
+    eq([st().q, Math.round(st().v)], [0, 0], "nothing left");
+    const L = invlData; invlState().from = T(-30); invlState().to = TODAY; invlState().q = "TEST-PA";
+    const r = L().rows.find(y => y.x.id === x.id); ok(r && r.moves.some(m => m.kind === "Price adjustment" && m.v === 600), "the inventory ledger lists the price adjustment"); eq(Math.round(r.cv), 0, "and closes at nothing");
+    invlState().q = "";
+    // Under the tolerance: 0.20 goes to Purchase price variance.
+    const o2 = po("PO-PA2"); rcv(o2, T(-9)); const b2 = bill(o2, "PA-BILL-2", T(-8), "5.02");
+    ok(!b2.lines.some(l => l.auto === "pa"), "a small difference adjusted stock");
+    eq(b2.lines.filter(l => l.a === cmVarAcct().id).reduce((t, l) => t + l.d - l.c, 0), 20, "0.20 to Purchase price variance");
+    eq([st().q, Math.round(st().v)], [10, 5000], "10 on hand at 5.00");
+    // Billed with a date before the goods arrived: the whole difference waits for them.
+    const o3 = po("PO-PA3"); rcv(o3, T(-2)); const b3 = bill(o3, "PA-BILL-3", T(-4), "5.60");
+    eq([b3.lines.find(l => l.auto === "pa").d, b3.lines.find(l => l.auto === "pac").d], [600, 0], "all 6.00 onto stock");
+    eq([st().q, Math.round(st().v)], [20, 10600], "20 on hand worth 106.00");
+    // The tolerance: zero spreads every difference; the setting is on Cost methods.
+    show("costing"); ok(/Price differences on received goods/.test(mainText()), "the tolerance on Cost methods");
+    const inp = document.querySelector('[data-pa-tol="amt"]'); inp.value = "0"; inp.dispatchEvent(new Event("change", {bubbles:true}));
+    const inp2 = document.querySelector('[data-pa-tol="pct"]'); inp2.value = "0"; inp2.dispatchEvent(new Event("change", {bubbles:true}));
+    eq(books.paTol, {amt:0, pct:0}, "the tolerance saved"); ok(paOver(1, 100000), "zero spreads a 0.01 difference");
+    delete books.paTol; persist(); ok(!paOver(500, 1000) && paOver(501, 1000) && !paOver(900, 100000), "the default: over 5.00 and over 1%");
+    eq(badChecks(), [], "serious problems"); sound("costing");
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

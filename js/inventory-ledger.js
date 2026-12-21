@@ -2,7 +2,7 @@
 /* ---------- Inventory ledger (Reports) ----------
    For each item: the quantity and FIFO value on hand before the start date, every stock movement in the dates (purchases, sales at
    cost, returns, transfers, counts, opening stock), and a running quantity and value, ending at what's on hand on the end date.
-   Movements are the lines with an item and a quantity, so the closing value equals stockSums() and the inventory accounts.
+   Movements are the lines with an item and a quantity, plus price adjustments (value only), so the closing value equals stockSums() and the inventory accounts.
    ui.invl: {from, to, loc ("" = all), cat ("" = all), q (search), shown (rows on screen)}. */
 const invlState = () => ui.invl || (ui.invl = {from:fiscalYearOf(TODAY).start, to:TODAY, loc:"", cat:"", q:"", shown:1000});
 const INVL_KIND = {"Cost of sale":"Sale"};
@@ -15,16 +15,16 @@ function invlData(){
     if (e.date < from) continue;
     if (e.date > to) break;
     for (const l of e.lines){
-      if (!l.item || !l.qty || !want.has(l.item) || (S.loc && l.loc !== S.loc)) continue;
+      if (!stkLine(l) || !want.has(l.item) || (S.loc && l.loc !== S.loc)) continue;
       const p = l.p || (e.lines.find(k => k.p) || {}).p, party = p ? (partyById(p) || {}).name : "";
-      rows.get(l.item).moves.push({e, l, kind:INVL_KIND[invKind(e, l)] || invKind(e, l), details:(t => [party && !t.includes(party) ? party : "", t].filter(Boolean).join(" · "))(l.m || e.memo || ""), q:l.qty, v:l.d - l.c});
+      rows.get(l.item).moves.push({e, l, kind:INVL_KIND[invKind(e, l)] || invKind(e, l), details:(t => [party && !t.includes(party) ? party : "", t].filter(Boolean).join(" · "))(l.m || e.memo || ""), q:l.qty || 0, v:l.d - l.c});
     }
   }
   const out = [...rows.values()].filter(r => r.moves.length || Math.abs(r.oq) > 1e-9 || Math.abs(r.ov) >= 0.5).sort((a, b) => byCodeStr(a.x, b.x));
   const T = {ov:0, inV:0, outV:0, cv:0};
   for (const r of out){
     let q = r.oq, v = r.ov; r.inQ = 0; r.outQ = 0; r.inV = 0; r.outV = 0;
-    for (const m of r.moves){ q += m.q; v += m.v; m.bq = q; m.bv = v; if (m.q > 0){ r.inQ += m.q; r.inV += m.v; } else { r.outQ -= m.q; r.outV -= m.v; } }
+    for (const m of r.moves){ q += m.q; v += m.v; m.bq = q; m.bv = v; if (m.q > 0 || (!m.q && m.v > 0)){ r.inQ += m.q; r.inV += m.v; } else { r.outQ -= m.q; r.outV -= m.v; } }
     r.cq = q; r.cv = v; T.ov += r.ov; T.inV += r.inV; T.outV += r.outV; T.cv += r.cv;
   }
   return {from, to, rows:out, T};

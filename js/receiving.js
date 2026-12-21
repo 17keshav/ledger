@@ -38,6 +38,10 @@ function rvStats(exceptId = ""){
 function rvRows(o, st = rvStats()){
   return o.lines.filter(l => l.item && l.id).map(l => { const key = soKey(o, l), s = st.get(key) || rvZ(); return {l, key, s, rec:rv4(s.R), left:rv4(l.q - s.R)}; });
 }
+// Tolerance for price differences on received goods (books.paTol {amt cents, pct}): a difference is spread onto stock only when it
+// is over both the amount and that percentage of the received value. Both zero spreads every difference.
+const paTol = () => ({amt:500, pct:1, ...(books.paTol || {})});
+const paOver = (diff, base) => { const T = paTol(); return Math.abs(diff) > T.amt && Math.abs(diff) > Math.abs(base) * T.pct / 100; };
 // The lines a bill's item row posts when it comes from a PO that is received separately.
 function rvBillLines(d, r, it, line){
   const o = rvPol(r.pol); if (!o) return cmBillLines(r, it, d.date, line);
@@ -47,7 +51,13 @@ function rvBillLines(d, r, it, line){
   if (qG > 0){
     const openV = s.RGV - s.BGV, vG = Math.abs(qG - openG) < 1e-9 ? openV : Math.round(qG * openV / openG), g = "p" + uid();
     out.push({a:rvGrni().id, d:vG, c:0, ...base, rq:qG, pvg:g});
-    if (aG !== vG) out.push({a:cmVarAcct().id, d:aG > vG ? aG - vG : 0, c:aG < vG ? vG - aG : 0, loc:line.loc, dept:line.dept, pvg:g, ppv:true, m:`Price variance, ${it.code}`});
+    const diff = aG - vG;
+    // FIFO and average-cost items: a difference over the tolerance goes onto the stock still on hand and cost of sales for the
+    // rest (revalueInventory splits it); smaller ones, and standard-cost items, go to Purchase price variance.
+    if (diff && cmOn(it, d.date).cm !== "std" && paOver(diff, vG)){
+      out.push({a:it.inv || invDefaults().inv, d:diff > 0 ? diff : 0, c:diff < 0 ? -diff : 0, loc:line.loc, dept:line.dept, item:r.item, auto:"pa", ag:g, pvg:g, ppv:true, pap:r.pol, paq:qG, pad:diff, m:`Price adjustment, ${it.code}`});
+      out.push({a:it.cogs || invDefaults().cogs, d:0, c:0, loc:line.loc, dept:line.dept, item:r.item, auto:"pac", ag:g, pvg:g, ppv:true, m:`Price adjustment on stock sold, ${it.code}`});
+    } else if (diff) out.push({a:cmVarAcct().id, d:diff > 0 ? diff : 0, c:diff < 0 ? -diff : 0, loc:line.loc, dept:line.dept, pvg:g, ppv:true, m:`Price variance, ${it.code}`});
   }
   if (qT > 0) out.push({a:rvTransit().id, d:aT, c:0, ...base, tq:qT});
   return out;
@@ -219,4 +229,22 @@ X.change.push(t => {
   if (t.hasAttribute("data-rv-date") && S.form){ S.form.date = t.value; return true; }
   if (t.dataset.rvRow && S.form){ (S.form.rows[t.dataset.rvRow] ||= {})[t.dataset.k] = t.value; return true; }
   return false;
+});
+/* ---------- Price differences on received goods: the tolerance (Inventory, Cost methods) ---------- */
+function paTolPanel(){
+  const T = paTol(), S = (ui.x ||= {}).paTol || {};
+  return `<section class="panel stack" id="pa-tol"><h2>Price differences on received goods</h2>
+    <p class="hint" style="margin:0">When a bill charges a different price from the purchase order for goods already received, the difference on FIFO and average-cost items goes onto the stock still on hand from that receipt, and to cost of sales for the units already sold. Differences no bigger than the amount or the percentage below go to Purchase price variance instead. Set both to 0 to spread every difference. Standard-cost items always use Purchase price variance.</p>
+    <div class="fields hdr" style="margin:0">
+      <label>Tolerance amount<input data-pa-tol="amt" inputmode="decimal" value="${esc(S.amt != null ? S.amt : centsToInput(T.amt))}"></label>
+      <label>Tolerance, % of the received value<input data-pa-tol="pct" inputmode="decimal" value="${esc(S.pct != null ? S.pct : String(T.pct))}"></label></div>
+    ${S.msg ? `<p class="msg ${S.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg)}</p>` : ""}
+    <p class="hint" style="margin:0">Bills saved from now on use these. Bills already saved keep how they were posted until they’re changed.</p></section>`;
+}
+X.change.push(t => {
+  const k = t.dataset.paTol; if (!k) return false;
+  const S = (ui.x ||= {}).paTol = {}, v = k === "amt" ? parseAmt(t.value) : parseFloat(String(t.value).replace(/,/g, ""));
+  if (isNaN(v) || v < 0){ S[k] = t.value; S.msg = k === "amt" ? "Enter the amount as a number, 0 or more." : "Enter the percentage as a number, 0 or more."; S.bad = true; render(); return true; }
+  books.paTol = {...paTol(), [k]:k === "amt" ? Math.round(v) : Math.round(v * 100) / 100};
+  S.msg = "Saved."; S.bad = false; persist(); render(); return true;
 });

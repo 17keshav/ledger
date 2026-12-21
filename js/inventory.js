@@ -57,9 +57,13 @@ function revalueInventory(){
   const layers = new Map(), last = new Map();
   const key = (i, l) => i + "|" + l;
   const pend = new Map();
+  // Price adjustments (bills on received goods, receiving.js): layers keep the PO line they were received on (src), rcvSeen and
+  // paBilled count what each PO line has received and billed so far, and padPend holds value for units billed before they arrive.
+  const rcvSeen = new Map(), paBilled = new Map(), padPend = new Map();
   // Each cost layer can carry a lot number (lot): stock bought on a bill line with a lot, or opening stock with one.
-  const push = (k, q, v, lot) => {
+  const push = (k, q, v, lot, src) => {
     const L = layers.get(k) || (layers.set(k, []), layers.get(k));
+    if (src && padPend.has(src)){ v += padPend.get(src); padPend.delete(src); }
     // Stock that went below zero is made good first. The gap between what the shortfall was costed at and what this
     // stock cost stays in the item's value, so the cost layers always add up to the books.
     while (q > 1e-9 && L.length && L[0].q < 0){
@@ -67,7 +71,7 @@ function revalueInventory(){
       if (Math.abs(L[0].q) < 1e-9){ v += L[0].v; L.shift(); }
     }
     if (pend.has(k)){ v += pend.get(k); pend.delete(k); }
-    if (q > 1e-9) L.push({q, v, lot:lot || ""});
+    if (q > 1e-9) L.push({q, v, lot:lot || "", ...(src ? {src} : {})});
     else if (Math.abs(v) > 1e-9){ const pos = L.find(x => x.q > 0); if (pos) pos.v += v; else pend.set(k, v); }
   };
   // took, when given, collects the lots the stock came from: [{n lot number ("" for none), q}].
@@ -104,17 +108,41 @@ function revalueInventory(){
   const lastOf = item => { const s = typeof cmOn === "function" ? cmOn(item, curDate) : null; return s && s.cm === "std" ? s.std : (last.get(item) || 0); };
   let changed = false;
   const setV = (l, d, c) => { d = Math.round(d); c = Math.round(c); if (l.d !== d || l.c !== c){ l.d = d; l.c = c; changed = true; } };
+  // A bill's price difference on received goods (auto "pa" on the inventory account, "pac" on cost of sales; pad = the
+  // difference, paq = units billed, pap = the PO line). The bill covers that PO line's units in the order they arrived, after
+  // those earlier bills covered, and FIFO sold the earliest first: its units still on hand at the bill's location (or not yet
+  // received) take their share onto the stock received on that line; the rest goes to cost of sales.
+  const paApply = (pa, pac) => {
+    const k = key(pa.item, pa.loc), pol = pa.pap, qG = pa.paq || 0, diff = pa.pad || 0;
+    if (!qG){ setV(pa, 0, 0); if (pac) setV(pac, diff > 0 ? diff : 0, diff < 0 ? -diff : 0); return; }
+    const L = layers.get(k) || [], tagged = L.filter(x => x.q > 0 && x.src === pol), onH = tagged.reduce((t, x) => t + x.q, 0);
+    const R = rcvSeen.get(pol) || 0, B0 = paBilled.get(pol) || 0, sold = Math.max(0, R - onH);
+    const soldMine = Math.min(qG, Math.max(0, Math.min(B0 + qG, sold) - B0)), future = Math.min(qG - soldMine, Math.max(0, B0 + qG - R));
+    const vInv = Math.round(diff * (qG - soldMine) / qG), vFut = Math.round(diff * future / qG), vNow = vInv - vFut, vCost = diff - vInv;
+    setV(pa, vInv > 0 ? vInv : 0, vInv < 0 ? -vInv : 0);
+    if (pac) setV(pac, vCost > 0 ? vCost : 0, vCost < 0 ? -vCost : 0);
+    if (vFut) padPend.set(pol, (padPend.get(pol) || 0) + vFut);
+    if (vNow){
+      if (onH > 1e-9) for (const x of tagged) x.v += vNow * x.q / onH;
+      else { const pos = L.find(x => x.q > 0); if (pos) pos.v += vNow; else pend.set(k, (pend.get(k) || 0) + vNow); }
+    }
+  };
   for (const {e} of order){
     curDate = e.date;
     const groups = new Map(); let auto = false;
+    const billed = [];
     for (const l of e.lines){
       if (!l.item) continue;
+      if (l.pol && l.rq && !l.ag) billed.push(l);
       if (l.ag){ auto = true; if (!groups.has(l.ag)) groups.set(l.ag, []); groups.get(l.ag).push(l); continue; }
-      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v, l.lot); last.set(l.item, unitCost(v, l.qty)); }
+      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v, l.lot, l.rpol); if (l.rpol) rcvSeen.set(l.rpol, (rcvSeen.get(l.rpol) || 0) + l.qty); last.set(l.item, unitCost(v, l.qty)); }
       else if (l.qty < 0){ const took = []; consume(key(l.item, l.loc), l.item, -l.qty, took); setLots(l, took); }
     }
-    if (!auto) continue;
+    const addBilled = () => { for (const l of billed) paBilled.set(l.pol, (paBilled.get(l.pol) || 0) + l.rq); };
+    if (!auto){ addBilled(); continue; }
     for (const g of groups.values()){
+      const pa = g.find(l => l.auto === "pa");
+      if (pa){ paApply(pa, g.find(l => l.auto === "pac")); continue; }
       // A build: every component leaves at FIFO cost and the finished item comes in at their total, plus labour and overhead.
       const bin = g.find(l => l.auto === "bin");
       if (bin){
@@ -141,6 +169,7 @@ function revalueInventory(){
         if (cg){ const sc = cg.src ? srcCost(cg.src, cg.item) : null, v = (sc != null ? sc : lastOf(cg.item)) * cg.rq; setV(cg, 0, v); if (ad) setV(ad, v, 0); }
       }
     }
+    addBilled();
     // Transfers: rebuild the intercompany lines from the new values.
     if (e.lines.some(l => l.auto === "out") && e.lines.some(l => l.auto === "in")){
       const before = JSON.stringify(e.lines.filter(l => l.auto === "ic"));
@@ -153,6 +182,8 @@ function revalueInventory(){
   return changed;
 }
 
+// Lines that change stock: a quantity in or out, or a price adjustment (auto "pa", value only).
+const stkLine = l => l.item && (l.qty || l.auto === "pa");
 // Quantity and value on hand by item and location, as of a date, straight from the journal lines.
 function stockSums(asOf = "9999-12-31", locFilter = "", exceptId = ""){
   const m = new Map();
@@ -160,9 +191,9 @@ function stockSums(asOf = "9999-12-31", locFilter = "", exceptId = ""){
     if (e.date > asOf) break;
     if (exceptId && e.id === exceptId) continue;
     for (const l of e.lines){
-      if (!l.item || !l.qty || (locFilter && l.loc !== locFilter)) continue;
+      if (!stkLine(l) || (locFilter && l.loc !== locFilter)) continue;
       const k = l.item + "|" + l.loc, s = m.get(k) || (m.set(k, {item:l.item, loc:l.loc, q:0, v:0}), m.get(k));
-      s.q += l.qty; s.v += l.d - l.c;
+      s.q += l.qty || 0; s.v += l.d - l.c;
     }
   }
   return m;
@@ -443,13 +474,13 @@ function invSalesView(){
   </section>`;
 }
 // What kind of movement an item line is (item history and the inventory ledger).
-const invKind = (e, l) => e.rcv ? "Received" : e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+const invKind = (e, l) => l.auto === "pa" ? "Price adjustment" : e.rcv ? "Received" : e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
   const by = stockByItem(), s = by.get(id) || {q:0, v:0, locs:[]};
   const hist = [];
-  for (const e of books.entries) for (const l of e.lines) if (l.item === id && (l.qty || l.sq)) hist.push({e, l});
+  for (const e of books.entries) for (const l of e.lines) if (l.item === id && (l.qty || l.sq || l.auto === "pa")) hist.push({e, l});
   const used = hist.length > 0;
   const kindOf = invKind;
   const D = invDefaults();
