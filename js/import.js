@@ -166,7 +166,7 @@ function dimFor(kind, code, name){
   const list = kind === "loc" ? books.locations : books.departments, other = kind === "loc" ? books.departments : books.locations;
   const ex = list.find(x => x.code === code);
   if (ex) return {id:ex.id};
-  if (!DIM_CODE.test(code)) return {bad:`${kind === "loc" ? "Location" : "Department"} code ${code} isn’t 3 digits`};
+  if (!dimCodeOk(kind, code)) return {bad:`${kind === "loc" ? "Location" : "Department"} code ${code} isn’t ${kind === "loc" ? 2 : 3} digits`};
   if (other.some(x => x.code === code)) return {bad:`Code ${code} belongs to a ${kind === "loc" ? "department" : "location"}`};
   return {key:code, code, name:(name || "").trim() || `${kind === "loc" ? "Location" : "Department"} ${code}`};
 }
@@ -356,7 +356,7 @@ function openImport(type){
 }
 // Template columns. A leading "*" marks a required column.
 function templateCols(type){
-  const dims = [["*Location code","Required. The location’s 3-digit code, such as 101. An unknown code adds a new location."],["*Location name","Required. The location’s name; it also names a new location."],
+  const dims = [["*Location code","Required. The location’s 2-digit code, such as 01. An unknown code adds a new location."],["*Location name","Required. The location’s name; it also names a new location."],
     ["*Department code","Required. The department’s 3-digit code, such as 201. An unknown code adds a new department."],["*Department name","Required. The department’s name; it also names a new department."]];
   const acct = [["*Account code","Required. The account’s 5-digit code, such as 61100. An unknown code can be added as a new account."],["*Account name","Required. The account’s name; it also names a new account."]];
   const y = YEAR;

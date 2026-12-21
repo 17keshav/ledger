@@ -62,7 +62,7 @@ function renderAccounts(){
       <p class="hint">Choose Edit on a row to change its code, name, category, header or tracking; each change saves as you make it, and Cancel puts the account back as it was. Codes are 5 digits. Header accounts group sub-accounts on the statements and show their total; they can’t be posted to. Set an account’s header to file it under one, or pick Make it a header account in that dropdown to turn an account with nothing posted to it into a header. In Tracking, give a current asset or liability a subledger to track it by customer or vendor, or mark it as an intercompany receivable or payable, and mark interest, tax, depreciation and amortization accounts so the profit and loss can add them back to show EBITDA. Accounts with transactions or sub-accounts can’t be deleted. Balances are as of today.</p>
       ${ui.accMsg ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.accMsg)}</p>` : ""}
       <div class="row" style="justify-content:flex-end;margin:0 0 6px"><span class="hint" style="margin-right:auto">Drag the edge of a column heading to make it wider or narrower.</span>${acctColsCustom() ? `<button class="linkish" data-act="acct-cols-reset">Reset column widths</button>` : ""}<button class="btn mini-btn" data-act="acct-full" aria-pressed="${accFull()}">${accFull() ? "Show side panels" : "Full-width table"}</button></div>
-      <div class="st-wrap"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
+      <div class="st-wrap accts-scroll scroll-keep" id="accts-scroll" tabindex="0" aria-label="Chart of accounts"><table class="accts rs" id="accts-table" style="width:${acctCols().reduce((x, w) => x + w, 0)}px"><colgroup>${acctCols().map(w => `<col style="width:${w}px">`).join("")}</colgroup>
         <thead><tr>${ACCT_COL_NAMES.map((n, i) => `<th${i === 5 ? ' class="amt"' : ""} title="${n}">${n}${i < ACCT_COL_NAMES.length - 1 ? `<button class="col-grip" data-grip="${i}" aria-label="Resize the ${n || "last"} column; use the left and right arrow keys" title="Drag to resize. Double-click to reset."></button>` : ""}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     </section>
     <div class="stack">
@@ -152,3 +152,12 @@ function addAccount(){
   books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {})}); persist(); render();
 }
 
+/* Boxes with their own scroll bar (.scroll-keep with an id, such as the chart of accounts list) keep their scroll position when
+   the page is drawn again after a change. */
+const scrollKeepRender = render;
+render = function(){
+  const keep = [...document.querySelectorAll(".scroll-keep[id]")].map(n => [n.id, n.scrollTop, n.scrollLeft]);
+  const r = scrollKeepRender.apply(this, arguments);
+  for (const [id, t, l] of keep){ const n = document.getElementById(id); if (n){ n.scrollTop = t; n.scrollLeft = l; } }
+  return r;
+};

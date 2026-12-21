@@ -17,22 +17,22 @@ function renderDims(kind){
   const word = isLoc ? "location" : "department", title = isLoc ? "Locations" : "Departments";
   const {st, fy} = dimStats(kind);
   const rows = [...list].sort(byCodeStr).map(x => { const s = st[x.id] || {lines:0, last:"", rev:0, ni:0}, on = rowEdOn(kind, x.id); return `${rowEdTr(kind, x.id)}
-      <td>${on ? `<input class="terms" data-dimcode="${kind}" data-id="${x.id}" value="${esc(x.code)}" inputmode="numeric" maxlength="3" aria-label="Code of ${esc(x.name)}">` : esc(x.code)}</td>
+      <td>${on ? `<input class="terms" data-dimcode="${kind}" data-id="${x.id}" value="${esc(x.code)}" inputmode="numeric" maxlength="${kind === "loc" ? 2 : 3}" aria-label="Code of ${esc(x.name)}">` : esc(x.code)}</td>
       <td>${on ? `<input class="nm" data-dim="${kind}" data-id="${x.id}" value="${esc(x.name)}" aria-label="Name of ${esc(x.name)}">` : esc(x.name)}</td>
       <td class="amt">${s.lines.toLocaleString()}</td><td>${s.last ? fmtDate(s.last, true) : "–"}</td>
       <td class="amt">${money(s.rev)}</td><td class="amt">${money(s.ni)}</td>
-      ${rowEdCell(kind, x.id, x.name, [s.lines || list.length === 1 || budUsesDim(x.id) ? "" : rmItem("deldim", x.id, "Delete", `data-kind="${kind}"`, "danger")])}</tr>`; }).join("");
+      ${rowEdCell(kind, x.id, x.name, [list.length === 1 ? "" : s.lines || budUsesDim(x.id) ? rmItem("row-ed", x.id, "Move and delete…", `data-k="${kind}"`, "danger") : rmItem("deldim", x.id, "Delete", `data-kind="${kind}"`, "danger")], "Edit", dimDelExtra(kind, x, s.lines))}</tr>${on ? dimMoveRow(kind, x, s.lines) : ""}`; }).join("");
   return `<div class="acc-grid">
     <section class="panel">
       <div class="ent-head"><h2>${title}</h2>${downloads ? `<div class="row"><button class="btn" data-act="dims-xlsx" data-kind="${kind}">Download (Excel)</button><button class="btn" data-act="dims-csv" data-kind="${kind}">Download CSV</button></div>` : ""}</div>
-      <p class="hint">Every journal line is tagged with a ${word}. Choose Edit on a row to change its code or name; Cancel puts it back as it was. Codes are 3 digits, and no two locations or departments can share one. ${title} that have been used, in entries or in a budget, can’t be deleted. Revenue and net income are for ${fy.label} to date.</p>
-      ${ui.dimMsg && ui.dimMsg.kind === kind ? `<p class="msg bad" style="margin:0 0 10px">${esc(ui.dimMsg.text)}</p>` : ""}
+      <p class="hint">Every journal line is tagged with a ${word}. Choose Edit on a row to change its code or name; Cancel puts it back as it was. ${isLoc ? "Codes are 2 digits, such as 03" : "Codes are 3 digits, such as 203"}, and no two can share one. To delete one that’s been used, in entries or in a budget, choose Edit and move what uses it to another ${word} first. Revenue and net income are for ${fy.label} to date.</p>
+      ${ui.dimMsg && ui.dimMsg.kind === kind ? `<p class="msg ${ui.dimMsg.ok ? "ok" : "bad"}" style="margin:0 0 10px">${esc(ui.dimMsg.text)}</p>` : ""}
       <div class="st-wrap"><table class="accts"><thead><tr><th>Code</th><th>Name</th><th class="amt">Lines</th><th>Last used</th><th class="amt">Revenue, ${fy.label}</th><th class="amt">Net income, ${fy.label}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>
     <div class="stack">
       <section class="panel stack">
         <h2>Add a ${word}</h2>
-        <label>Code, 3 digits<input id="ndc-${kind}" inputmode="numeric" maxlength="3" placeholder="Leave blank to number automatically"></label>
+        <label>Code, ${isLoc ? 2 : 3} digits<input id="ndc-${kind}" inputmode="numeric" maxlength="${isLoc ? 2 : 3}" placeholder="Leave blank to number automatically"></label>
         <label><span class="lbl">Name${REQ}</span><input id="nd-${kind}" placeholder="${isLoc ? "For example, Austin Café" : "For example, Research"}"></label>
         <div class="row"><button class="btn primary" data-act="adddim" data-kind="${kind}">Add ${word}</button></div>
       </section>
@@ -162,3 +162,59 @@ async function xlsxSave(filename, sheets){
   saveFile(filename, new Blob([out], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
 }
 
+/* ---------- Deleting a location or department ----------
+   One nothing uses is deleted straight away. One in use (journal lines, budgets) is deleted by moving everything that names it
+   to another one first (dimMoveDel): every reference in the books (entry lines and intercompany lines, budgets, employees,
+   orders, recurring schedules, fixed assets, bank rules, defaults and the rest) is pointed at the one kept, since ids are unique.
+   Entries whose locations changed get their intercompany lines rebuilt. Refused for entries in a closed period, and for people
+   who can't delete. The last location or department can't go. */
+function dimDelExtra(kind, x, lines){
+  const list = kind === "loc" ? books.locations : books.departments, word = kind === "loc" ? "location" : "department";
+  if (list.length === 1) return `<span class="hint" style="white-space:nowrap">The only ${word} can’t be deleted</span>`;
+  if (!lines && !budUsesDim(x.id)) return `<button class="btn mini-btn danger" data-act="deldim" data-kind="${kind}" data-id="${x.id}">Delete</button>`;
+  return "";
+}
+// Under the row being edited, for one in use: where to move what uses it, and Move and delete.
+function dimMoveRow(kind, x, lines){
+  const list = kind === "loc" ? books.locations : books.departments;
+  if (list.length === 1 || (!lines && !budUsesDim(x.id))) return "";
+  const to = ((ui.dimMv || {})[x.id]) || "";
+  return `<tr class="row-ed"><td colspan="7"><div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><span class="hint">To delete ${esc(x.name)}, move its ${lines ? plural(lines, "line", "lines") : "budget lines"} to</span><select data-dimmv="${x.id}" aria-label="Move what uses ${esc(x.name)} to"><option value="">Choose…</option>${[...list].filter(o => o.id !== x.id).sort(byCodeStr).map(o => `<option value="${o.id}" ${o.id === to ? "selected" : ""}>${esc(dimLabel(o))}</option>`).join("")}</select><button class="btn mini-btn danger" data-act="dim-mvdel" data-kind="${kind}" data-id="${x.id}">Move and delete</button></div></td></tr>`;
+}
+function dimMoveDel(kind, fromId, toId){
+  const list = kind === "loc" ? books.locations : books.departments, from = list.find(x => x.id === fromId), to = list.find(x => x.id === toId);
+  const fail = text => { ui.dimMsg = {kind, text}; render(); return false; };
+  if (!from) return false;
+  if (!to || to.id === from.id) return fail(`Choose the ${kind === "loc" ? "location" : "department"} to move ${from.name}’s lines to.`);
+  if (typeof rolePerm === "function" && !rolePerm("del")) return fail("Your role can’t delete. Ask the owner to do it.");
+  const uses = e => e.lines.some(l => l.loc === fromId || l.dept === fromId || l.icl === fromId);
+  const lockedE = books.lockDate ? books.entries.find(e => e.date <= books.lockDate && uses(e)) : null;
+  if (lockedE) return fail(`${from.name} is used in ${lockedE.no || "an entry"} on ${fmtDate(lockedE.date)}, in a closed period. Reopen the books to move it, or keep ${from.name}.`);
+  const touched = kind === "loc" ? books.entries.filter(uses) : [];
+  if (kind === "loc") books.locations = list.filter(x => x !== from); else books.departments = list.filter(x => x !== from);
+  // Point every reference at the one kept. Ids are unique random strings, so a value equal to the id is a reference to it.
+  const seen = new Set();
+  const walk = o => {
+    if (!o || typeof o !== "object" || seen.has(o)) return; seen.add(o);
+    if (Array.isArray(o)){ for (let i = 0; i < o.length; i++){ if (o[i] === fromId) o[i] = toId; else walk(o[i]); } return; }
+    for (const k of Object.keys(o)){
+      if (o[k] === fromId) o[k] = toId; else walk(o[k]);
+      if (k === fromId && !(toId in o)){ o[toId] = o[k]; delete o[k]; }
+    }
+  };
+  for (const k of Object.keys(books)) if (k !== "audit") walk(books[k]);
+  // Locations must balance on their own: rebuild the intercompany lines of entries that used the old location.
+  const rec = icAcct("rec"), pay = icAcct("pay");
+  for (const e of touched){
+    if (!e.lines.some(l => l.icl)) continue;
+    const autoIc = e.lines.some(l => l.auto === "ic"), rest = e.lines.filter(l => !l.icl), pairs = icPairs(rest);
+    const extra = pairs.length && rec && pay ? icLines(pairs, rec.id, pay.id).map(x => { const y = {...x, ...(autoIc ? {auto:"ic"} : {})}; for (const k of Object.keys(y)) if (y[k] === undefined) delete y[k]; return y; }) : [];
+    e.lines = [...rest, ...extra];
+  }
+  if (ui.loc === fromId) ui.loc = ""; if (ui.dept === fromId) ui.dept = "";
+  ui.rowEd = null; if (ui.dimMv) delete ui.dimMv[fromId];
+  ui.dimMsg = {kind, ok:true, text:`Moved everything from ${dimLabel(from)} to ${dimLabel(to)} and deleted ${from.name}.`};
+  persist(); render(); return true;
+}
+X.act["dim-mvdel"] = b => { const to = (ui.dimMv || {})[b.dataset.id]; if (!to) return dimMoveDel(b.dataset.kind, b.dataset.id, ""); if (!armed(b)) return; dimMoveDel(b.dataset.kind, b.dataset.id, to); };
+X.change.push(t => { if (!t.dataset.dimmv) return false; (ui.dimMv ||= {})[t.dataset.dimmv] = t.value; return true; });

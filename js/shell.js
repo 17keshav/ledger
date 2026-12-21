@@ -237,7 +237,7 @@ function addTopScrollbars(){
 }
 window.addEventListener("resize", addTopScrollbars);
 function welcome(){
-  const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"101 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});
+  const s = ui.setup || (ui.setup = {company:"", ...draftFromCal(null), locs:"01 Main location", depts:"201 Finance\n202 HR\n203 Operations\n204 Sales"});
   return `<section class="welcome">
     <h1>${books ? "Add a company" : "Set up your company"}</h1>
     <p>Name the company, choose its fiscal calendar, and list the locations and departments that every journal line will be tagged with. You can change any of this later under Settings, Company.</p>
@@ -248,7 +248,7 @@ function welcome(){
         <label>Locations, one per line<textarea data-s="locs" rows="4">${esc(s.locs)}</textarea></label>
         <label>Departments, one per line<textarea data-s="depts" rows="4">${esc(s.depts)}</textarea></label>
       </div>
-      <p class="hint" style="margin:0">Each gets a 3-digit code. Start a line with your own code, such as “101 Dallas Roastery”, or leave it out to number them automatically: locations from 101, departments from 201.</p>
+      <p class="hint" style="margin:0">Locations get a 2-digit code and departments a 3-digit one. Start a line with your own code, such as “01 Dallas Roastery” or “201 Finance”, or leave it out to number them automatically: locations from 01, departments from 201.</p>
       <div>
       </div>
       <p class="msg bad" id="setup-msg">${esc(s.msg || "")}</p>
@@ -259,14 +259,14 @@ function welcome(){
     ${ui.dbxWelcome || dbxState.err || dbxOn() ? `<div style="margin-top:12px">${dbxPanel()}</div>` : ""}` : ""}
   </section>`;
 }
-const parseDimLine = t => { const m = t.match(/^(\d{3})\s+(.+)$/); return m ? {code:m[1], name:m[2].trim()} : {code:"", name:t}; };
+const parseDimLine = t => { const m = t.match(/^(\d{2,3})\s+(.+)$/); return m ? {code:m[1], name:m[2].trim()} : {code:"", name:t}; };
 const splitLines = t => [...new Set(String(t || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean))];
 async function createCompany(thenImport){
   const s = ui.setup, locs = splitLines(s.locs), depts = splitLines(s.depts);
   const codes = [...locs, ...depts].map(parseDimLine).map(x => x.code).filter(Boolean);
   s.msg = !s.company.trim() ? "Enter the company name." : calProblem(s) || (!locs.length ? "Add at least one location." : !depts.length ? "Add at least one department." : new Set(codes).size !== codes.length ? "Two locations or departments share a code. Each code must be different." : "");
   if (s.msg){ render(); return; }
-  const nb = {v:8, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
+  const nb = {v:9, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
     locations:locs.map(parseDimLine).map(x => ({id:"l"+uid(), ...x})), departments:depts.map(parseDimLine).map(x => ({id:"d"+uid(), ...x})), categories:[], entries:[],
     ...(books && books.dateFormat ? {dateFormat:books.dateFormat} : {})};
   assignDimCodes(nb);

@@ -929,3 +929,7 @@ span.exb-row{cursor:default}
 .dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 8px}.dash-head h2{margin:0;font-size:1.05rem}
 .dash-none{margin:12px 0 0}.dash-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px}
 .dash-tiles{margin-bottom:4px}
+/* The chart of accounts list scrolls on its own, with its headings kept in view. */
+.accts-scroll{max-height:calc(100vh - 260px);min-height:320px;overflow:auto;overscroll-behavior:contain}
+#accts-scroll #accts-table thead th{position:sticky;top:0;background:var(--sheet);z-index:2}
+#accts-scroll #accts-table thead th:last-child{z-index:3}

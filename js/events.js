@@ -423,12 +423,12 @@ document.addEventListener("click", ev => {
     if (!name){ inp.focus(); return; }
     if (list.some(x => keyOf(x.name) === keyOf(name))){ ui.dimMsg = {kind:k, text:`${name} already exists.`}; render(); return; }
     const taken = new Set([...books.locations, ...books.departments].map(x => x.code));
-    if (code && !DIM_CODE.test(code)){ ui.dimMsg = {kind:k, text:"Codes are 3 digits, such as 103."}; render(); return; }
+    if (code && !dimCodeOk(k, code)){ ui.dimMsg = {kind:k, text:dimCodeMsg(k)}; render(); return; }
     if (code && taken.has(code)){ ui.dimMsg = {kind:k, text:`Code ${code} is already used.`}; render(); return; }
-    if (!code){ let n = k === "loc" ? 101 : 201; while (taken.has(String(n)) && n < 999) n++; code = String(n); }
+    if (!code){ if (k === "loc"){ let n = 1; while (taken.has(String(n).padStart(2, "0")) && n < 99) n++; code = String(n).padStart(2, "0"); } else { let n = 201; while (taken.has(String(n)) && n < 999) n++; code = String(n); } }
     list.push({id:(k === "loc" ? "l" : "d") + uid(), code, name}); persist(); render();
   }
-  else if (act === "deldim"){ if (!armed(b)) return; const k = b.dataset.kind; if (k === "loc") books.locations = books.locations.filter(x => x.id !== b.dataset.id); else books.departments = books.departments.filter(x => x.id !== b.dataset.id); if (ui.loc === b.dataset.id) ui.loc = ""; if (ui.dept === b.dataset.id) ui.dept = ""; persist(); render(); }
+  else if (act === "deldim"){ if (!armed(b)) return; const k = b.dataset.kind; if (k === "loc") books.locations = books.locations.filter(x => x.id !== b.dataset.id); else books.departments = books.departments.filter(x => x.id !== b.dataset.id); if (ui.loc === b.dataset.id) ui.loc = ""; if (ui.rowEd && ui.rowEd.id === b.dataset.id) ui.rowEd = null; if (ui.dept === b.dataset.id) ui.dept = ""; persist(); render(); }
   else if (act === "imp-open") openImport(b.dataset.type);
   else if (act === "imp-close"){ closeDlg("#import"); imp = null; }
   else if (act === "imp-paste"){ const ta = $("#imp-text"); if (!ta.value.trim()){ ta.focus(); return; } loadRows(parseDelimited(ta.value), "Pasted rows"); }
@@ -827,7 +827,7 @@ document.addEventListener("change", ev => {
     const list = t.dataset.dimcode === "loc" ? books.locations : books.departments, x = list.find(v => v.id === t.dataset.id); if (!x) return;
     const c = t.value.trim(), clash = [...books.locations, ...books.departments].some(v => v !== x && v.code === c);
     ui.dimMsg = null;
-    if (!DIM_CODE.test(c)) ui.dimMsg = {kind:t.dataset.dimcode, text:"Codes are 3 digits, such as 103."};
+    if (!dimCodeOk(t.dataset.dimcode, c)) ui.dimMsg = {kind:t.dataset.dimcode, text:dimCodeMsg(t.dataset.dimcode)};
     else if (clash) ui.dimMsg = {kind:t.dataset.dimcode, text:`Code ${c} is already used.`};
     else x.code = c;
     persist(); render(); return;

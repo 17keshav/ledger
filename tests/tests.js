@@ -1743,6 +1743,55 @@
     delete books.paTol; persist(); ok(!paOver(500, 1000) && paOver(501, 1000) && !paOver(900, 100000), "the default: over 5.00 and over 1%");
     eq(badChecks(), [], "serious problems"); sound("costing");
   });
+  test("location codes are 2 digits: older 3-digit codes keep their last two", () => {
+    ok(books.locations.every(l => /^\d{2}$/.test(l.code)), "a location code isn't 2 digits: " + books.locations.map(l => l.code).join(", "));
+    ok(books.departments.every(d => /^\d{3}$/.test(d.code)), "department codes stay 3 digits");
+    const b = structuredClone(books); b.v = 8;
+    b.locations = [{id:"x1", code:"101", name:"A"}, {id:"x2", code:"201", name:"B"}, {id:"x3", code:"100", name:"C"}, {id:"x4", code:"07", name:"D"}, {id:"x5", name:"E"}];
+    migrate(b);
+    eq(b.locations.map(l => l.code), ["01", "02", "03", "07", "04"], "101 becomes 01, a clash or 00 takes the next free code, 2-digit codes stay");
+    eq(b.v, 9, "the data version");
+    ok(dimCodeOk("loc", "05") && !dimCodeOk("loc", "105") && dimCodeOk("dept", "205") && !dimCodeOk("dept", "05"), "the code rules");
+    show("locations"); const inp = document.querySelector("#ndc-loc"); ok(inp && inp.maxLength === 2, "the new location code box takes 2 digits");
+    ok(/2 digits/.test(mainText()), "the page says location codes are 2 digits"); show("home");
+  });
+  test("a location or department in use is deleted by moving its lines to another", () => {
+    const L1 = [...books.locations].sort(byCodeStr)[0], D1 = [...books.departments].sort(byCodeStr)[0];
+    const exp = books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub), cash = bankAccounts()[0];
+    const tl = {id:"l" + uid(), code:"98", name:"Test closing site"}, td = {id:"d" + uid(), code:"298", name:"Test closing team"};
+    books.locations.push(tl); books.departments.push(td);
+    const base = [{a:exp.id, d:1234, c:0, loc:tl.id, dept:td.id}, {a:cash.id, d:0, c:1234, loc:L1.id, dept:D1.id}];
+    const e = {id:uid(), no:nextJeNo(), date:TODAY, memo:"Test dims", lines:[...base, ...icLines(icPairs(base), icAcct("rec").id, icAcct("pay").id)]};
+    ok(e.lines.some(l => l.icl), "intercompany lines between the two locations");
+    books.entries.push(e); sortEntries(books.entries);
+    books.budgets.push({id:"b" + uid(), name:"Test dim budget", fy:fiscalYearOf(TODAY).start, lines:[{a:exp.id, loc:tl.id, dept:td.id, m:Array(12).fill(100)}]});
+    persist();
+    // A closed period refuses.
+    const lock0 = books.lockDate; books.lockDate = TODAY; ok(!dimMoveDel("loc", tl.id, L1.id) && /closed period/.test(ui.dimMsg.text), "moved lines in a closed period");
+    books.lockDate = lock0; persist();
+    show("locations"); ui.rowEd = null; document.querySelector(`[data-act="row-ed"][data-id="${tl.id}"]`).click();
+    ok(document.querySelector(`[data-dimmv="${tl.id}"]`), "the edit row offers Move and delete");
+    ok(dimMoveDel("loc", tl.id, L1.id), ui.dimMsg && ui.dimMsg.text);
+    const e2 = books.entries.find(x => x.id === e.id);
+    ok(!locById(tl.id) && !JSON.stringify({...books, audit:[]}).includes(tl.id), "something still names the deleted location");
+    ok(!e2.lines.some(l => l.icl), "the intercompany lines went, both sides being one location now");
+    eq(e2.lines.reduce((t, l) => t + l.d - l.c, 0), 0, "the entry balances");
+    ok(dimMoveDel("dept", td.id, D1.id), ui.dimMsg && ui.dimMsg.text);
+    ok(!deptById(td.id) && e2.lines.every(l => l.dept === D1.id) && books.budgets.at(-1).lines[0].dept === D1.id, "the lines and the budget moved to the other department");
+    // One nothing uses goes straight away.
+    const tu = {id:"d" + uid(), code:"297", name:"Test unused team"}; books.departments.push(tu); persist(); show("departments");
+    document.querySelector(`[data-act="row-ed"][data-id="${tu.id}"]`).click();
+    const del = document.querySelector(`[data-act="deldim"][data-id="${tu.id}"]`); ok(del, "Delete on an unused department"); del.click(); document.querySelector(`[data-act="deldim"][data-id="${tu.id}"]`).click();
+    ok(!deptById(tu.id), "the unused department was deleted");
+    books.entries = books.entries.filter(x => x.id !== e.id); books.budgets = books.budgets.filter(b => b.name !== "Test dim budget"); ui.dimMsg = null; persist(); show("home");
+  });
+  test("the chart of accounts scrolls in its own box and keeps its place when redrawn", () => {
+    show("accounts"); const n = document.getElementById("accts-scroll"); ok(n, "no scroll box around the chart of accounts");
+    ok(getComputedStyle(n).overflowY === "auto", "the box doesn't scroll on its own");
+    if (n.scrollHeight > n.clientHeight + 50){ n.scrollTop = 40; render(); eq(document.getElementById("accts-scroll").scrollTop, 40, "the scroll position after a redraw"); }
+    eq(getComputedStyle(document.querySelector("#accts-table thead th")).position, "sticky", "the headings stay in view");
+    show("home");
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

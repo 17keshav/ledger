@@ -51,7 +51,10 @@ function guessEbitda(a){
   if (/interest/.test(n)) return "int";
   return "";
 }
-const ACCT_CODE = /^\d{5}$/, DIM_CODE = /^\d{3}$/;
+const ACCT_CODE = /^\d{5}$/, DIM_CODE = /^\d{3}$/, LOC_CODE = /^\d{2}$/;
+// Locations have 2-digit codes (01 to 99), departments 3-digit ones.
+const dimCodeOk = (kind, c) => (kind === "loc" ? LOC_CODE : DIM_CODE).test(c || "");
+const dimCodeMsg = kind => kind === "loc" ? "Location codes are 2 digits, such as 03." : "Department codes are 3 digits, such as 203.";
 const DEFAULT_ACCOUNTS = [
   ["h1000","1000","Cash and bank","asset-cash",0,0,1],
   ["a1000","1010","Cash at bank","asset-cash",0,"h1000"],
@@ -179,9 +182,9 @@ function sampleBooks(){
   for (const e of E){ const extra = icLines(icPairs(e.lines), "a1150", "a2050"); if (extra.length) e.lines.push(...extra); }
   const entries = sortEntries(E.filter(e => e.date <= TODAY));
   entries.forEach((e, i) => { e.no = `JE-${String(i+1).padStart(5,"0")}`; });
-  const b = {v:8, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
+  const b = {v:9, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
     accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties,
-    locations:[{id:L1, code:"101", name:"Dallas Roastery"},{id:L2, code:"102", name:"Fort Worth Café"}],
+    locations:[{id:L1, code:"01", name:"Dallas Roastery"},{id:L2, code:"02", name:"Fort Worth Café"}],
     departments:[{id:OPS, code:"201", name:"Operations"},{id:SAL, code:"202", name:"Sales"},{id:FIN, code:"203", name:"Finance"},{id:HR, code:"204", name:"HR"},{id:MKT, code:"205", name:"Marketing"}],
     categories:[],
     entries};
@@ -255,13 +258,24 @@ function migrate(b){
     for (const a of b.fixedAssets || []) if (!a.code) a.code = faNextCode(b.fixedAssets);
     b.v = 8;
   }
+  if (b.v < 9){
+    // Location codes went from 3 digits to 2 (101 becomes 01).
+    assignDimCodes(b);
+    b.v = 9;
+  }
   return b;
 }
 function withEbitda(list){ for (const a of list){ const r = guessEbitda(a); if (r) a.ebitda = r; } return list; }
 function assignDimCodes(b){
-  const taken = new Set([...b.locations, ...b.departments].map(x => x.code).filter(c => DIM_CODE.test(c || "")));
-  const give = (list, start) => { let n = start; for (const x of list) if (!DIM_CODE.test(x.code || "")){ while (taken.has(String(n))) n++; x.code = String(n); taken.add(x.code); } };
-  give(b.locations, 101); give(b.departments, 201);
+  // Locations: 2 digits, a 3-digit code keeping its last two (101 becomes 01) when free, else the next free from 01.
+  const lt = new Set(b.locations.map(x => x.code).filter(c => LOC_CODE.test(c || "")));
+  for (const x of b.locations) if (!LOC_CODE.test(x.code || "")){
+    const t = /^\d(\d\d)$/.exec(x.code || ""), c = t && t[1] !== "00" && !lt.has(t[1]) ? t[1] : null;
+    if (c){ x.code = c; lt.add(c); } else x.code = null;
+  }
+  for (const x of b.locations) if (!x.code){ let n = 1; while (lt.has(String(n).padStart(2, "0")) && n < 99) n++; x.code = String(n).padStart(2, "0"); lt.add(x.code); }
+  const taken = new Set(b.departments.map(x => x.code).filter(c => DIM_CODE.test(c || "")));
+  let n = 201; for (const x of b.departments) if (!DIM_CODE.test(x.code || "")){ while (taken.has(String(n))) n++; x.code = String(n); taken.add(x.code); }
 }
 const sortEntries = arr => arr.sort((a,b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 const validBooks = b => b && Array.isArray(b.accounts) && Array.isArray(b.entries) && typeof b.company === "string";

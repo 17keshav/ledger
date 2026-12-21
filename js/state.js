@@ -108,7 +108,7 @@ const REPORT_DESC = {
   "audit-log":"Every entry added, changed or deleted, and who closed or reopened the books.",
   "versions":"Copies of the books kept in this browser, to compare with now or restore.",
   "accounts":"The chart of accounts and account categories.",
-  "locations":"Locations, each with a 3-digit code; entries balance by location.",
+  "locations":"Locations, each with a 2-digit code; entries balance by location.",
   "departments":"Departments, each with a 3-digit code.",
   "calendar":"The fiscal calendar, and closing the books through a date.",
   "budgets":"Budgets by account and fiscal period, typed in, copied from actuals or uploaded.",
