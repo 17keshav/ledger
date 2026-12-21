@@ -231,7 +231,7 @@ function renderPL(){
      + R.line("Add back depreciation and amortization", DA, dA.length ? dk(ids(dA.map(a => ({a}))), F, T, "Depreciation and amortization") : null, true)
      + R.key("EBITDA", EB, pct(EB, Rv), dk(ebIds, F, T, "EBITDA"));
   if (!iA.length && !tA.length && !dA.length) b += `<tr class="line empty"><td colspan="${span()}">No accounts are marked as interest, taxes or depreciation yet. Mark them in the Tracking column on the Accounts tab.</td></tr>`;
-  const budFoot = ui.cmp === "bud" ? (budForReport() ? budNote(budForReport()) : `<div class="st-foot"><span class="dot"></span>There are no budgets yet. Create one under Settings, Budgets.</div>`) : "";
+  const budFoot = ui.cmp === "bud" ? (budForReport() ? budNote(budForReport()) : `<div class="st-foot"><span class="dot"></span>There are no budgets yet. Create one under Budgets.</div>`) : "";
   return sheet("Profit and loss statement", periodText() + (RC.summary ? "<br>Summary: accounts are rolled up into their header accounts" : ""), b, RC.summary ? `<div class="st-foot"><span class="dot"></span>Select a line to see the accounts and activity behind it, or switch to Detail to list every account.</div>` : drillHint) + budFoot;
 }
 function renderBS(){

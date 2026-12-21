@@ -1702,6 +1702,19 @@
     for (const t of ["to", "grni", "transit", "hist"]){ S.tab = t; show("receiving"); ok(/RCV-|PO-RCV1|Nothing/.test(mainText()), "the " + t + " tab"); }
     S.tab = "to"; S.msg = ""; sound("receiving");
   });
+  test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
+    show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
+    side.click(); await until(() => ui.view === "budgets-home", 3000);
+    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["budget-scenarios", "budgets", "profit-and-loss:budget"], "its cards");
+    for (const v of ["budgets", "budget-scenarios"]){
+      show(v); ok(document.querySelector("#main .page-crumb") && document.querySelector("#main .page-crumb").dataset.view === "budgets-home", `${v}: no link back to Budgets`);
+      ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home").getAttribute("aria-current") === "page", `${v}: Budgets not marked`);
+    }
+    show("budgets-home"); document.querySelector('#main .rep-open[data-view="profit-and-loss:budget"]').click(); await until(() => ui.view === "profit-and-loss", 3000);
+    eq(ui.cmp, "bud", "Budget vs actual opens the P&L compared with the budget");
+    ok(!TAB_MENUS.find(m => m.id === "settings").views.includes("budgets"), "Budgets is still under Settings");
+    ok(isReport("budget-scenarios"), "budget scenarios still open like a report"); reportDefaults(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

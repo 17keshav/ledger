@@ -111,7 +111,7 @@ function renderSavedReports(){
   const rows = shown.map(s => `${rowEdTr("svr", s.id)}<td class="l">${rowEdOn("svr", s.id) ? `<input class="nm" data-svr="name" data-id="${s.id}" value="${esc(s.name)}" aria-label="Name of the custom report ${esc(s.name)}">` : `<b>${esc(s.name)}</b>`}</td>
       <td class="l">${esc(VIEWS[s.view])}</td><td class="l">${esc(svDescribe(s))}</td><td>${s.at ? fmtDate(s.at, true) : "–"}</td>
       ${rowEdOn("svr", s.id) ? rowEdCell("svr", s.id, s.name) : `<td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn primary" data-act="sv-open" data-id="${s.id}">Open</button>`, [rmItem("row-ed", s.id, "Rename", `data-k="svr"`), ...svExports(s.view).map((x, i) => rmItem("sv-exp", s.id, `Export to ${x[0]}`, `data-i="${i}"`)), rmItem("svr-del", s.id, "Delete", "", "danger")], `More actions for ${s.name}`)}</td>`}</tr>`).join("");
-  const can = [...TAB_MENUS.find(m => m.id === "reports").views, "royalty-report"].filter(svCan);
+  const can = [...TAB_MENUS.find(m => m.id === "reports").views, "royalty-report", "budget-scenarios"].filter(svCan);
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
     <section class="panel stack">
       <div class="ent-head"><h2>Custom reports <span class="hint">(${list.length})</span></h2></div>
