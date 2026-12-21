@@ -214,6 +214,7 @@ function render(){
   if (ui.wfNote){ const ph = main.querySelector(".page-head"), h = `<p class="msg bad" style="margin:0 0 12px">${esc(ui.wfNote)}</p>`; if (ph) ph.insertAdjacentHTML("afterend", h); else main.insertAdjacentHTML("afterbegin", h); ui.wfNote = ""; }
   const conf = dbxBanner(); if (conf){ const ph = main.querySelector(".page-head"); if (ph) ph.insertAdjacentHTML("afterend", conf); else main.insertAdjacentHTML("afterbegin", conf); }
   if (v === "inventory") invFolds(main);
+  if (v === "setup") setupFolds(main);
   clipHints(main, v);
   if (v === "journal") updateTotals();
   if (v === "budgets") budRefresh();

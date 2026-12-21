@@ -1878,6 +1878,50 @@
     ui.folds = {};
   });
 
+  test("on locations and departments, Add and Reporting fold and sit above the list", () => {
+    for (const [v, kind] of [["locations", "loc"], ["departments", "dept"]]){
+      ui.folds = {}; ui.rowEd = null; show(v);
+      const add = document.querySelector(`details.fold[data-fold="dim-add-${kind}"]`), rep = document.querySelector(`details.fold[data-fold="dim-rep-${kind}"]`), tbl = document.querySelector(`#dims-scroll-${kind} table`);
+      ok(add && rep && tbl, v + ": both folds and the table are drawn");
+      ok(!add.open && !rep.open, v + ": both start folded");
+      ok(add.compareDocumentPosition(tbl) & Node.DOCUMENT_POSITION_FOLLOWING, v + ": Add comes before the list");
+      ok(rep.compareDocumentPosition(tbl) & Node.DOCUMENT_POSITION_FOLLOWING, v + ": Reporting comes before the list");
+      ok(add.querySelector(`#nd-${kind}`) && rep.querySelector('[data-act="cmp-go"]'), v + ": the form and buttons are inside the folds");
+      add.querySelector("summary").click(); render();
+      ok(document.querySelector(`details.fold[data-fold="dim-add-${kind}"]`).open, v + ": opened by hand, it stays open after a redraw");
+    }
+    ui.folds = {};
+  });
+
+  test("on the calendar settings, the three boxes fold and sit above the calendar", () => {
+    ui.folds = {}; ui.lockMsg = null; ui.calDraft = null; show("calendar");
+    const keys = ["cal-set", "cal-lock", "cal-years"], f = keys.map(k => document.querySelector(`details.fold[data-fold="${k}"]`));
+    const cal = document.querySelector(".weeks");
+    ok(f.every(Boolean) && cal, "the three folds and the calendar are drawn");
+    ok(f.every(d => !d.open), "all start folded");
+    ok(f.every(d => d.compareDocumentPosition(cal) & Node.DOCUMENT_POSITION_FOLLOWING), "they come before the calendar");
+    ok(f[0].querySelector('[data-act="cal-save"]') && f[1].querySelector('[data-act="lock-set"]') && f[2].querySelector(".fy-table"), "each holds its own content");
+    f[2].querySelector("summary").click(); render();
+    ok(document.querySelector('details.fold[data-fold="cal-years"]').open, "opened by hand, it stays open after a redraw");
+    ui.lockMsg = {text:"x"}; render();
+    ok(document.querySelector('details.fold[data-fold="cal-lock"]').open, "Close the books opens to show its message");
+    ui.lockMsg = null; ui.folds = {};
+  });
+
+  test("on the Company settings, every box folds under its heading", () => {
+    ui.folds = {}; ui.restore = null; ui.brandMsg = null; ui.rowEd = null; show("setup");
+    const f = [...document.querySelectorAll("#main section.panel > details.fold")];
+    const names = f.map(d => d.querySelector("summary h2").textContent.trim());
+    ok(["Company details", "Appearance", "Invoice styling", "Custom fields", "Your data", "Backup and restore", "Dropbox sync", "Companies", "Other settings"].every(n => names.includes(n)), "every box folds: " + names.join(", "));
+    ok(f.every(d => !d.open), "all start folded");
+    ok(document.querySelector('details.fold[data-fold="set:company details"] [data-company]'), "the company name is inside its fold");
+    document.querySelector('details.fold[data-fold="set:appearance"] > summary').click(); render();
+    ok(document.querySelector('details.fold[data-fold="set:appearance"]').open, "opened by hand, it stays open after a redraw");
+    ui.restore = {error:"Not a backup file."}; render();
+    ok(document.querySelector('details.fold[data-fold="set:backup and restore"]').open, "a box opens to show its message");
+    ui.restore = null; ui.folds = {};
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

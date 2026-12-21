@@ -22,26 +22,27 @@ function renderDims(kind){
       <td class="amt">${s.lines.toLocaleString()}</td><td>${s.last ? fmtDate(s.last, true) : "–"}</td>
       <td class="amt">${money(s.rev)}</td><td class="amt">${money(s.ni)}</td>
       ${rowEdCell(kind, x.id, x.name, [list.length === 1 ? "" : s.lines || budUsesDim(x.id) ? rmItem("row-ed", x.id, "Move and delete…", `data-k="${kind}"`, "danger") : rmItem("deldim", x.id, "Delete", `data-kind="${kind}"`, "danger")], "Edit", dimDelExtra(kind, x, s.lines))}</tr>${on ? dimMoveRow(kind, x, s.lines) : ""}`; }).join("");
-  return `<div class="acc-grid">
+  const fAdd = "dim-add-" + kind, fRep = "dim-rep-" + kind;
+  return `<div class="stack">
+    <div class="acc-top">
+      <section class="panel"><details class="fold" data-fold="${fAdd}" ${foldOpen(fAdd) ? "open" : ""}><summary><h2 style="display:inline">Add a ${word}</h2></summary>
+        <div class="stack" style="margin-top:10px">
+        <label>Code, ${isLoc ? 2 : 3} digits<input id="ndc-${kind}" inputmode="numeric" maxlength="${isLoc ? 2 : 3}" placeholder="Leave blank to number automatically"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="nd-${kind}" placeholder="${isLoc ? "For example, Austin Café" : "For example, Research"}"></label>
+        <div class="row"><button class="btn primary" data-act="adddim" data-kind="${kind}">Add ${word}</button></div>
+        </div></details></section>
+      <section class="panel"><details class="fold" data-fold="${fRep}" ${foldOpen(fRep) ? "open" : ""}><summary><h2 style="display:inline">Reporting</h2></summary>
+        <div class="stack" style="margin-top:10px">
+        <p class="hint" style="margin:0">Filter any statement to one ${word}, or compare all ${title.toLowerCase()} side by side.</p>
+        <div class="row"><button class="btn" data-act="cmp-go" data-v="${kind}" data-view="profit-and-loss">Compare profit and loss</button><button class="btn" data-act="cmp-go" data-v="${kind}" data-view="balance-sheet">Compare balance sheet</button></div>
+        </div></details></section>
+    </div>
     <section class="panel">
       <div class="ent-head"><h2>${title}</h2>${downloads ? `<div class="row"><button class="btn" data-act="dims-xlsx" data-kind="${kind}">Download (Excel)</button><button class="btn" data-act="dims-csv" data-kind="${kind}">Download CSV</button></div>` : ""}</div>
       <p class="hint">Every journal line is tagged with a ${word}. Choose Edit on a row to change its code or name; Cancel puts it back as it was. ${isLoc ? "Codes are 2 digits, such as 03" : "Codes are 3 digits, such as 203"}, and no two can share one. To delete one that’s been used, in entries or in a budget, choose Edit and move what uses it to another ${word} first. Revenue and net income are for ${fy.label} to date.</p>
       ${ui.dimMsg && ui.dimMsg.kind === kind ? `<p class="msg ${ui.dimMsg.ok ? "ok" : "bad"}" style="margin:0 0 10px">${esc(ui.dimMsg.text)}</p>` : ""}
-      <div class="st-wrap"><table class="accts"><thead><tr><th>Code</th><th>Name</th><th class="amt">Lines</th><th>Last used</th><th class="amt">Revenue, ${fy.label}</th><th class="amt">Net income, ${fy.label}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="st-wrap accts-scroll dims-scroll scroll-keep" id="dims-scroll-${kind}" tabindex="0" aria-label="${title}"><table class="accts"><thead><tr><th>Code</th><th>Name</th><th class="amt">Lines</th><th>Last used</th><th class="amt">Revenue, ${fy.label}</th><th class="amt">Net income, ${fy.label}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     </section>
-    <div class="stack">
-      <section class="panel stack">
-        <h2>Add a ${word}</h2>
-        <label>Code, ${isLoc ? 2 : 3} digits<input id="ndc-${kind}" inputmode="numeric" maxlength="${isLoc ? 2 : 3}" placeholder="Leave blank to number automatically"></label>
-        <label><span class="lbl">Name${REQ}</span><input id="nd-${kind}" placeholder="${isLoc ? "For example, Austin Café" : "For example, Research"}"></label>
-        <div class="row"><button class="btn primary" data-act="adddim" data-kind="${kind}">Add ${word}</button></div>
-      </section>
-      <section class="panel stack">
-        <h2>Reporting</h2>
-        <p class="hint" style="margin:0">Filter any statement to one ${word}, or compare all ${title.toLowerCase()} side by side.</p>
-        <div class="row"><button class="btn" data-act="cmp-go" data-v="${kind}" data-view="profit-and-loss">Compare profit and loss</button><button class="btn" data-act="cmp-go" data-v="${kind}" data-view="balance-sheet">Compare balance sheet</button></div>
-      </section>
-    </div>
   </div>`;
 }
 function dimRows(kind){
@@ -65,27 +66,29 @@ function calRows(){
   }
   return {fyRows, pRows, wRows};
 }
+// A panel that folds, closed until opened (or open while `force`). Its body is wrapped below the heading.
+function foldPanel(key, title, body, force){
+  return `<section class="panel"><details class="fold" data-fold="${key}" ${foldOpen(key) || force ? "open" : ""}><summary><h2 style="display:inline">${title}</h2></summary><div style="margin-top:10px">${body}</div></details></section>`;
+}
 function renderCalendar(){
   const s = ui.calDraft || (ui.calDraft = draftFromCal(books.calendar));
   const changed = JSON.stringify(calFromDraft(s)) !== JSON.stringify(books.calendar);
   const years = calYears(), cur = fiscalYearOf(TODAY), sel = years.find(y => y.start === ui.calYear) || cur, fi = fiscalInfo(TODAY);
-  return `<div class="setup-grid">
-    <div class="stack">
-      <section class="panel stack setup-form">
-        <h2>Fiscal calendar</h2>
+  return `<div class="stack">
+    <div class="acc-top fold-top">
+      ${foldPanel("cal-set", "Fiscal calendar", `<div class="stack setup-form">
         <p class="hint" style="margin:0">Today is in ${esc(fi.fy.label)}, period ${fi.period}, week ${fi.week}.</p>
         ${calendarFields(s)}
         <div class="row"><button class="btn primary" data-act="cal-save" ${changed && !calProblem(s) ? "" : "disabled"}>Save calendar</button>${changed ? `<button class="btn" data-act="cal-reset">Discard changes</button>` : ""}</div>
         <p class="hint" style="margin:0">Changing the calendar re-maps fiscal years, periods and weeks in every report and export. Entries and their dates don’t change.</p>
-      </section>
+      </div>`, changed)}
       ${lockPanel()}
-      <section class="panel stack">
-        <h2>Fiscal years</h2>
+      ${foldPanel("cal-years", "Fiscal years", `<div class="stack">
         <p class="hint" style="margin:0">Select a year to see its periods and weeks.</p>
         <table class="ledger fy-table"><thead><tr><th>Year</th><th>Start</th><th>End</th><th class="amt">Weeks</th></tr></thead><tbody>
           ${years.map(y => `<tr class="${y.start === cur.start ? "now" : ""}${y.start === sel.start ? " sel" : ""}"><td><button class="acct" data-act="cal-year" data-v="${y.start}">${y.label}</button>${y.start === cur.start ? ` <span class="pill">Current</span>` : ""}</td><td>${fmtDate(y.start,true)}</td><td>${fmtDate(y.end,true)}</td><td class="amt">${y.weeks.length}</td></tr>`).join("")}
         </tbody></table>
-      </section>
+      </div>`)}
     </div>
     <section class="panel">
       <div class="ent-head"><h2>Calendar for ${esc(sel.label)}</h2>
@@ -104,7 +107,7 @@ function renderSetup(){
   const link = (v, t, d) => `<button class="setting-link" data-act="go" data-view="${v}"><strong>${t}</strong><span class="hint">${d}</span></button>`;
   return `<div class="setup-grid">
     <div class="stack">
-      <section class="panel stack"><h2>Company</h2><label><span class="lbl">Company name${REQ}</span><input data-company value="${esc(books.company)}"></label>
+      <section class="panel stack"><h2>Company details</h2><label><span class="lbl">Company name${REQ}</span><input data-company value="${esc(books.company)}"></label>
         <label>Date format<select data-datefmt>${DATE_FORMATS.map(f => `<option value="${f}" ${f === dateFmt() ? "selected" : ""}>${f.toLowerCase()}, as in ${f.replace("YYYY", "2026").replace("MM", "11").replace("DD", "30")}</option>`).join("")}</select></label>
         <p class="hint" style="margin:0">Used for every date the app shows and every date you type. Exports keep yyyy-mm-dd so spreadsheets read them correctly.</p>
         <label>Currency<select data-currency>${CURRENCIES.map(([k, n]) => `<option value="${k}" ${k === curCode() ? "selected" : ""}>${k}, ${esc(n)} (${esc(curSymbol(k).trim())})</option>`).join("")}</select></label>
@@ -218,3 +221,19 @@ function dimMoveDel(kind, fromId, toId){
 }
 X.act["dim-mvdel"] = b => { const to = (ui.dimMv || {})[b.dataset.id]; if (!to) return dimMoveDel(b.dataset.kind, b.dataset.id, ""); if (!armed(b)) return; dimMoveDel(b.dataset.kind, b.dataset.id, to); };
 X.change.push(t => { if (!t.dataset.dimmv) return false; (ui.dimMv ||= {})[t.dataset.dimmv] = t.value; return true; });
+// The Company page: every box folds under its heading, closed until opened (remembered in ui.folds, "set:<heading>"). A box
+// opens by itself while it shows a message, a restore waiting to be confirmed or a row being edited.
+function setupFolds(main){
+  for (const sec of main.querySelectorAll("section.panel")){
+    if (sec.classList.contains("dbx-conf") || sec.querySelector(":scope > details.fold")) continue;
+    const h = [...sec.children].find(e => e.tagName === "H2"); if (!h) continue;
+    const key = "set:" + keyOf(h.textContent);
+    const d = document.createElement("details"); d.className = "fold"; d.dataset.fold = key;
+    d.open = foldOpen(key) || !!sec.querySelector(".msg:not(:empty), .restore, tr.row-ed");
+    const sum = document.createElement("summary"), body = document.createElement("div");
+    body.className = "stack"; body.style.marginTop = "10px";
+    h.style.display = "inline"; sum.appendChild(h);
+    while (sec.firstChild) body.appendChild(sec.firstChild);
+    d.append(sum, body); sec.appendChild(d);
+  }
+}

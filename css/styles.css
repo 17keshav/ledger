@@ -934,3 +934,6 @@ span.exb-row{cursor:default}
 #accts-scroll #accts-table thead th{position:sticky;top:0;background:var(--sheet);z-index:2}
 #accts-scroll #accts-table thead th:last-child{z-index:3}
 .acc-top details.fold > summary{align-items:center;min-height:32px}
+.dims-scroll{min-height:0}
+.dims-scroll table.accts thead th{position:sticky;top:0;background:var(--sheet);z-index:2}
+.acc-top.fold-top{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}

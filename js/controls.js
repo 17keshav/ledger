@@ -164,7 +164,7 @@ function settingsCheck(){
 function lockPanel(){
   const L = lockDate(), n = L ? books.entries.filter(e => e.date <= L).length : 0;
   const sug = addDays(monthAt(TODAY).m.start, -1);
-  return `<section class="panel stack"><h2>Close the books</h2>
+  return foldPanel("cal-lock", "Close the books", `<div class="stack">
     <p class="hint" style="margin:0">Closing the books through a date stops anyone adding, changing or deleting entries dated on or before it, so reports you’ve already filed or shared stay the same. Accounts with entries in that time also keep their category, header account and EBITDA tracking, and the fiscal calendar can’t move those periods. You can reopen it later.</p>
     ${L ? `<p style="margin:0"><strong>Closed through ${esc(fmtDate(L))}.</strong> ${n.toLocaleString()} ${n === 1 ? "entry is" : "entries are"} in the closed period.</p>` : `<p style="margin:0">The books are open: any date can be changed.</p>`}
     <div class="row" style="align-items:end">
@@ -173,7 +173,7 @@ function lockPanel(){
       ${L ? `<button class="btn danger" data-act="lock-open" data-confirm>Reopen all periods</button>` : ""}
     </div>
     ${ui.lockMsg ? `<p class="msg${ui.lockMsg.bad ? " bad" : ""}" style="margin:0">${esc(ui.lockMsg.text)}</p>` : ""}
-  </section>`;
+  </div>`, !!ui.lockMsg);
 }
 function lockSet(){
   const v = ui.lockPick || addDays(monthAt(TODAY).m.start, -1);
