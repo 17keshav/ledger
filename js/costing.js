@@ -72,19 +72,31 @@ function cmSave(){
   S.ed = null; S.msg = `${x.code} uses ${CM_NAMES[f.cm].toLowerCase()} from ${fmtDate(f.date)}.${note}`; S.bad = false;
   persist(); render();
 }
+// What choosing this standard cost does to the stock on hand, or "".
+function cmRevalNote(f){
+  const std = parseAmt(f.std), s = stockByItem().get(f.id) || {q:0, v:0};
+  return f.cm === "std" && std > 0 && s.q > 0 ? `The ${fmtQty(s.q)} on hand, now worth ${NF.format(Math.round(s.v) / 100)}, will be revalued to ${NF.format(Math.round(s.q * std) / 100)} on that date, the difference going to Purchase price variance.` : "";
+}
+// Opens the form for one item, from the Cost methods list, the Items table or the item window.
+function cmOpen(id){
+  const S = cmState(), x = itemById(id); if (!x) return;
+  const m = cmOn(x, TODAY); closeDlg("#ledger");
+  S.ed = {id:x.id, cm:m.cm, std:m.std ? centsToInput(m.std) : "", date:TODAY}; S.msg = "";
+  if (ui.view === "costing") render(); else go("costing");
+  foFocus("#cm-form"); setTimeout(() => { const n = document.querySelector('#cm-form [data-cm="std"]'); if (n){ n.focus({preventScroll:true}); n.select(); } }, 80);
+}
 function renderCosting(){
   const S = cmState(), q = keyOf(S.q), by = stockByItem();
   const list = items().filter(x => itemMatches(x, q)).sort(byCodeStr);
   let form = "";
   if (S.ed){
-    const x = itemById(S.ed.id), f = S.ed, s = by.get(x.id) || {q:0, v:0};
-    const std = parseAmt(f.std), on = f.cm === "std" && std > 0 && s.q > 0 ? `The ${fmtQty(s.q)} on hand, now worth ${NF.format(Math.round(s.v) / 100)}, will be revalued to ${NF.format(Math.round(s.q * std) / 100)} on that date, the difference going to Purchase price variance.` : "";
+    const x = itemById(S.ed.id), f = S.ed;
     form = `<section class="panel stack" id="cm-form"><h2>Cost method for ${esc(x.code)} ${esc(x.name)}</h2>
       <div class="fields hdr" style="margin:0">
         <label><span class="lbl">Method${REQ}</span><select data-cm="cm">${Object.entries(CM_NAMES).map(([k, n]) => `<option value="${k}" ${k === f.cm ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         ${f.cm === "std" ? `<label><span class="lbl">Standard cost per unit${REQ}</span><input data-cm="std" inputmode="decimal" value="${esc(f.std)}"></label>` : ""}
         <label><span class="lbl">From${REQ}</span><input type="date" data-cm="date" value="${esc(f.date)}"></label></div>
-      <p class="hint" style="margin:0">${{fifo:"Stock leaves at the cost of the oldest stock first.", avg:"Stock leaves at the average cost of everything on hand at that location, worked out again each time stock comes in.", std:"Stock is held and sold at the standard cost. Bills post at standard and the difference from the vendor’s price goes to Purchase price variance."}[f.cm]} ${esc(on)}</p>
+      <p class="hint" id="cm-note" style="margin:0">${{fifo:"Stock leaves at the cost of the oldest stock first.", avg:"Stock leaves at the average cost of everything on hand at that location, worked out again each time stock comes in.", std:"Stock is held and sold at the standard cost. Bills post at standard and the difference from the vendor’s price goes to Purchase price variance."}[f.cm]} <span id="cm-reval">${esc(cmRevalNote(f))}</span></p>
       <div class="row"><button class="btn primary" data-act="cm-save">Save</button><button class="btn" data-act="cm-cancel">Cancel</button></div></section>`;
   }
   const rows = list.map(x => { const m = cmOn(x, TODAY), s = by.get(x.id) || {q:0, v:0};
@@ -106,7 +118,7 @@ VIEWS["costing"] = "Cost methods";
 REPORT_DESC["costing"] = "Choose FIFO, average or standard cost for each item, from a date.";
 X.view["costing"] = renderCosting;
 X.forms.push(() => { const S = ui.x && ui.x.cm; return S && S.ed ? [["cost method", S.ed]] : []; });
-X.act["cm-edit"] = b => { const S = cmState(), x = itemById(b.dataset.id); if (!x) return; const m = cmOn(x, TODAY); S.ed = {id:x.id, cm:m.cm, std:m.std ? centsToInput(m.std) : "", date:TODAY}; S.msg = ""; render(); };
+X.act["cm-edit"] = b => cmOpen(b.dataset.id);
 X.act["cm-cancel"] = () => { const S = cmState(); S.ed = null; S.msg = ""; render(); };
 X.act["cm-save"] = () => cmSave();
 X.input.push(t => {
@@ -117,6 +129,10 @@ X.input.push(t => {
 });
 X.change.push(t => {
   const S = cmState();
-  if (t.dataset.cm && S.ed){ S.ed[t.dataset.cm] = t.value; render(); return true; }
+  if (t.dataset.cm && S.ed){
+    S.ed[t.dataset.cm] = t.value;
+    // Leaving a box to press Save mustn't redraw the page: the button would be replaced under the pointer and the press lost.
+    if (t.tagName === "INPUT"){ const n = $("#cm-reval"); if (n) n.textContent = cmRevalNote(S.ed); } else render();
+    return true; }
   return false;
 });

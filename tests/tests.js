@@ -2002,6 +2002,51 @@
     if (old) x.cmh = old; books.items = items().filter(i => i !== y); show("home");
   });
 
+  test("customers and vendors can be copied from their row menu", () => {
+    const val = id => document.getElementById(id).value, addr = {street:"1 Copy St", city:"Dallas", state:"TX", zip:"75001", country:"United States"};
+    const c = {id:"pCopyC", name:"Copy source café", kind:"customer", terms:21, email:"a@example.com", phone:"555", channel:"retail", bill:{...addr}, ship:{...addr, street:"2 Ship Rd"}, limit:500000, pl:"L1", cur:"CAD", taxRate:"tr1", taxExempt:true, taxCert:"X1", cf:{f1:"North"}, inactive:true};
+    const v = {id:"pCopyV", name:"Copy source supply", kind:"vendor", terms:30, email:"v@example.com", bill:{...addr}, t1099:true, f1099:"misc", tin:"12-3456789"};
+    const orig = books.parties.slice(); books.parties.push(c, v);
+    ui.partyMsg = null; ui.partyCopy = null; ui.pInact = {ar:true}; ui.subView = {ar:"parties", ap:"parties"}; show("receivables");
+    document.querySelector('#main [data-act="party-copy"][data-id="pCopyC"]').click();
+    eq([val("np-name"), val("np-terms-sel"), val("np-terms"), val("np-email"), val("np-phone"), val("np-channel")], ["Copy source café (copy)", "custom", "21", "a@example.com", "555", "retail"], "customer details");
+    eq([val("np-b-street"), val("np-s-street"), document.getElementById("np-ship-same").checked], ["1 Copy St", "2 Ship Rd", false], "addresses");
+    ok(/Not copied: sales tax exemption/.test(document.getElementById("party-add").textContent), "says the exemption isn't copied");
+    document.getElementById("np-name").value = "Copy source café"; addParty("ar"); ok(ui.partyMsg.bad && ui.partyCopy, "a name in use is refused and the copy goes on");
+    partyCopy("ar", c.id); ok(/cancel/i.test(document.getElementById("np-msg").textContent), "one in progress is kept");
+    document.getElementById("np-name").value = "Copied café"; addParty("ar");
+    const n = books.parties.find(p => p.name === "Copied café"); ok(n, "added: " + JSON.stringify(ui.partyMsg));
+    eq([n.terms, n.channel, n.limit, n.pl, n.cur, n.taxRate, n.cf.f1], [21, "retail", 500000, "L1", "CAD", "tr1", "North"], "the rest comes along");
+    ok(!n.taxExempt && !n.taxCert && !n.inactive && n.bill !== c.bill && n.cf !== c.cf, "no exemption, active, and its own details");
+    ok(!ui.partyCopy && !foOpen("party-ar"), "the form closes");
+    document.querySelector('#main [data-act="party-new"]').click(); eq(val("np-name"), "", "New customer starts blank"); document.querySelector('#main [data-act="party-cancel"]').click();
+    show("payables"); document.querySelector('#main [data-act="party-copy"][data-id="pCopyV"]').click();
+    ok(document.getElementById("np-ship-same").checked && val("np-terms-sel") === "30", "vendor details"); addParty("ap");
+    const w = books.parties.find(p => p.name === "Copy source supply (copy)"); ok(w && w.kind === "vendor" && w.t1099 && w.f1099 === "misc" && !w.tin, "1099 setting copied, tax ID not");
+    books.parties = orig; ui.partyMsg = null; ui.pInact = {}; ui.subView = {}; persist(); show("home");
+  });
+
+  test("a standard cost can be changed from the item window, on the first press of Save", () => {
+    const x = items().find(i => i.code === "TEST-SKU-1"), old = x.cmh ? JSON.stringify(x.cmh) : "", ents = books.entries.slice();
+    const q = stockByItem().get(x.id).q; ok(q > 0, "the item has stock");
+    const change = std => {
+      openItem(x.id); document.querySelector('#ledger [data-act="cm-edit"]').click();
+      ui.view = "costing"; render();
+      const m = document.querySelector('#cm-form [data-cm="cm"]'); ok(m, "the form opens");
+      if (m.value !== "std"){ m.value = "std"; m.dispatchEvent(new Event("change", {bubbles:true})); }
+      const box = document.querySelector('#cm-form [data-cm="std"]'), save = document.querySelector('[data-act="cm-save"]');
+      box.value = std; box.dispatchEvent(new Event("input", {bubbles:true})); box.dispatchEvent(new Event("change", {bubbles:true}));
+      ok(save.isConnected, "Save is still the same button after leaving the cost box");
+      ok(/will be revalued/.test(document.getElementById("cm-reval").textContent), "says what happens to stock on hand");
+      save.click();
+    };
+    change("7.25"); eq(cmOn(x, TODAY).std, 725, "standard set: " + cmState().msg);
+    eq(Math.round(stockByItem().get(x.id).v), Math.round(q * 725), "stock revalued");
+    change("8.10"); eq(cmOn(x, TODAY).std, 810, "changed again on the same day: " + cmState().msg);
+    eq(Math.round(stockByItem().get(x.id).v), Math.round(q * 810), "stock revalued again");
+    if (old) x.cmh = JSON.parse(old); else delete x.cmh; books.entries = ents; persist(); show("home");
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

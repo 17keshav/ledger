@@ -134,7 +134,7 @@ function renderParties(sub){
       ${sub === "ap" ? `<td>${p.t1099 ? `${p.f1099 === "misc" ? "MISC" : "NEC"}${p.tin ? "" : ` <span class="hint">no tax ID</span>`}` : `<span class="hint">No</span>`}</td>` : ""}
       ${cfList(p.kind).map(f => `<td>${ro(cfVal(p, f))}</td>`).join("")}
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="party-edit" data-sub="${sub}" data-id="${p.id}">Edit</button>`, [
-        rmItem("party", p.id, "Open ledger", `data-sub="${sub}"`), rmItem("party-act", p.id, p.inactive ? "Make active" : "Make inactive", `data-sub="${sub}"`), used.has(p.id) ? "" : rmItem("delparty", p.id, "Delete", "", "danger")], `More actions for ${p.name}`)}</td></tr>`;
+        rmItem("party", p.id, "Open ledger", `data-sub="${sub}"`), rmItem("party-copy", p.id, "Copy", `data-sub="${sub}"`), rmItem("party-act", p.id, p.inactive ? "Make active" : "Make inactive", `data-sub="${sub}"`), used.has(p.id) ? "" : rmItem("delparty", p.id, "Delete", "", "danger")], `More actions for ${p.name}`)}</td></tr>`;
   // The one being edited opens in a panel above the list, so the table stays narrow and read-only.
   const ep = E ? partyById(E.id) : null;
   const editPanel = !ep ? "" : `<section class="panel stack" id="party-edit">
@@ -167,10 +167,11 @@ function renderParties(sub){
   const nInact = parties.filter(p => p.inactive).length, showInact = !!(ui.pInact || {})[sub];
   const manage = parties.filter(p => showInact || !p.inactive || (E && E.id === p.id)).map(p => viewRow(p, E && E.id === p.id)).join("");
   const gaps = parties.filter(p => !p.inactive && partyGaps(p).length);
-  const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {};
+  const pm = ui.partyMsg && ui.partyMsg.sub === sub ? ui.partyMsg : null, kp = (pm && pm.keep) || {}, cp = partyCopySrc(sub);
   return `<div class="sub-wrap">
-    ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
+    ${!(foOpen("party-" + sub) || (pm && pm.bad)) ? (pm && pm.text ? `<p class="msg ok" style="margin:0">${esc(pm.text)}</p>` : "") : `<section class="panel stack" id="party-add">
       <h2>Add a ${w}</h2>
+      ${cp ? `<p class="hint" style="margin:0">Copying <strong>${esc(cp.name)}</strong>. Change the name and check the email and addresses, then add it. ${partyCopyNote(cp)}</p>` : ""}
       <div class="addrow party-add">
         <label class="grow"><span class="lbl">${S.party} name${REQ}</span><input id="np-name" value="${esc(kp.name || "")}" placeholder="${sub === "ar" ? "For example, Maple Street Café" : "For example, Summit Paper Supply"}"></label>
         <label><span class="lbl">Terms${REQ}</span>${termsSelect(`id="np-terms-sel"`, kp.termsSel ?? "", true)}</label>
@@ -189,7 +190,7 @@ function renderParties(sub){
       <div class="addrow party-add">
         <div class="row" style="margin-left:auto"><button class="btn" data-act="party-cancel" data-sub="${sub}">Cancel</button><button class="btn primary" data-act="addparty" data-sub="${sub}">Add ${w}</button></div>
       </div>
-      ${pm ? `<p class="msg${pm.bad ? " bad" : ""}" style="margin:0">${esc(pm.text)}</p>` : ""}
+      <p class="msg${pm && pm.bad ? " bad" : ""}" id="np-msg" style="margin:0">${pm ? esc(pm.text) : ""}</p>
     </section>`}
     ${editPanel}
     <section class="panel" id="party-list">
@@ -314,6 +315,30 @@ function partyGapNote(pid){
   return `<div class="wide gap-note" role="status">${stPill("Missing details", "warn")} ${esc(p.name)} has no ${esc(gapList(g))} on file${g.includes("email") ? ", so documents can’t be emailed to them" : ""}. <button class="linkish" data-act="party-fix" data-id="${p.id}">Fill ${g.length === 1 ? "it" : "them"} in</button></div>`;
 }
 const gapList = g => g.length < 2 ? g.join("") : g.slice(0, -1).join(", ") + " and " + g[g.length - 1];
+/* Copy (row menu): opens Add a customer or vendor filled in from the one ui.partyCopy {sub, id} names. What the form doesn't show
+   (PARTY_COPY) comes along when it's added. A sales tax exemption and a tax ID belong to one business, so they never do. */
+const PARTY_COPY = ["limit", "taxRate", "pl", "cur", "t1099", "f1099", "cf"];
+const partyCopySrc = sub => (ui.partyCopy && ui.partyCopy.sub === sub && partyById(ui.partyCopy.id)) || null;
+function partyCopyExtra(p){
+  const o = {}; if (p) for (const k of PARTY_COPY) if (p[k] !== undefined && p[k] !== "" && p[k] !== null) o[k] = JSON.parse(JSON.stringify(p[k]));
+  return o;
+}
+function partyCopyNote(p){
+  const has = [p.limit && "credit limit", p.taxRate && !p.taxExempt && "sales tax rate", p.pl && "price level", p.cur && "currency", p.t1099 && "1099 setting", p.cf && Object.keys(p.cf).length && "custom fields"].filter(Boolean);
+  const not = [p.taxExempt && "sales tax exemption", p.tin && "tax ID"].filter(Boolean);
+  return `${has.length ? `Also copied: ${esc(gapList(has))}. ` : ""}${not.length ? `Not copied: ${esc(gapList(not))}. ` : ""}Transactions and documents stay with ${esc(p.name)}.`;
+}
+function partyCopy(sub, id){
+  const p = partyById(id); if (!p) return;
+  // One being typed in isn't thrown away.
+  const w = SUBS[sub].party.toLowerCase(), m = $("#np-msg");
+  if (m && (unsavedList().includes("new " + w) || (ui.partyMsg && ui.partyMsg.bad))){ m.className = "msg bad"; m.textContent = `Add or cancel this ${w} before copying another.`; foFocus("#party-add"); return; }
+  const custom = termsOk(p) && !termsPreset(p.terms);
+  ui.partyCopy = {sub, id};
+  ui.partyMsg = {sub, text:"", keep:{name:`${p.name} (copy)`, termsSel:custom ? "custom" : termsOk(p) ? String(p.terms) : "", terms:custom ? String(p.terms) : "", email:p.email || "", phone:p.phone || "",
+    channel:sub === "ar" ? (p.channel === "retail" ? "retail" : "ws") : "", bill:{...(p.bill || {})}, ship:p.ship ? {...p.ship} : null}};
+  foSet("party-" + sub, true); render(); foFocus("#party-add"); setTimeout(() => { const n = $("#np-name"); if (n) n.select(); }, 60);
+}
 function addParty(sub){
   const S = SUBS[sub], w = S.party.toLowerCase(), f = id => ($("#" + id) || {value:""}).value.trim();
   const name = f("np-name"), termsSel = f("np-terms-sel"), tt = termsSel === "custom" ? f("np-terms") : termsSel, terms = Number(tt), email = f("np-email"), phone = f("np-phone"), channel = sub === "ar" ? f("np-channel") : "";
@@ -330,8 +355,8 @@ function addParty(sub){
   if (sub === "ar" && !channel) return bad("Choose the customer’s channel: Wholesale or Retail.");
   if (addrMissing(bill)) return bad(`Fill in the bill to address: the ${addrMissing(bill)} ${addrMissing(bill).includes(" and ") ? "are" : "is"} missing.`);
   if (ship && addrMissing(ship)) return bad(`Fill in the ship to address, or tick Same as the bill to address: the ${addrMissing(ship)} ${addrMissing(ship).includes(" and ") ? "are" : "is"} missing.`);
-  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms, email, ...(phone ? {phone} : {}), ...(channel === "retail" ? {channel:"retail"} : {}), bill, ...(ship ? {ship} : {})});
-  ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`}; foSet("party-" + sub, false);
+  books.parties.push({id:"p"+uid(), name, kind:S.kind, terms, email, ...(phone ? {phone} : {}), ...(channel === "retail" ? {channel:"retail"} : {}), bill, ...(ship ? {ship} : {}), ...partyCopyExtra(partyCopySrc(sub))});
+  ui.partyCopy = null; ui.partyMsg = {sub, text:`Added ${name}. Their details can be changed in the ${S.parties} list at the bottom of this page.`}; foSet("party-" + sub, false);
   persist(); render();
 }
 function openParty(sub, pid){

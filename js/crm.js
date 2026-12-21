@@ -146,7 +146,7 @@ X.act["crm-convert"] = b => {
   if (p){ l.conv = true; crmLink(); crmState().msg = `${l.name} is already a customer, so the lead is now linked to them.`; persist(); render(); return; }
   l.conv = true; persist();
   ui.subView = {...(ui.subView || {}), ar:"parties"}; ui.partyMsg = {sub:"ar", text:`Fill in the rest of ${l.name}’s details to add them as a customer. The lead links to them once they’re saved.`, keep:{name:l.name, email:l.email || "", phone:l.phone || ""}};
-  foSet("party-ar", true); go("receivables"); foFocus("#party-add");
+  ui.partyCopy = null; foSet("party-ar", true); go("receivables"); foFocus("#party-add");
 };
 X.act["crm-opp-new"] = b => { const S = crmState(), lead = b.dataset.lead || "", l = lead && leads().find(x => x.id === lead);
   S.opp = {id:"", no:oppNextNo(), name:"", pid:l && l.pid ? l.pid : "", lead:l && !l.pid ? l.id : "", amt:"", stage:"qualify", prob:"10", close:monthMove(monthAt(TODAY), 1).end, msg:""};

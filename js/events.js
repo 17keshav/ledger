@@ -41,9 +41,10 @@ document.addEventListener("click", ev => {
   if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; ui.itemCopy = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
   if (act === "item-copy"){ itemCopy(b.dataset.id); return; }
   if (act === "item-cancel"){ ui.itemCopy = ""; foSet("item", false); render(); return; }
-  if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"parties"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
+  if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"parties"}; ui.partyMsg = null; ui.partyCopy = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
   if (act === "age-drill"){ ageDrill(b.dataset.sub, b.dataset.id, b.dataset.b); return; }
-  if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
+  if (act === "party-copy"){ partyCopy(b.dataset.sub, b.dataset.id); return; }
+  if (act === "party-cancel"){ ui.partyMsg = null; ui.partyCopy = null; foSet("party-" + b.dataset.sub, false); render(); return; }
   if (act === "cl-go"){ clGo(b.dataset.step); return; }
   if (act === "bank-tab"){ ui.bankTab = b.dataset.v || ""; render(); return; }
   if (act === "rec-open"){ ui.bankTab = "rec"; ui.rec = {acct:b.dataset.id, date:"", bal:"", ticked:[], msg:null}; go("bank-import"); return; }
