@@ -117,13 +117,13 @@ function royData(){
     if (S.licensor && keyOf(s.lic) !== keyOf(S.licensor)) continue;
     if (s.rate == null) missing.add(s.x.id);
     const g = groups.get(s.lic) || (groups.set(s.lic, {name:s.lic, rows:new Map(), q:0, net:0, roy:0}), groups.get(s.lic));
-    const cust = S.byItem ? null : s.cust, key = [s.x.id, s.ch, s.rate, cust ? cust.id : ""].join("|");
-    const r = g.rows.get(key) || (g.rows.set(key, {x:s.x, ch:s.ch, rate:s.rate, cust, q:0, net:0, roy:0, lines:[]}), g.rows.get(key));
-    const roy = royOf(s); r.q += s.q; r.net += s.net; r.roy += roy; r.lines.push({e:s.e, cust:s.cust, q:s.q, net:s.net, roy});
+    const ship = shipOfDoc(s.e, s.cust, s.src), cust = S.byItem ? null : s.cust, key = [s.x.id, s.ch, s.rate, cust ? cust.id : "", S.byItem ? "" : ship].join("|");
+    const r = g.rows.get(key) || (g.rows.set(key, {x:s.x, ch:s.ch, rate:s.rate, cust, ship:S.byItem ? "" : ship, q:0, net:0, roy:0, lines:[]}), g.rows.get(key));
+    const roy = royOf(s); r.q += s.q; r.net += s.net; r.roy += roy; r.lines.push({e:s.e, cust:s.cust, ship, q:s.q, net:s.net, roy});
   }
   const out = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   for (const g of out){
-    g.list = [...g.rows.values()].sort((a, b) => byCodeStr(a.x, b.x) || nameCmp(a.cust ? a.cust.name : "", b.cust ? b.cust.name : "") || b.ch.localeCompare(a.ch) || (a.rate ?? -1) - (b.rate ?? -1));
+    g.list = [...g.rows.values()].sort((a, b) => byCodeStr(a.x, b.x) || nameCmp(a.cust ? a.cust.name : "", b.cust ? b.cust.name : "") || nameCmp(a.ship, b.ship) || b.ch.localeCompare(a.ch) || (a.rate ?? -1) - (b.rate ?? -1));
     for (const r of g.list){ g.q += r.q; g.net += r.net; g.roy += r.roy; }
     T.q += g.q; T.net += g.net; T.roy += g.roy;
   }
@@ -133,8 +133,6 @@ function royData(){
   const plans = [...names.values()].map(g => ({name:g.name, earned:g.roy, ...royPlan(g.name, from, to, g.roy)})).sort((a, b) => a.name.localeCompare(b.name));
   return {from, to, groups:out, T, missing:[...missing].map(itemById), plans};
 }
-// Where a customer's orders ship: their ship to address, or the bill to one when it's the same. On one line.
-const royShip = p => p ? addrLines(p.ship || p.bill).join(", ") : "";
 const royDocLabel = e => e.inv ? (e.inv.kind === "ar" ? "Invoice " : "Bill ") + e.inv.no : e.cn ? "Credit note " + e.cn.no : e.no;
 function royAccts(){
   const R = roySet(), ok = (id, t) => { const a = acctById(id); return a && !a.header && acT(a) === t ? id : ""; };
@@ -229,17 +227,17 @@ function renderRoyalty(){
   const S = royState(), D = royData(), m = v => money(v, false);
   const rate = r => r.rate == null ? `<span class="bad">No rate</span>` : esc(fmtPct(r.rate)) + "%";
   // Customer and Ship to: on every row, or with customers combined only once invoice lines show.
-  const who = !S.byItem || S.detail, whoCells = (p, cls) => who ? `<td class="l ${cls}">${p ? esc(p.name) : ""}</td><td class="l roy-ship ${cls}">${esc(royShip(p))}</td>` : "";
+  const who = !S.byItem || S.detail, whoCells = (p, ship, cls) => who ? `<td class="l ${cls}">${p ? esc(p.name) : ""}</td><td class="l roy-ship ${cls}">${esc(ship)}</td>` : "";
   const body = [];
   for (const g of D.groups){
     body.push(`<tr class="invl-item"><td class="l" colspan="${who ? 9 : 7}"><b>${esc(g.name)}</b></td></tr>`);
     for (const r of g.list){
-      body.push(`<tr><td class="l" style="white-space:nowrap"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l">${esc(r.x.name)}${r.x.coll ? ` <span class="hint">${esc(r.x.coll)}</span>` : ""}</td><td class="l">${ROY_CH[r.ch]}</td>${whoCells(r.cust, "")}
+      body.push(`<tr><td class="l" style="white-space:nowrap"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l">${esc(r.x.name)}${r.x.coll ? ` <span class="hint">${esc(r.x.coll)}</span>` : ""}</td><td class="l">${ROY_CH[r.ch]}</td>${whoCells(r.cust, r.ship, "")}
         <td class="amt">${fmtQty(r.q)}</td><td class="amt">${m(r.net)}</td><td class="amt">${rate(r)}</td><td class="amt">${m(r.roy)}</td></tr>`);
-      if (S.detail) for (const k of r.lines) body.push(`<tr class="roy-line"><td class="l hint" colspan="2" style="padding-left:28px">${fmtDate(k.e.date)} · <button class="acct" data-act="edit" data-id="${k.e.id}">${esc(royDocLabel(k.e))}</button></td><td></td>${whoCells(k.cust, "hint")}
+      if (S.detail) for (const k of r.lines) body.push(`<tr class="roy-line"><td class="l hint" colspan="2" style="padding-left:28px">${fmtDate(k.e.date)} · <button class="acct" data-act="edit" data-id="${k.e.id}">${esc(royDocLabel(k.e))}</button></td><td></td>${whoCells(k.cust, k.ship, "hint")}
         <td class="amt hint">${fmtQty(k.q)}</td><td class="amt hint">${m(k.net)}</td><td></td><td class="amt hint">${r.rate == null ? "" : m(k.roy)}</td></tr>`);
     }
-    body.push(`<tr class="tot"><td class="l" colspan="2">Total ${esc(g.name)}</td><td></td>${whoCells(null, "")}<td class="amt">${fmtQty(g.q)}</td><td class="amt">${m(g.net)}</td><td></td><td class="amt">${m(g.roy)}</td></tr>`);
+    body.push(`<tr class="tot"><td class="l" colspan="2">Total ${esc(g.name)}</td><td></td>${whoCells(null, "", "")}<td class="amt">${fmtQty(g.q)}</td><td class="amt">${m(g.net)}</td><td></td><td class="amt">${m(g.roy)}</td></tr>`);
   }
   const names = licensors().map(l => l.name);
   return `<div class="stack" style="max-width:1400px;margin:0 auto">
@@ -262,7 +260,7 @@ function renderRoyalty(){
         </div>
         <div class="st-wrap"><table class="ledger roy"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="l">Channel</th>${who ? `<th class="l">Customer</th><th class="l">Ship to</th>` : ""}<th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Rate</th><th class="amt">Royalty</th></tr></thead>
           <tbody>${body.join("")}</tbody>
-          ${D.groups.length > 1 ? `<tfoot><tr class="tot"><td class="l" colspan="2">Total</td><td></td>${whoCells(null, "")}<td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.net)}</td><td></td><td class="amt">${m(D.T.roy)}</td></tr></tfoot>` : ""}</table></div>`
+          ${D.groups.length > 1 ? `<tfoot><tr class="tot"><td class="l" colspan="2">Total</td><td></td>${whoCells(null, "", "")}<td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.net)}</td><td></td><td class="amt">${m(D.T.roy)}</td></tr></tfoot>` : ""}</table></div>`
         : `<p class="hint">${items().some(x => x.lic === "lic" || (x.rh || []).some(h => h.lic === "lic")) ? "No sales of licensed items in these dates." : "No licensed items yet. Mark items as Licensed on the Inventory page and choose their licensor."}</p>`}
     </section>
     ${royBookPanel(D)}</div>`;
@@ -271,13 +269,13 @@ function royTable(){
   const D = royData(), c = v => v / 100, who = (a, b) => royState().byItem ? [] : [a, b];
   const rows = [["Licensor", "SKU", "Item", "Collection", "Channel", ...who("Customer", "Ship to"), "Units", "Net sales", "Royalty rate %", "Royalty"]];
   for (const g of D.groups){
-    for (const r of g.list) rows.push([g.name, r.x.code, r.x.name, r.x.coll || "", ROY_CH[r.ch], ...who(r.cust ? r.cust.name : "", royShip(r.cust)), r.q, c(r.net), r.rate ?? "", c(r.roy)]);
+    for (const r of g.list) rows.push([g.name, r.x.code, r.x.name, r.x.coll || "", ROY_CH[r.ch], ...who(r.cust ? r.cust.name : "", r.ship), r.q, c(r.net), r.rate ?? "", c(r.roy)]);
     rows.push([`Total ${g.name}`, "", "", "", "", ...who("", ""), g.q, c(g.net), "", c(g.roy)]);
   }
   if (D.groups.length > 1) rows.push([], ["Total", "", "", "", "", ...who("", ""), D.T.q, c(D.T.net), "", c(D.T.roy)]);
   const lines = [["Licensor", "SKU", "Item", "Channel", "Date", "Entry", "Document", "Customer", "Ship to", "Units", "Net sales", "Royalty rate %", "Royalty"]];
   for (const g of D.groups) for (const r of g.list) for (const k of r.lines)
-    lines.push([g.name, r.x.code, r.x.name, ROY_CH[r.ch], k.e.date, k.e.no, royDocLabel(k.e), k.cust ? k.cust.name : "", royShip(k.cust), k.q, c(k.net), r.rate ?? "", r.rate == null ? "" : c(k.roy)]);
+    lines.push([g.name, r.x.code, r.x.name, ROY_CH[r.ch], k.e.date, k.e.no, royDocLabel(k.e), k.cust ? k.cust.name : "", k.ship, k.q, c(k.net), r.rate ?? "", r.rate == null ? "" : c(k.roy)]);
   const book = [["Licensor", "Owed on sales", "Already booked", "Minimum shortfall", "From advance", "Advance left", "Bill"]];
   for (const p of D.plans) book.push([p.name, c(p.earned), c(p.booked), c(p.short), c(p.rec), c(p.advLeft), c(p.bill)]);
   return {D, rows, lines, book};

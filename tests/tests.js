@@ -1601,13 +1601,15 @@
     sound("bins");
   });
   test("the screens can be shown in Spanish and back in English", async () => {
+    try {
     langSet("es"); show("costing"); await new Promise(r => setTimeout(r, 30));
     ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Inicio"), "the sidebar isn't in Spanish");
-    ok(/Métodos de costo/.test(mainText()), "the page title isn't in Spanish"); eq(document.documentElement.lang, "es", "the page language");
+    ok(/Métodos de costo/.test(mainText()), "the page title isn't in Spanish: " + mainText().slice(0, 200)); eq(document.documentElement.lang, "es", "the page language");
     show("settings"); await new Promise(r => setTimeout(r, 30));
     langSet("en"); await new Promise(r => setTimeout(r, 30));
     ok([...document.querySelectorAll("#tabs .side-item")].some(b => b.textContent.trim() === "Home"), "the sidebar didn't go back to English");
-    eq(document.documentElement.lang, "en", "the page language back"); show("home");
+    eq(document.documentElement.lang, "en", "the page language back");
+    } finally { if (langGet() !== "en") langSet("en"); show("home"); }
   });
   test("royalties: returns use the invoice's terms, allowances count when allowed, and over-booking posts a vendor credit", () => {
     const T = n => addDays(TODAY, n), Df = invDefaults(), v = vendor(), p = partyById(state.inv.pid), ch = p.channel; delete p.channel;
@@ -2054,7 +2056,7 @@
     const b = newDoc("ap", vend.id); Object.assign(b, {no:"COPY-1", date:addDays(TODAY, -5), po:"PO-77", memo:"Monthly supplies"});
     Object.assign(b.lines[0], {t:itemLabel(it), q:"3", p:"4.25"}); Object.assign(b.lines[1], {a:exp.id, desc:"Freight", p:"12.00", bc:cust.id, bm:"10"});
     const be = post(b), bid = be.lines.find(l => l.bid).bid;
-    show("documents"); document.querySelector(`#main [data-act="doc-copy"][data-id="${be.id}"]`).click();
+    ui.docFilter = ""; ui.docQ = "COPY-1"; show("documents"); document.querySelector(`#main [data-act="doc-copy"][data-id="${be.id}"]`).click(); ui.docQ = "";
     let D = ui.doc; eq([D.id, D.kind, D.party, D.no, D.date, D.due, D.po, D.memo], [null, "ap", vend.id, "", TODAY, "", "", "Monthly supplies"], "bill details");
     ok(/number/.test(docCheck(D).msg), "a bill needs its own number: " + docCheck(D).msg);
     eq(D.lines.filter(l => l.p).map(l => [l.q, l.p, l.desc]), [["3", "4.25", ""], ["1", "12.00", "Freight"]], "bill lines");
@@ -2318,23 +2320,50 @@
     } finally { ui.crp = null; reportDefaults(); show("home"); }
   });
   test("royalty report: SKU, customer and ship to columns, and Already booked opens its bills", () => {
-    const T = n => addDays(TODAY, n), p = partyById(state.inv.pid), S = royState(), keep = {bill:p.bill, ship:p.ship}, $ = q => document.querySelector("#main " + q);
+    const T = n => addDays(TODAY, n), p = partyById(state.inv.pid), S = royState(), keep = {bill:p.bill, ship:p.ship}, old = books.entries.filter(e => e.ship).map(e => [e, e.ship]), $ = q => document.querySelector("#main " + q);
     const heads = () => [...$("table.roy").tHead.rows[0].cells].map(c => c.textContent), wide = () => [...$("table.roy").rows].map(r => [...r.cells].reduce((t, c) => t + c.colSpan, 0));
     try {
       p.bill = {street:"1 Bill St", city:"Austin", state:"TX", zip:"78701", country:"US"}; p.ship = {street:"9 Dock Rd", city:"Reno", state:"NV", zip:"89501", country:"US"};
+      for (const [e] of old) delete e.ship; // as invoices were before they kept their address
       Object.assign(S, {from:T(10), to:T(45), licensor:"Test Licensor", detail:false, byItem:false, bk:""}); show("royalty-report");
       eq(heads(), ["SKU", "Item", "Channel", "Customer", "Ship to", "Units", "Net sales", "Rate", "Royalty"], "its columns");
       const r = [...$("table.roy").tBodies[0].rows].find(x => x.cells[0].textContent === "TEST-ROY"); eq([r.cells[3].textContent, r.cells[4].textContent], [p.name, "9 Dock Rd, Reno, NV 89501, US"], "the customer and where it ships");
       ok(wide().every(n => n === 9), "every row is as wide as the headings: " + wide());
       const tots = () => [...document.querySelectorAll("#main table.roy tr.tot")].length; eq(tots(), 1, "one licensor: its total isn't repeated"); S.licensor = ""; show("royalty-report"); ok(royData().groups.length < 2 || tots() === royData().groups.length + 1, "several: a grand total too"); S.licensor = "Test Licensor";
       const roy = royData().T.roy; S.detail = true; show("royalty-report"); ok(wide().every(n => n === 9), "with invoice lines too"); ok($(".roy-line").textContent.includes("9 Dock Rd"), "invoice lines say where it shipped");
-      delete p.ship; eq(royShip(p), "1 Bill St, Austin, TX 78701, US", "no ship to address means the bill to one");
+      const one = royData().groups[0].list[0].lines[0].e; one.ship = {street:"5 Pier Rd", city:"Boston", state:"MA", zip:"02110", country:"US"};
+      ok(royData().groups[0].list.some(r => r.ship === "5 Pier Rd, Boston, MA 02110, US") && royData().groups[0].list.some(r => /9 Dock Rd/.test(r.ship)), "sales shipped to another address get a row of their own"); eq(royData().T.roy, roy, "with the same royalties"); delete one.ship;
+      delete p.ship; eq(shipOfDoc(one, p), "1 Bill St, Austin, TX 78701, US", "no ship to address means the bill to one");
       const D = royTable(); for (const t of [D.rows, D.lines]) ok(t[0].includes("Ship to") && t[1].length === t[0].length, "the downloads have it");
       S.detail = false; S.byItem = true; show("royalty-report"); eq(heads().length, 7, "customers combined"); ok(wide().every(n => n === 7), "still lined up"); eq(royData().T.roy, roy, "the same royalties");
       const P = royData().plans[0]; ok(P.bookedEs.length > 1, "bills and a credit"); $('[data-act="roy-booked"]').click();
       const box = $("#roy-booked"); eq(box.querySelectorAll("tbody tr").length, P.bookedEs.length, "each one listed"); eq(box.querySelector("tfoot tr").lastElementChild.textContent, money(P.booked, false), "adding up to what's booked");
       eq(box.querySelector("tbody button").dataset.id, P.bookedEs[0].id, "each opens its bill"); box.querySelector(".ent-head button").click(); ok(!$("#roy-booked"), "Close closes it");
-    } finally { Object.assign(p, keep); if (!keep.ship) delete p.ship; if (!keep.bill) delete p.bill; ui.roy = null; }
+    } finally { for (const [e, a] of old) e.ship = a; Object.assign(p, keep); if (!keep.ship) delete p.ship; if (!keep.bill) delete p.bill; ui.roy = null; }
+  });
+  test("invoices keep the address they shipped to when the customer moves, or one typed for that invoice", async () => {
+    const loc = state.item.loc, dept = books.departments[0].id, inc = postable().find(a => baseCat(a.cat) === "income-rev" && !a.sub), A = (street, zip) => ({street, city:"Reno", state:"NV", zip, country:"US"}), keepTz = books.taxZip;
+    const c = {id:"pShip", kind:"customer", name:"Moving Shop (test)", terms:30, email:"shop@example.com", channel:"ws", bill:A("1 Old St", "89501")}; books.parties.push(c); persist();
+    const mk = (no, f) => { const D = newDoc("ar", "pShip"); D.no = no; D.loc = loc; D.dept = dept; D.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"Goods", q:"1", p:"100"}]; if (f) f(D); eq(docCheck(D).msg, "", no); ui.doc = D; docSave(); ui.doc = null; return books.entries.find(x => sameDoc(x, "ar", no)); };
+    const at = e => shipOfDoc(books.entries.find(x => x.id === e.id)), set = (k, v) => { const i = document.querySelector(`[data-dship="${k}"]`); i.value = v; i.dispatchEvent(new Event("input", {bubbles:true})); i.dispatchEvent(new Event("change", {bubbles:true})); };
+    try {
+      const one = mk("SHIP-1"); eq(at(one), "1 Old St, Reno, NV 89501, US", "the customer's address when it was saved");
+      c.bill = A("2 New St", "89502"); persist(); eq(at(one), "1 Old St, Reno, NV 89501, US", "it stays when the customer moves"); ok(docPaperHtml(docViewData(one.id)).includes("1 Old St"), "and prints under Ship to");
+      ui.doc = docFromEntry(one); ui.doc.memo = "Changed"; docSave(); eq(at(one), "1 Old St, Reno, NV 89501, US", "editing the invoice keeps it"); ui.doc = null;
+      const two = mk("SHIP-2"); eq(at(two), "2 New St, Reno, NV 89502, US", "new invoices take the new address"); ok(!docPaperHtml(docViewData(two.id)).includes("Ship to"), "the same as bill to isn't printed twice");
+      // Typed for one invoice, on the form.
+      books.taxZip = {rows:{"10001":{st:"NY", name:"NYC", parts:[{name:"NY State", rate:4}]}}, file:"", at:""};
+      ui.doc = newDoc("ar", "pShip"); const D = ui.doc; D.no = "SHIP-3"; D.loc = loc; D.dept = dept; D.lines = [{...blankDocLine({loc, dept}), a:inc.id, desc:"Goods", q:"1", p:"100"}]; delete D.lines[0].tax; show("documents");
+      ok(/2 New St/.test(document.querySelector(".doc-ship").textContent), "the form says where it ships"); document.querySelector('[data-act="doc-ship-edit"]').click(); ok(/ship to address: the street/.test(docCheck(D).msg), "a blank address can't be saved");
+      const st = document.querySelector('[data-dship="street"]'); set("street", "7 Pier Ave"); set("city", "New York"); set("state", "NY"); set("zip", "10001"); set("country", "US"); ok(st.isConnected, "leaving a box doesn't redraw the form");
+      eq(lineTaxId(D, D.lines[0]), "zip-10001", "sales tax follows the address it ships to"); eq(docCheck(D).msg, "", "complete"); document.querySelector("#doc-save").click(); const three = books.entries.find(x => sameDoc(x, "ar", "SHIP-3")); eq(at(three), "7 Pier Ave, New York, NY 10001, US", "kept on the invoice"); eq(c.bill.street, "2 New St", "the customer is unchanged");
+      eq([...shipUsed(newDoc("ar", "pShip")).keys()], ["7 Pier Ave, New York, NY 10001, US"], "offered next time"); eq(recFromEntry(three).ship.street, "7 Pier Ave", "repeating it keeps the address");
+      ui.doc = null; docCopy(three.id); eq((ui.doc.ship || {}).street, "7 Pier Ave", "a copy ships to the same place"); ui.doc = docFromEntry(three); ui.doc.party = "pShip"; X.act["doc-ship-cust"](); docSave(); eq(at(three), "2 New St, Reno, NV 89502, US", "back to the customer's address"); ui.doc = null;
+      // Older invoices, and ones added other ways.
+      const e2 = books.entries.find(x => x.id === two.id); delete e2.ship; persist(); eq(at(two), "2 New St, Reno, NV 89502, US", "an older invoice uses the address now"); ui.doc = docFromEntry(e2); docSave(); ui.doc = null; ok(!books.entries.find(x => x.id === two.id).ship, "editing an older one doesn't guess");
+      const cp = JSON.parse(JSON.stringify(e2)); Object.assign(cp, {id:"shipImp", no:nextJeNo(), inv:{...cp.inv, no:"SHIP-4"}}); books.entries.push(cp); sortEntries(books.entries); persist(); eq((books.entries.find(x => x.id === "shipImp").ship || {}).street, "2 New St", "one added another way is stamped when first saved");
+      eq(crFields("docs").find(f => f.k === "ship").get({e:three, p:c}).slice(0, 4), "7 Pi", "a custom report column");
+    } finally { ui.doc = null; ui.docDone = ""; books.taxZip = keepTz; c.inactive = true; persist(); show("home"); }
   });
   test("item reports have a SKU column of its own", () => {
     const wide = t => [...t.rows].map(r => [...r.cells].reduce((n, c) => n + c.colSpan, 0));
@@ -2377,7 +2406,8 @@
       await t.fn();
       if (errors.length > n) throw new Error("page error: " + errors.slice(n).join("; "));
       lines.push("PASS  " + t.name);
-    } catch (e){ failed++; lines.push("FAIL  " + t.name + "\n      " + (e && e.message || e)); }
+    } catch (e){ failed++; const at = String(e && e.stack || "").split("\n").filter(x => /tests\.js/.test(x)).map(x => (x.match(/:(\d+):\d+\)?$/) || [])[1]).filter(Boolean).slice(0, 4); lines.push("FAIL  " + t.name + "\n      " + (e && e.message || e) + (at.length ? `  (tests.js line ${at.join(", ")})` : "")); }
+    await sleep(25); // a page change the test started (go) arrives before the next one begins
   }
   if (parent && parent.reportTests) parent.reportTests(lines, failed, tests.length);
   else console.log(lines.join("\n"));

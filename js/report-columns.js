@@ -44,7 +44,7 @@ function rcolStCols(asOf){
 const rcolDocLine = e => e.lines.find(l => l.p) || {};
 const RCOL_F = {
   "entry.memo":["Description", e => e.memo], "entry.doc":["Document no.", e => (docOf(e) || {}).no], "entry.name":["Customer or vendor", e => (partyById(rcolDocLine(e).p) || {}).name],
-  "entry.po":["PO number", e => e.po], "entry.due":["Due date", e => e.inv && e.inv.due ? fmtDate(e.inv.due) : ""], "entry.prj":["Project", e => e.prj && prjById(e.prj) ? prjLabel(prjById(e.prj)) : ""],
+  "entry.po":["PO number", e => e.po], "entry.ship":["Ship to", e => shipDocSide(e) ? shipOfDoc(e) : ""], "entry.due":["Due date", e => e.inv && e.inv.due ? fmtDate(e.inv.due) : ""], "entry.prj":["Project", e => e.prj && prjById(e.prj) ? prjLabel(prjById(e.prj)) : ""],
   "entry.no":["Entry no.", e => e.no], "entry.total":["Entry total", e => money(entryAmt(e), false), true],
   "item.name":["Item name", x => x.name], "item.desc":["Item description", x => x.desc], "item.cat":["Category", x => x.cat], "item.coll":["Collection", x => x.coll], "item.lic":["Licensor", x => x.lic === "lic" ? x.licensor : ""], "item.bar":["Barcode", x => x.barcode],
   "item.unit":["Unit", x => x.unit], "item.ws":["Wholesale price", x => x.wholesale ? money(x.wholesale) : "", true], "item.msrp":["MSRP", x => x.price ? money(x.price) : "", true], "item.cm":["Cost method", x => cmText(x)], "item.reorder":["Reorder at", x => x.reorder != null ? fmtQty(x.reorder) : "", true],

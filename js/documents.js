@@ -73,7 +73,7 @@ function docToDraft(D){
   const p = partyById(D.party);
   const memo = D.memo.trim() || `${DOC_KINDS[D.kind].short} ${D.no.trim()}${p ? `, ${p.name}` : ""}`;
   const cf = {}; for (const f of cfList("doc")) if (cfVal(D, f)) cf[f.id] = cfVal(D, f);
-  const draft0 = {cf, po:String(D.po || "").trim(), prj:D.prj || "", rcpt:D.rcpt || "", srA:D.srA || "", srM:D.srM || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
+  const draft0 = {cf, ship:D.ship || null, po:String(D.po || "").trim(), prj:D.prj || "", rcpt:D.rcpt || "", srA:D.srA || "", srM:D.srM || "", id:D.id, no:D.jeNo || nextJeNo(), date:D.date, memo, type:D.kind, invNo:D.no, due:isCredit(D.kind) ? "" : D.due, pay:D.pay, rec:D.rec, att:D.att, removed:D.removed, lines, items:items.length ? items : [], dmg:D.dmg, negOk:D.negOk};
   const draft = draft0, fxp = fxDoc(D, draft, total); if (fxp) probs.push(fxp);
   return {draft, probs, total, taxes};
 }
@@ -98,7 +98,7 @@ function docCheck(D){
   else if (!total) msg = "Add a line with an amount.";
   else if (s.td !== s.tc) msg = `Out of balance by ${NF.format(Math.abs(s.td - s.tc)/100)}.`;
   else if (s.hdr) msg = s.hdr;
-  if (!msg) msg = poMatchMsg(D);
+  if (!msg) msg = docShipMsg(D) || poMatchMsg(D);
   if (!msg) msg = licDocMsg(D);
   if (!msg) msg = soDocMsg(D);
   return {draft, s, msg, total, taxes};
@@ -114,7 +114,7 @@ function docTaxSummary(chk){
 function docFromEntry(e){
   const d = draftFromEntry(e), kind = d.type, sub = docSub(kind), ctrl = kind === "sr" ? d.lines.find(l => l.a === e.sr.a && parseAmt(l.d) > 0) : d.lines.find(l => subOf(l.a) === sub && l.p) || d.lines.find(l => subOf(l.a) === sub);
   const D = {kind, id:e.id, jeNo:e.no, party:ctrl ? ctrl.p : "", np:"", no:d.invNo, date:e.date, due:d.due || "", apply:ctrl ? ctrl.inv || "" : "", memo:e.memo, dmg:!!d.dmg,
-    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, po:e.po || "", prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
+    loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, ship:e.ship ? {...e.ship} : null, po:e.po || "", prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
   for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sn && r.sn.length ? {sn:r.sn.join(", ")} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol ? {pol:r.pol} : {})});
@@ -139,7 +139,7 @@ function docCopy(id){
   const O = docFromEntry(e), K = DOC_KINDS[O.kind], p = partyById(O.party), was = `${K.short.toLowerCase()} ${O.no}`, notes = [];
   const again = O.lines.some(r => r.bfrom || r.tl), noTax = !e.lines.some(l => l.txr);
   const D = {...newDoc(O.kind, p && !p.inactive ? p.id : ""), loc:O.loc, dept:O.dept, memo:String(O.memo || "").startsWith(`${K.short} ${O.no}`) ? "" : O.memo || "",
-    dmg:O.dmg, cf:{...O.cf}, prj:O.prj, srA:O.srA || "", srM:O.srM || ""};
+    dmg:O.dmg, cf:{...O.cf}, ship:O.ship && O.ship.own && p && !p.inactive ? {...O.ship} : null, prj:O.prj, srA:O.srA || "", srM:O.srM || ""};
   D.lines = O.lines.map(r => {
     const c = {...r}; for (const k of ["lot", "sn", "sol", "pol", "bid", "bfrom", "tl", "pAuto"]) delete c[k];
     // An invoice from before sales tax, or a customer exempt since, takes today's default.
@@ -197,6 +197,7 @@ function renderDocs(){
         : `<label>Due date${dateBox(`data-doc="due"`, D.due)}</label>`}
       <label><span class="lbl">Location${REQ}</span><select data-doc="loc">${opts(books.locations, D.loc)}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-doc="dept">${opts(books.departments, D.dept)}</select></label>
+      ${docShipHtml(D)}
       <label class="wide">Description<input data-doc="memo" value="${esc(D.memo)}" placeholder="${esc(`${K.short} ${D.no || ""}${p ? `, ${p.name}` : ""}`)}"></label>
       ${prjSelect(D.prj, `data-doc="prj"`, docSide(D.kind) === "ar" ? D.party : "")}
       ${cfDocFields(D)}

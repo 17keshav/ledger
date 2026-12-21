@@ -767,7 +767,7 @@ document.addEventListener("change", ev => {
     if (k === "matchOk"){ const r = poMatch(D); D.matchOk = t.checked && r ? r.sig : ""; docRefresh(); return; }
     if (k === "licOk"){ D.licOk = t.checked ? licDocCheck(D).sig : ""; docRefresh(); return; }
     if (k === "loc" || k === "dept"){ const old = D[k]; D[k] = t.value; for (const r of D.lines) if (!r[k] || r[k] === old) r[k] = t.value; render(); return; }
-    if (k === "party"){ D.party = t.value; D.apply = ""; render(); return; }
+    if (k === "party"){ D.party = t.value; D.apply = ""; D.ship = null; D.shipEd = false; render(); return; }
     if (k === "srA" && t.value === "__uf"){ D.srA = ufEnsure().id; persist(); render(); return; }
     // Text fields are already up to date from typing; redrawing on blur would interrupt the next click.
     if (k === "no" || k === "memo" || k === "np"){ D[k] = t.value; docRefresh(); return; }

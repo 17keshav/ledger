@@ -800,6 +800,8 @@ dialog:has(.age-drill){max-width:min(1000px,94vw)}
 #np-ship[hidden]{display:none}
 .fields label.addr-same{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-size:.88rem;font-weight:500;color:var(--ink);text-align:left}
 .fields label.addr-same input{width:auto;margin:0}
+.fields .doc-ship{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:.92rem}
+.fields .doc-ship .lbl{color:var(--muted);font-size:.82rem;font-weight:500}
 tr.row-ed td{background:var(--hl)}
 .row-ed-acts .row-acts{justify-content:flex-end}
 #accts-table td:last-child,#accts-table th:last-child{position:sticky;right:0;background:var(--sheet);box-shadow:-8px 0 8px -8px rgba(0,0,0,.25)}

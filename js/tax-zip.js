@@ -41,14 +41,15 @@ function tzRateId(zip){
   if (!r){ r = {id, name, parts:z.parts.map(p => ({...p})), acct:taxAcct(), zip:true}; books.taxRates.push(r); }
   return id;
 }
-function tzRateFor(p){
+// ship: the address typed on the invoice, when it isn't the customer's own.
+function tzRateFor(p, ship){
   if (!p || p.kind !== "customer" || p.taxExempt || rateById(p.taxRate)) return "";
-  const zip = tzPartyZip(p); return zip ? tzRateId(zip) : "";
+  const zip = ship ? tzZip(ship.zip) : tzPartyZip(p); return zip ? tzRateId(zip) : "";
 }
 const defaultTaxBase = defaultTax;
 defaultTax = function(D, r){
   if (!taxDocKind(D.kind) || (D.kind === "cn" && D.apply)) return defaultTaxBase(D, r);
-  const z = tzRateFor(partyById(D.party)); if (!z) return defaultTaxBase(D, r);
+  const z = tzRateFor(partyById(D.party), D.ship); if (!z) return defaultTaxBase(D, r);
   const it = itemFromText(r.t); if (it && it.notTaxable) return "none";
   if (!it){ const a = acctById(r.a); if (!a || CATS[a.cat].t !== "income") return "none"; }
   return z;

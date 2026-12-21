@@ -283,6 +283,7 @@ function saveDraft(){
     const p = partyById((lines.find(l => subOf(l.a) === d.type && l.p) || {}).p);
     entry.inv = {kind:d.type, no:d.invNo.trim(), due: d.due || dueFor(d.date, p)};
   }
+  shipStamp(entry, d, was);
   if (d.id){ const i = books.entries.findIndex(e => e.id === d.id); if (i >= 0) books.entries[i] = entry; else books.entries.push(entry); }
   else books.entries.push(entry);
   if (!entry.revOf) syncAutoRev(entry, d.type === "je" && d.autoRev ? d.revOn || nextPeriodStart(d.date) : "");
@@ -305,6 +306,7 @@ function draftFromEntry(e){
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
   if (e.po) d.po = e.po;
+  if (e.ship) d.ship = {...e.ship};
   if (e.fx && docOf(e)) d.fx = e.fx;
   if (e.rcpt) d.rcpt = e.rcpt;
   const ar = autoRevOf(e.id);

@@ -74,7 +74,7 @@ function docPaperHtml(V){
   const {e, p} = V, B = brand(), acc = brandAcc();
   // SKU (first), Qty and Unit price always show; lines without an item leave them blank.
   const extra = [["qty", "Qty", "amt"], ["price", "Unit price", "amt"]];
-  const ship = V.ar && !V.credit ? partyShipLines(p) : [];
+  const ship = V.ar && !V.credit ? docShipLines(e, p) : [];
   const sum = (k, v, cls = "") => `<tr class="${cls}"><td>${esc(k)}</td><td class="amt">${curFmt(v)}</td></tr>`;
   const totals = [
     ...(V.taxes.length ? [sum("Subtotal", V.total - V.tt), ...V.taxes.map(([k, v]) => sum(`Sales tax, ${k}`, v))] : []),

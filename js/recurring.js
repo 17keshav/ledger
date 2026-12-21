@@ -38,7 +38,7 @@ function recFromEntry(e){
   const kind = e.inv ? e.inv.kind : "je";
   // A line that applies a payment to one document, or a return costed from one invoice, belongs to that entry only.
   const lines = e.lines.map(l => { const x = {...l}; delete x.inv; delete x.src; return x; });
-  return {memo:e.memo || "", lines, dueDays: e.inv && e.inv.due ? Math.max(0, daysBetween(e.date, e.inv.due)) : 0, billNo: kind === "ap" ? e.inv.no : "", from:e.no || ""};
+  return {memo:e.memo || "", lines, dueDays: e.inv && e.inv.due ? Math.max(0, daysBetween(e.date, e.inv.due)) : 0, billNo: kind === "ap" ? e.inv.no : "", from:e.no || "", ...(e.ship && e.ship.own ? {ship:{...e.ship}} : {})};
 }
 // What stops a template being created on a date, or "".
 function recProblem(r, date){
@@ -62,7 +62,7 @@ function recMake(r, date){
   // Automatic inventory lines come in groups; each new entry gets groups of its own.
   const lines = s.lines.map(l => { const x = JSON.parse(JSON.stringify(l)); if (x.ag) x.ag = groups[x.ag] || (groups[x.ag] = "g" + uid()); return x; });
   const e = {id:uid(), no:nextJeNo(), date, memo:s.memo, lines, rec:r.id};
-  if (r.kind === "ar") e.inv = {kind:"ar", no:nextInvNo("ar"), due:addDays(date, s.dueDays)};
+  if (r.kind === "ar"){ e.inv = {kind:"ar", no:nextInvNo("ar"), due:addDays(date, s.dueDays)}; if (s.ship) e.ship = {...s.ship}; }
   if (r.kind === "ap"){
     const pid = (recParty(r) || {}).id || "";
     let no = `${s.billNo || "BILL"}-${date}`; while (invNoTaken("ap", no, null, pid)) no = bumpNo(no);

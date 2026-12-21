@@ -90,8 +90,8 @@ async function invoicePdf(id){
 }
 // Draws an invoice, bill or credit note as a PDF: {name, blob}, or null after saying what went wrong.
 // A customer's ship to address under the bill to details, when it differs (invoices, sales receipts and quotes).
-function pdfShipTo(doc, p, M, cy, muted, ink){
-  const ls = partyShipLines(p); if (!ls.length) return cy;
+function pdfShipTo(doc, p, M, cy, muted, ink, e){
+  const ls = e ? docShipLines(e, p) : partyShipLines(p); if (!ls.length) return cy;
   cy += 6; doc.setTextColor(...muted); doc.text("Ship to", M, cy); cy += 13; doc.setTextColor(...ink);
   for (const ln of ls){ const t = doc.splitTextToSize(pdfText(ln), 260); doc.text(t, M, cy); cy += 13 * t.length; }
   return cy;
@@ -119,7 +119,7 @@ async function invoicePdfBlob(id, into){
   // The customer's or vendor's address, email and phone, under the name; then the description.
   let cy = 137;
   doc.setTextColor(...ink); for (const ln of partyContact(p)){ const ls = doc.splitTextToSize(pdfText(ln), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
-  if (ar && !credit) cy = pdfShipTo(doc, p, M, cy, muted, ink);
+  if (ar && !credit) cy = pdfShipTo(doc, p, M, cy, muted, ink, e);
   if (p) for (const [k, v] of cfPdfRows(p, p.kind)){ const ls = doc.splitTextToSize(pdfText(`${k}: ${v}`), 260); doc.text(ls, M, cy); cy += 13 * ls.length; }
   if (e.memo){ const ls = doc.splitTextToSize(pdfText(e.memo), 260); doc.setTextColor(...muted); doc.text(ls, M, cy + (cy > 137 ? 6 : 2)); cy += 13 * ls.length + 6; }
   y = Math.max(y, cy, 160) + 14;
