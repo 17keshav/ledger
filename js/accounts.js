@@ -59,7 +59,7 @@ function renderAccounts(){
       <td>${a.header ? `Header account${a.parent && acctById(a.parent) ? `, under ${esc(acctLabel(acctById(a.parent)))}` : ""}` : a.parent && acctById(a.parent) ? esc(acctLabel(acctById(a.parent))) : `<span class="hint">None</span>`}</td>
       <td>${esc(acctTrack(a))}</td>
       <td class="amt">${a.header ? `<strong>${money(bal[a.id]||0)}</strong>` : money(bal[a.id]||0)}</td>
-      ${rowEdCell("acc", a.id, `${a.code} ${a.name}`, [used.has(a.id) || hasKids.has(a.id) ? "" : rmItem("delacc", a.id, "Delete", "", "danger")])}
+      ${rowEdCell("acc", a.id, `${a.code} ${a.name}`, [rmItem("acc-copy", a.id, "Copy"), used.has(a.id) || hasKids.has(a.id) ? "" : rmItem("delacc", a.id, "Delete", "", "danger")])}
     </tr>` : `<tr class="row-ed${a.header ? " hrow" : ""}">
       <td><input class="code" data-acc="code" data-id="${a.id}" value="${esc(a.code)}" inputmode="numeric" maxlength="5" aria-label="Code of ${esc(a.name)}" title="Edit the 5-digit code"></td>
       <td style="padding-left:${6 + depth*18}px"><input class="nm" data-acc="name" data-id="${a.id}" value="${esc(a.name)}" title="${esc(a.name)}" aria-label="Name of account ${esc(a.code)}"></td>
@@ -73,16 +73,17 @@ function renderAccounts(){
       ${rowEdCell("acc", a.id, a.name)}
     </tr>`).join("");
   }).join("");
-  const allHeaders = sortedAccounts().filter(h => h.header);
+  const allHeaders = sortedAccounts().filter(h => h.header), cp = ui.accCopy || null, cpFrom = cp && acctById(cp.from);
   return `<div class="stack">
     <div class="acc-top">
-      <section class="panel"><details class="fold" data-fold="acc-add" ${foldOpen("acc-add") ? "open" : ""}><summary><h2 style="display:inline">Add an account</h2></summary>
+      <section class="panel"><details class="fold" data-fold="acc-add" ${foldOpen("acc-add") || cp ? "open" : ""}><summary><h2 style="display:inline">Add an account</h2></summary>
         <div class="stack" style="margin-top:10px">
-        <label><span class="lbl">Code, 5 digits${REQ}</span><input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300"></label>
-        <label><span class="lbl">Name${REQ}</span><input id="na-name" placeholder="For example, Subscription revenue"></label>
-        <label><span class="lbl">Category${REQ}</span><select id="na-cat">${catOpts("income-rev")}</select></label>
-        <label class="check"><input type="checkbox" id="na-header"> Header account, to group sub-accounts</label>
-        <label>Under header<select id="na-parent"><option value="">None</option>${allHeaders.map(h => `<option value="${h.id}">${esc(h.code)} ${esc(h.name)}</option>`).join("")}</select></label>
+        ${cpFrom ? `<p class="hint" style="margin:0">Copying <strong>${esc(cpFrom.code)} ${esc(cpFrom.name)}</strong>: its ${["category", cpFrom.parent ? "header" : "", !cpFrom.header && cpFrom.ebitda ? "EBITDA tracking" : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")}. Check the code and name, then add it. <button class="linkish" data-act="acc-copy-cancel">Cancel copy</button></p>` : ""}
+        <label><span class="lbl">Code, 5 digits${REQ}</span><input id="na-code" inputmode="numeric" maxlength="5" placeholder="For example, 40300" value="${cp ? esc(cp.code) : ""}"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="na-name" placeholder="For example, Subscription revenue" value="${cp ? esc(cp.name) : ""}"></label>
+        <label><span class="lbl">Category${REQ}</span><select id="na-cat">${catOpts(cp ? cp.cat : "income-rev")}</select></label>
+        <label class="check"><input type="checkbox" id="na-header" ${cp && cp.header ? "checked" : ""}> Header account, to group sub-accounts</label>
+        <label>Under header<select id="na-parent"><option value="">None</option>${allHeaders.map(h => `<option value="${h.id}" ${cp && cp.parent === h.id ? "selected" : ""}>${esc(h.code)} ${esc(h.name)}</option>`).join("")}</select></label>
         <div class="row"><button class="btn primary" data-act="addacc">Add account</button></div>
         <p class="msg bad" id="na-msg" style="font-size:.85rem;margin:0"></p>
         </div></details></section>
@@ -165,7 +166,8 @@ function addAccount(){
   if (books.accounts.some(a => a.code === code)){ msg.textContent = `Code ${code} is already in use.`; return; }
   if (ph && secOf(ph.cat) !== secOf(cat)){ msg.textContent = `${ph.name} groups ${CATS[ph.cat].label.toLowerCase()} accounts, so its sub-accounts need a category from the same section.`; return; }
   let id = (header ? "h" : "a") + code.replace(/[^\w-]/g,""); if (id.length < 2 || books.accounts.some(a => a.id === id)) id = "a" + uid();
-  books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {})}); persist(); render();
+  const src = ui.accCopy && acctById(ui.accCopy.from), eb = !header && src && src.ebitda && CATS[cat] && CATS[cat].pl ? src.ebitda : "";
+  books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {}), ...(eb ? {ebitda:eb} : {})}); ui.accCopy = null; persist(); render();
 }
 
 /* Boxes with their own scroll bar (.scroll-keep with an id, such as the chart of accounts list) keep their scroll position when
@@ -177,3 +179,18 @@ render = function(){
   for (const [id, t, l] of keep){ const n = document.getElementById(id); if (n){ n.scrollTop = t; n.scrollLeft = l; } }
   return r;
 };
+// Copy (row menu): fills Add an account with the account's category, header and EBITDA tracking, the next free code after
+// its own and its name with "(copy)". Subledger, intercompany and other special roles aren't copied.
+function accNextCode(code){
+  const used = new Set(books.accounts.map(a => a.code));
+  for (let n = +code + 1; n <= 99999; n++){ const c = String(n).padStart(5, "0"); if (!used.has(c)) return c; }
+  for (let n = +code - 1; n >= 10000; n--){ const c = String(n).padStart(5, "0"); if (!used.has(c)) return c; }
+  return "";
+}
+X.act["acc-copy"] = b => {
+  const a = acctById(b.dataset.id); if (!a) return;
+  ui.accCopy = {from:a.id, code:accNextCode(a.code), name:`${a.name} (copy)`, cat:a.cat, header:!!a.header, parent:a.parent || ""};
+  ui.rowEd = null; (ui.folds ||= {})["acc-add"] = true; render();
+  const n = document.getElementById("na-name"); if (n){ n.closest("section").scrollIntoView({block:"nearest"}); n.focus(); n.select(); }
+};
+X.act["acc-copy-cancel"] = () => { ui.accCopy = null; render(); };

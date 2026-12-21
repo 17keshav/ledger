@@ -1922,6 +1922,30 @@
     ui.restore = null; ui.folds = {};
   });
 
+  test("Copy on a chart of accounts row fills Add an account, and adding makes the copy", () => {
+    ui.folds = {}; ui.accCopy = null; show("accounts");
+    const src = books.accounts.find(a => !a.header && CATS[a.cat] && CATS[a.cat].pl && a.parent);
+    ok(src, "an expense or income account under a header");
+    const oldEb = src.ebitda; src.ebitda = src.ebitda || "int";
+    ok(document.querySelector(`[data-act="acc-copy"][data-id="${src.id}"]`), "the row menu has Copy");
+    X.act["acc-copy"]({dataset:{id:src.id}});
+    ok(document.querySelector('details.fold[data-fold="acc-add"]').open, "Add an account opens");
+    const code = $("#na-code").value;
+    ok(/^\d{5}$/.test(code) && !books.accounts.some(a => a.code === code) && code > src.code, "the next free code after its own: " + code);
+    eq($("#na-name").value, src.name + " (copy)", "name with (copy)");
+    eq($("#na-cat").value, src.cat, "same category");
+    eq($("#na-parent").value, src.parent, "same header");
+    ok(!$("#na-header").checked, "not a header");
+    ok(document.querySelector("#main").textContent.includes("Copying " + src.code), "says what it copies");
+    $("#na-name").value = "Copied test account"; addAccount();
+    const made = books.accounts.find(a => a.code === code);
+    ok(made && made.name === "Copied test account" && made.cat === src.cat && made.parent === src.parent && made.ebitda === src.ebitda && !made.sub && !made.ic, "the copy keeps category, header and EBITDA tracking");
+    ok(!ui.accCopy, "the copy is done");
+    X.act["acc-copy"]({dataset:{id:src.id}}); X.act["acc-copy-cancel"]();
+    ok(!ui.accCopy && $("#na-name").value === "", "Cancel copy clears the form");
+    books.accounts = books.accounts.filter(a => a !== made); if (oldEb) src.ebitda = oldEb; else delete src.ebitda; persist(); ui.folds = {};
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
