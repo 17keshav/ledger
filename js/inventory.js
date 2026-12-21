@@ -443,7 +443,7 @@ function invSalesView(){
   </section>`;
 }
 // What kind of movement an item line is (item history and the inventory ledger).
-const invKind = (e, l) => e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+const invKind = (e, l) => e.rcv ? "Received" : e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
@@ -811,7 +811,7 @@ function itemRowLines(d){
     const sales = docSide(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
-    if (d.type === "ap" && it.lots && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
+    if (d.type === "ap" && it.lots && !rvPol(r.pol) && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
     out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sn && r.sn.length ? {sn:r.sn} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {})});
   });
   return {lines:out, probs};

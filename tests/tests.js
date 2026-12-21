@@ -1666,6 +1666,42 @@
     invState().tab = "items"; show("inventory"); ok(!document.querySelector("#lic-terms"), "license terms are still on the Items page");
     ok(isReport("royalty-report"), "the royalty report still opens like a report"); show("home");
   });
+  test("receiving: goods received before the bill owe Goods received not billed; billed before arriving they sit in transit", () => {
+    const Df = invDefaults(), v = vendor(), loc = state.item.loc, dept = dept0(), T = n => addDays(TODAY, n);
+    const x = {id:"i" + uid(), code:"TEST-RCV", name:"Received cup", cat:"Test goods", coll:"Test line", desc:"Cup for receiving", lic:"non", wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs, lots:true};
+    items().push(x);
+    const o = {id:"po" + uid(), kind:"po", no:"PO-RCV1", party:v.id, date:T(-10), due:"", memo:"", loc, dept, lines:[{id:"l1", item:x.id, desc:x.name, q:10, p:500}], status:"open", rcv:true};
+    orders().push(o); persist();
+    const q = () => (stockSums().get(x.id + "|" + loc) || {q:0, v:0}), grni = () => -rvAcctBal("Goods received not billed"), transit = () => rvAcctBal("Inventory in transit");
+    eq(ordOnOrder().get(x.id), 10, "10 on order");
+    rvOpen(o.id); const S = rvSt(); S.form.date = T(-8); S.form.rows.l1.q = "6"; rvSave(); ok(S.bad && /lot number/.test(S.msg), "received without a lot number: " + S.msg);
+    S.form.rows.l1.q = "12"; S.form.rows.l1.lot = "R1"; rvSave(); ok(S.bad && /still to come/.test(S.msg), "received more than ordered");
+    S.form.rows.l1.q = "6"; rvSave(); ok(!S.bad, S.msg);
+    eq([q().q, Math.round(q().v), grni()], [6, 3000, 3000], "6 in stock at the PO's 5.00, owed to Goods received not billed");
+    eq(ordOnOrder().get(x.id), 4, "4 still on order"); eq(ordStatus(o), "open", "the PO stays open");
+    ok(lotsOnHand(x.id).some(L => L.lot === "R1" && L.onHand === 6), "the lot was captured at receiving");
+    // The bill: 8 at 5.50, before the last 4 arrive. No lot asked for.
+    ordConvert(o.id); const D = ui.doc; D.no = "RCV-BILL-1"; D.date = T(-5); D.lines[0].q = "8"; D.lines[0].p = "5.50";
+    let c = docCheck(D); const m = poMatch(D); if (m && m.diffs.length) D.matchOk = m.sig; c = docCheck(D); eq(c.msg, "", "the bill");
+    docSave(); ui.doc = null;
+    const b = books.entries.find(e => e.inv && e.inv.no === "RCV-BILL-1"), gl = b.lines.find(l => l.rq), tl = b.lines.find(l => l.tq), pv = b.lines.find(l => l.ppv);
+    eq([gl.rq, gl.d, pv.d, tl.tq, tl.d], [6, 3000, 300, 2, 1100], "6 clear Goods received not billed at 30.00 with 3.00 variance; 2 go to in transit at 11.00");
+    eq([q().q, grni(), transit()], [6, 0, 1100], "no stock from the bill; nothing left owed for received goods; 11.00 in transit");
+    eq(b.lines.filter(l => subOf(l.a) === "ap").reduce((t, l) => t + l.c - l.d, 0), 4400, "owed 44.00 to the vendor");
+    eq(docViewData(b.id).lines.map(l => l.amt), [3300, 1100], "the bill shows 6 at 5.50 and 2 at 5.50");
+    eq(docFromEntry(b).lines.filter(l => l.t).map(l => [l.q, l.p]), [["6", "5.50"], ["2", "5.50"]], "editing the bill keeps its quantities and prices");
+    eq(soProgress(o).rows[0].left, 2, "2 left to bill");
+    // The last 4 arrive: 2 out of transit at 5.50, 2 owed at 5.00.
+    rvOpen(o.id); S.form.date = T(-3); S.form.rows.l1.lot = "R2"; rvSave(); ok(!S.bad, S.msg);
+    eq([q().q, Math.round(q().v), transit(), grni()], [10, 5100, 0, 1000], "10 in stock worth 51.00; transit cleared; 10.00 owed for 2 received");
+    eq(ordOnOrder().get(x.id) || 0, 0, "nothing on order"); eq(ordStatus(o), "open", "still open until billed");
+    const first = rvReceipts().find(e => e.rcv.po === o.id); S.msg = ""; rvDelete({dataset:{id:first.id}}); ok(S.bad && /has been billed/.test(S.msg), "a billed receipt was deleted");
+    ordConvert(o.id); const D2 = ui.doc; D2.no = "RCV-BILL-2"; D2.date = T(-1); eq(D2.lines[0].q, "2", "the bill fills the 2 not billed"); eq(docCheck(D2).msg, "", "the second bill"); docSave(); ui.doc = null;
+    eq([grni(), transit(), ordStatus(o)], [0, 0, "done"], "everything received and billed");
+    const S2 = ordState(); S2.form = ordToForm(o); S2.form.rcv = false; eq(rvFormProb(S2.form, o).includes("stays on"), true, "receiving can't be turned off once used"); S2.form = null;
+    for (const t of ["to", "grni", "transit", "hist"]){ S.tab = t; show("receiving"); ok(/RCV-|PO-RCV1|Nothing/.test(mainText()), "the " + t + " tab"); }
+    S.tab = "to"; S.msg = ""; sound("receiving");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

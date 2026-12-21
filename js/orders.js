@@ -52,7 +52,7 @@ function ordNew(kind, pid){
   return {id:"", kind, no:ordNextNo(kind), party:pid || "", date:TODAY, due:"", memo:"", loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[blankOrdLine(), blankOrdLine()]};
 }
 function ordToForm(o){
-  return {id:o.id, kind:o.kind, no:o.no, party:o.party, date:o.date, due:o.due || "", memo:o.memo || "", loc:o.loc, dept:o.dept,
+  return {id:o.id, kind:o.kind, no:o.no, party:o.party, date:o.date, due:o.due || "", memo:o.memo || "", loc:o.loc, dept:o.dept, ...(o.rcv ? {rcv:true} : {}),
     lines:[...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.a || "", desc:l.desc || "", q:String(l.q), p:centsToInput(l.p) || "0", ...(l.id ? {id:l.id} : {})})), blankOrdLine()]};
 }
 // Checks the form; returns {err} or {lines} (the saved form of the lines).
@@ -87,8 +87,10 @@ function ordSave(){
   if (f.id && ordById(f.id) && ordStatus(ordById(f.id)) === "done") return;
   const c = ordCheck(f); if (c.err){ S.msg = c.err; render(); return; }
   const o = f.id ? ordById(f.id) : null;
+  if (f.kind === "po"){ const rp = rvFormProb(f, o); if (rp){ S.msg = rp; render(); return; } }
   const rec = {id:o ? o.id : uid(), kind:f.kind, no:c.no, party:f.party, date:f.date, due:f.due || "", memo:String(f.memo || "").trim(), loc:f.loc, dept:f.dept, lines:c.lines, status:o ? o.status : "open"};
   if (o && o.conv) rec.conv = o.conv;
+  if (f.kind === "po" && f.rcv) rec.rcv = true; else if (o) delete o.rcv;
   if (o && o.wait) rec.wait = true;
   if (f.opp || (o && o.opp)) rec.opp = f.opp || o.opp;
   wfOrderMark(rec); if (o && !rec.wait) delete o.wait;
@@ -140,7 +142,7 @@ function ordFormHtml(){
       <label>${K.due}${dateBox(`data-of="due"`, f.due)}</label>
       <label><span class="lbl">Location${REQ}</span><select data-of="loc">${dimOptions(books.locations, f.loc, "location")}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-of="dept">${dimOptions(books.departments, f.dept, "department")}</select></label>
-      <label class="wide" style="grid-column:span 2">Memo<input data-of="memo" value="${esc(f.memo)}" placeholder="Optional"></label>
+      <label class="wide" style="grid-column:span 2">Memo<input data-of="memo" value="${esc(f.memo)}" placeholder="Optional"></label>${f.kind === "po" ? rvFormField(f) : ""}
     </div>
     <div class="st-wrap"><table class="ledger doc-lines"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th class="amt">Quantity</th><th class="amt">${K.price}</th><th class="amt">Amount</th><th></th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><td colspan="5" class="l"><button class="btn" data-act="ord-line-add">Add line</button></td><td class="amt"><strong data-ord-total>${money(tot, false)}</strong></td><td></td></tr></tfoot></table></div>

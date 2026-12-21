@@ -23,7 +23,7 @@ function docViewData(id){
   const partyLbl = sr ? "Sold to" : ar ? (credit ? "Credit to" : "Bill to") : "Vendor";
   const lines = body.map(l => {
     const a = acctById(l.a), amt = amtOf(l) + (kind === "ap" && !credit && l.pvg ? cmPvOf(e, l) : 0);
-    const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
+    const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || l.rq || l.tq || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
     // Invoices and bills show the item's SKU, quantity and unit price; accounts, locations and departments stay off them.
     const lt = it ? lotText(e, it.id) : "";
     return it ? {desc:it.name + (lt ? ` (${lt})` : ""), sku:it.code, qty:`${fmtQty(iq)}${it.unit ? " " + it.unit : ""}`, price:NF.format(amt / iq / 100), amt}

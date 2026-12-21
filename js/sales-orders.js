@@ -15,7 +15,7 @@ function soShipped(exceptId, f = "sol"){
   const k = exceptId ? "" : `${books.savedAt}|${books.entries.length}`, c = soShipMemo[f];
   if (k && c && c.k === k && c.src === books) return c.m;
   const m = new Map();
-  for (const e of books.entries){ if (e.id === exceptId) continue; for (const l of e.lines) if (l[f]) m.set(l[f], (m.get(l[f]) || 0) + (!l.item ? 1 : f === "sol" ? (l.sq || 0) : (l.qty || 0))); }
+  for (const e of books.entries){ if (e.id === exceptId) continue; for (const l of e.lines) if (l[f]) m.set(l[f], (m.get(l[f]) || 0) + (!l.item ? 1 : f === "sol" ? (l.sq || 0) : (l.qty || l.rq || l.tq || 0))); }
   if (k) soShipMemo[f] = {k, m, src:books};
   return m;
 }
