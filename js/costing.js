@@ -21,6 +21,13 @@ function cmOn(itemOrId, date){
 }
 // Cost per unit: what the stock on hand is held at, or the standard cost when there is none; null when there is neither.
 const itemUnitCost = (x, s) => { const m = cmOn(x, TODAY); return s && s.q ? s.v / s.q : m.cm === "std" && m.std > 0 ? m.std : null; };
+// The cost a purchase starts from: the standard cost on that date for an item held at standard, otherwise the cost given
+// (its latest bill, or what its stock is held at). Only a starting point: every form lets it be typed over.
+const stdCost = (x, date) => { const m = cmOn(x, date || TODAY); return m.cm === "std" && m.std > 0 ? m.std : 0; };
+const buyCost = (x, date, other) => stdCost(x, date) || other || 0;
+// A cost in the vendor's own currency; 0 (left blank) when there's no exchange rate for it yet.
+function buyCostFor(c, pid, date){ const cur = fxCurOf(pid); if (!cur) return c; const r = fxRate(cur, date || TODAY); return r ? Math.round(c / r) : 0; }
+const stdCostHint = (x, pid, date) => { const c = x && buyCostFor(stdCost(x, date), pid, date); return c ? `<div class="hint" style="white-space:nowrap">Standard ${NF.format(c / 100)}</div>` : ""; };
 const cmVarAcct = () => acctEnsure("Purchase price variance", "exp-cogs");
 // How an item is costed today, for its window: "average cost" beside its value, and the method with any change still to come.
 const cmLabel = x => ({fifo:"FIFO cost", avg:"average cost", std:"standard cost"})[cmOn(x, TODAY).cm];

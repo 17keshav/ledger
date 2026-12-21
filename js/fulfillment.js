@@ -105,7 +105,7 @@ function fulPrint(id){
 function fulDsOpen(id){
   const o = ordById(id); if (!o) return; const F = fulState(), last = ordLastBuys();
   F.form = null; F.msg = "";
-  F.ds = {so:o.id, v:"", rows:fulDsRows(o).map(r => { const lb = last.get(r.l.item); return {l:r.l.id, on:true, p:lb && lb.cost ? centsToInput(lb.cost) : ""}; })};
+  F.ds = {so:o.id, v:"", rows:fulDsRows(o).map(r => { const c = buyCost(itemById(r.l.item), TODAY, (last.get(r.l.item) || {}).cost); return {l:r.l.id, on:true, p:c ? centsToInput(c) : ""}; })};
   const vs = new Set(F.ds.rows.map(r => (last.get(o.lines.find(l => l.id === r.l).item) || {}).vendor).filter(Boolean)); if (vs.size === 1) F.ds.v = [...vs][0];
   render(); scrollTo(0, 0);
 }

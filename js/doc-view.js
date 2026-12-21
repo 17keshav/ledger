@@ -57,7 +57,7 @@ function docViewActions(V){
   const {e, kind, ar, p} = V, id = e.id, locked = isLocked(e.date);
   const late = V.row && V.row.open > 0 && V.row.late > 0;
   const items = billWaits(e) ? apprActions(e) : [
-    locked ? "" : rmItem("doc-edit", id, "Edit"),
+    locked ? "" : rmItem("doc-edit", id, "Edit"), rmItem("doc-copy", id, "Copy"),
     !V.credit && !V.sr && V.open > 0 && p ? `<button data-act="prefill" data-kind="pay" data-sub="${kind}" data-id="${p.id}">${ar ? "Receive payment" : "Pay bill"}</button>` : "",
     ar ? rmItem("email", id, "Email") : "",
     rmItem("dv-print", id, "Print"),

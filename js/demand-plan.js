@@ -65,7 +65,7 @@ function dpRows(){
     if (sug > 0 && x.reorderQty > 0) sug = Math.ceil(sug / x.reorderQty) * x.reorderQty;
     if (sug > 0 && !unitDec(x.unit)) sug = Math.ceil(sug);
     const sold12 = h.slice(-13, -1).reduce((t, v) => t + v, 0);
-    return {x, h, f, method, lead, need, safety, have, ord, cm, sug, sold12, next, past, ven:S.ven[x.id] ?? (lb.vendor || ""), cost:lb.cost || 0, qty:S.qty[x.id] ?? (sug ? String(sug) : ""), on:!S.off[x.id] && (sug > 0 || !!(S.pick || {})[x.id] || parseQty(S.qty[x.id]) > 0)};
+    return {x, h, f, method, lead, need, safety, have, ord, cm, sug, sold12, next, past, ven:S.ven[x.id] ?? (lb.vendor || ""), cost:buyCost(x, TODAY, lb.cost), qty:S.qty[x.id] ?? (sug ? String(sug) : ""), on:!S.off[x.id] && (sug > 0 || !!(S.pick || {})[x.id] || parseQty(S.qty[x.id]) > 0)};
   }).filter(r => !S.only || r.sug > 0).sort((a, b) => b.sug * (b.cost || 1) - a.sug * (a.cost || 1) || byCodeStr(a.x, b.x));
 }
 const dpSpark = h => { const max = Math.max(1, ...h), w = 96, ht = 22; return `<svg viewBox="0 0 ${w} ${ht}" width="${w}" height="${ht}" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${h.map((v, i) => `${(i * w / Math.max(1, h.length - 1)).toFixed(1)},${(ht - 2 - v / max * (ht - 4)).toFixed(1)}`).join(" ")}"/></svg>`; };
@@ -77,7 +77,7 @@ function dpCreate(){
     if (qtyProb(r.x, q)){ S.msg = `${r.x.code}: ${qtyProb(r.x, q)}.`; S.bad = true; render(); return; }
     if (!partyById(r.ven)){ S.msg = `Choose a vendor for ${r.x.code}.`; S.bad = true; render(); return; }
     if (!by.has(r.ven)) by.set(r.ven, []);
-    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:r.cost, id:"l" + uid()});
+    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:buyCostFor(r.cost, r.ven, TODAY), id:"l" + uid()});
   }
   const d = bkDefaultDims(), made = [];
   for (const [ven, lines] of by){
@@ -115,7 +115,7 @@ function renderDemandPlan(){
     </section>
     <section class="panel stack"><h2>Plan <span class="hint">(${rows.length})</span></h2>
       ${rows.length ? `<div class="st-wrap"><table class="aging" style="min-width:1100px"><thead><tr><th></th><th class="l">Item</th><th class="l">Last 2 years</th><th class="amt">Sold, 12 periods</th>${nx.slice(0, 3).map(p => `<th class="amt">Forecast ${fmtDate(p.end, true)}</th>`).join("")}<th class="amt">On hand</th><th class="amt">On order</th><th class="amt">Committed</th><th class="amt">Lead days</th><th class="amt">Order</th><th class="l">Vendor</th></tr></thead><tbody>${body}</tbody></table></div>
-        <div class="form-foot" style="margin:0"><span class="hint">${tot ? `About ${cur(tot)} at last cost.` : ""}</span><button class="btn primary" data-act="dp-create">Create purchase orders</button></div>`
+        <div class="form-foot" style="margin:0"><span class="hint">${tot ? `About ${cur(tot)} at standard or last cost.` : ""}</span><button class="btn primary" data-act="dp-create">Create purchase orders</button></div>`
         : `<p class="hint" style="margin:0">${S.only ? "Nothing needs ordering on the forecast. Untick “Only items to order” to see every item." : "No items match."}</p>`}
     </section>
   </div>`;

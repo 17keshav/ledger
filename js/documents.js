@@ -126,6 +126,34 @@ function docFromEntry(e){
   D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D));
   return fxDocFromEntry(D, e);
 }
+// Copy: a new document of the same kind filled in from a saved one, dated today with its own number. What belongs to the
+// original alone stays behind: its PO number and order links, lots and serial numbers, payments, credits applied,
+// attachments, and the time or expenses it billed (the lines stay, as ordinary charges).
+function docCopy(id){
+  const e = books.entries.find(x => x.id === id); if (!e || !docOf(e)) return;
+  closeDlg("#ledger");
+  const show = () => { if (ui.view === "documents") render(); else go("documents"); };
+  if (ui.doc && !ui.doc.blank && unsavedBase.has(ui.doc) && unsavedBase.get(ui.doc) !== formJson(ui.doc)){
+    ui.docDone = `Save or cancel the ${DOC_KINDS[ui.doc.kind].short.toLowerCase()} you’re working on before copying another.`; show(); scrollTo(0, 0); return;
+  }
+  const O = docFromEntry(e), K = DOC_KINDS[O.kind], p = partyById(O.party), was = `${K.short.toLowerCase()} ${O.no}`, notes = [];
+  const again = O.lines.some(r => r.bfrom || r.tl), noTax = !e.lines.some(l => l.txr);
+  const D = {...newDoc(O.kind, p && !p.inactive ? p.id : ""), loc:O.loc, dept:O.dept, memo:String(O.memo || "").startsWith(`${K.short} ${O.no}`) ? "" : O.memo || "",
+    dmg:O.dmg, cf:{...O.cf}, prj:O.prj, srA:O.srA || "", srM:O.srM || ""};
+  D.lines = O.lines.map(r => {
+    const c = {...r}; for (const k of ["lot", "sn", "sol", "pol", "bid", "bfrom", "tl", "pAuto"]) delete c[k];
+    // An invoice from before sales tax, or a customer exempt since, takes today's default.
+    if (noTax || (p && p.taxExempt)) delete c.tax;
+    return c;
+  });
+  if (p && p.inactive) notes.push(`${p.name} is inactive, so choose a ${K.party}.`);
+  if (((e.fx || {}).cur || "") !== (fxCurOf(D.party) || "")) notes.push(`The original’s amounts were in ${(e.fx || {}).cur || fxHome()}, so check the prices.`);
+  if (again) notes.push(`Some lines charged time or expenses already billed on ${was}: remove them unless you mean to charge them again.`);
+  if (O.kind === "ap") notes.push("Enter the vendor’s number for the new bill.");
+  ui.doc = D; ui.docDone = `Copied from ${was}, dated today. ${notes.length ? notes.join(" ") : "Check it and save."}`;
+  show();
+  setTimeout(() => { const f = $("#doc-form"), i = f && f.querySelector(`[data-doc="${D.party ? "no" : "party"}"]`); if (i) i.focus({preventScroll:true}); scrollTo(0, 0); }, 80);
+}
 function docAcctOptions(sel, kind){
   const sub = docSub(kind), order = acctTreeOrder().filter(({a}) => !a.ic && a.sub !== sub);
   return `<option value="">Choose account</option>` + TYPES.map(([t, label]) => {
@@ -150,7 +178,7 @@ function renderDocs(){
       <td><select data-dl="loc" aria-label="Location, line ${i+1}">${opts(books.locations, r.loc || D.loc)}</select></td>
       <td><select data-dl="dept" aria-label="Department, line ${i+1}">${opts(books.departments, r.dept || D.dept)}</select></td>
       <td class="amt"><input class="amt" data-dl="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i+1}"></td>
-      <td class="amt"><input class="amt" data-dl="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${priceLabel}, line ${i+1}"></td>
+      <td class="amt"><input class="amt" data-dl="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${priceLabel}, line ${i+1}">${D.kind === "ap" ? stdCostHint(it, D.party, D.date) : ""}</td>
       ${showTax ? `<td><select data-dl="tax" aria-label="Sales tax, line ${i+1}">${taxOptions(lineTaxId(D, r))}</select></td><td class="amt" data-dtax>${amt != null && rateById(lineTaxId(D, r)) ? money(Math.round(amt * rateTotal(rateById(lineTaxId(D, r))) / 100)) : ""}</td>` : ""}
       ${bxBillCell(D, r, i, billed)}
       <td class="amt" data-damt>${amt != null ? money(amt) : ""}${r.bfrom || r.tl ? `<div class="hint">Billable ${r.tl ? ((timeLog().find(t => t.id === r.tl) || {}).kind === "miles" ? "mileage" : "time") : "expense"}</div>` : ""}</td>
@@ -206,7 +234,7 @@ function renderDocs(){
     return `<tr class="${sel.has(e.id) ? "on" : ""}"><td>${billWaits(e) ? "" : `<input type="checkbox" data-dsel="${e.id}" ${sel.has(e.id) ? "checked" : ""} aria-label="Select ${esc(docOf(e).no)}">`}</td><td class="l">${esc(DOC_KINDS[k].short)}</td><td class="l"><button class="acct" data-act="doc-view" data-id="${e.id}">${esc(docOf(e).no)}</button></td><td class="l">${esc(pp ? pp.name : e.sr ? "Walk-in sale" : "Not assigned")}</td>
       <td>${fmtDate(e.date)}</td><td>${e.inv && e.inv.due ? fmtDate(e.inv.due) : "–"}</td><td>${k === "cn" || k === "dn" ? cur(-tot) : cur(tot)}</td><td>${billWaits(e) ? apprPill(e) : r ? invStatus(r) : reversalsOf(e.id).length ? stPill("Reversed", "muted") : e.sr ? stPill("Paid", "ok", e.sr.m ? `Paid by ${e.sr.m.toLowerCase()}` : "") : "–"}${docSide(k) === "ar" ? emailedTag(e.id) : ""}</td>
       <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="doc-view" data-id="${e.id}">View</button>`, billWaits(e) ? [rmItem("doc-edit", e.id, "Edit")] : [
-        rmItem("doc-edit", e.id, "Edit"),
+        rmItem("doc-edit", e.id, "Edit"), rmItem("doc-copy", e.id, "Copy"),
         downloads ? rmItem("pdf", e.id, "Download PDF") : "",
         docSide(k) === "ar" ? rmItem("email", e.id, "Email") : "",
         e.inv ? rmItem("rec-new", e.id, "Repeat", `title="Make this repeat every week, month, quarter or year"`) : "",

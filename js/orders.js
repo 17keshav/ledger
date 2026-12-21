@@ -127,7 +127,7 @@ function ordFormHtml(){
       <td style="min-width:13em">${it ? `<span class="hint">Set on the item</span>` : `<select data-ol="a" style="width:100%" aria-label="Account, line ${i + 1}">${docAcctOptions(r.a, K.doc)}</select>`}</td>
       <td style="min-width:13em"><input data-ol="desc" value="${esc(r.desc || (it ? it.name : ""))}" placeholder="Description" style="width:100%" aria-label="Description, line ${i + 1}"></td>
       <td class="amt"><input class="amt" data-ol="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i + 1}"></td>
-      <td class="amt"><input class="amt" data-ol="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${K.price}, line ${i + 1}"></td>
+      <td class="amt"><input class="amt" data-ol="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${K.price}, line ${i + 1}">${f.kind === "po" ? stdCostHint(it, f.party, f.date) : ""}</td>
       <td class="amt" data-oamt="${i}">${amt ? money(amt, false) : ""}</td>
       <td><button class="x" data-act="ord-line-del" data-i="${i}" aria-label="Remove line ${i + 1}">×</button></td></tr>`; }).join("");
   const tot = f.lines.reduce((t, r) => t + Math.round((parseQty(r.q) || 0) * (parseAmt(r.p) || 0)), 0);
@@ -160,12 +160,14 @@ function ordRefreshTotals(){
   const t = document.querySelector("[data-ord-total]"); if (t) t.textContent = money(tot, false);
   const w = document.querySelector("#ord-lic"); if (w) w.innerHTML = licOrdHtml(f);
 }
-// An item picked on a line: description and price from the item (a PO uses the latest cost on a bill).
+// An item picked on a line: description and price from the item (a PO uses the standard cost, or the latest cost on a bill).
 function ordPickItem(i){
   const f = ordState().form, r = f && f.lines[i]; if (!r) return;
   const it = itemFromText(r.t);
   if (it){ r.t = itemLabel(it); r.a = ""; if (!String(r.desc).trim()) r.desc = it.name;
-    if (!String(r.p).trim()){ const p = f.kind === "po" ? (ordLastBuys().get(it.id) || {}).cost : itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (p){ r.p = centsToInput(p); if (f.kind !== "po") r.pAuto = r.p; } }
+    // A purchase starts at the item's standard cost or latest cost; picking another item replaces a cost nobody has typed over.
+    if (f.kind === "po"){ if (!String(r.p).trim() || (r.pAuto && r.p === r.pAuto)){ const c = buyCostFor(buyCost(it, f.date, (ordLastBuys().get(it.id) || {}).cost), f.party, f.date); r.p = c ? centsToInput(c) : ""; r.pAuto = r.p; } }
+    else if (!String(r.p).trim()){ const p = itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (p) r.p = r.pAuto = centsToInput(p); }
     if (i === f.lines.length - 1) f.lines.push(blankOrdLine()); }
 }
 function renderOrders(){
@@ -218,7 +220,7 @@ function roRows(){
     // Stock set aside for open sales orders isn't available, so it counts against what's on hand.
     if (have + ord - cm > x.reorder) return null;
     const sug = x.reorderQty > 0 ? Math.max(x.reorderQty, Math.ceil(cm - have - ord)) : Math.max(1, Math.ceil(x.reorder * 2 - have - ord + cm));
-    return {x, have, ord, cm, sug, qty:R.qty[x.id] ?? String(sug), ven:R.ven[x.id] ?? (lb.vendor || ""), cost:lb.cost || 0, on:!R.off[x.id]};
+    return {x, have, ord, cm, sug, qty:R.qty[x.id] ?? String(sug), ven:R.ven[x.id] ?? (lb.vendor || ""), cost:buyCost(x, TODAY, lb.cost), on:!R.off[x.id]};
   }).filter(Boolean).sort((a, b) => byCodeStr(a.x, b.x));
 }
 function invReorderView(){
@@ -232,8 +234,8 @@ function invReorderView(){
   return `<section class="panel stack">
     <div class="ent-head"><h2>Reorder <span class="hint">(${rows.length})</span></h2>
       <label class="inline">Location <select data-inv="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === S.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label></div>
-    <p class="hint" style="margin:0">Items whose stock on hand plus what’s on open purchase orders, less what’s set aside for open sales orders, is at or below their reorder point. Tick the ones to order, check the quantity and vendor, and create the purchase orders: one for each vendor. The suggested quantity is the item’s reorder quantity, or enough to reach twice its reorder point. Vendor and unit cost come from the item’s latest bill.</p>
-    ${rows.length ? `<div class="st-wrap"><table class="aging" style="min-width:900px"><thead><tr><th></th><th class="l">SKU</th><th class="l">Name</th><th>On hand</th><th title="Set aside for open sales orders">Committed</th><th>On order</th><th>Reorder at</th><th>Order</th><th>Vendor</th><th>Last cost</th></tr></thead><tbody>${body}</tbody></table></div>
+    <p class="hint" style="margin:0">Items whose stock on hand plus what’s on open purchase orders, less what’s set aside for open sales orders, is at or below their reorder point. Tick the ones to order, check the quantity and vendor, and create the purchase orders: one for each vendor. The suggested quantity is the item’s reorder quantity, or enough to reach twice its reorder point. The vendor comes from the item’s latest bill, and so does the unit cost, except that items at standard cost use their standard. You can change it on the purchase order.</p>
+    ${rows.length ? `<div class="st-wrap"><table class="aging" style="min-width:900px"><thead><tr><th></th><th class="l">SKU</th><th class="l">Name</th><th>On hand</th><th title="Set aside for open sales orders">Committed</th><th>On order</th><th>Reorder at</th><th>Order</th><th>Vendor</th><th>Unit cost</th></tr></thead><tbody>${body}</tbody></table></div>
       <div class="form-foot" style="margin:0"><button class="btn primary" data-act="ro-create">Create purchase orders</button></div>`
       : `<p class="hint" style="margin:0">${withPt ? "Nothing needs reordering: every item with a reorder point has more than that on hand and on order." : "No items have a reorder point yet. Set Reorder at on an item to have it appear here when it runs low."}</p>`}
   </section>`;
@@ -247,7 +249,7 @@ function roCreate(){
     if (qtyProb(r.x, q)){ S.msg = `${qtyProb(r.x, q)}.`; S.done = ""; render(); return; }
     if (!partyById(r.ven)){ S.msg = `Choose a vendor for ${r.x.code}.`; S.done = ""; render(); return; }
     if (!by.has(r.ven)) by.set(r.ven, []);
-    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:r.cost});
+    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:buyCostFor(r.cost, r.ven, TODAY)});
   }
   const d = bkDefaultDims(), made = [];
   for (const [ven, lines] of by){
@@ -255,6 +257,6 @@ function roCreate(){
     wfOrderMark(o); orders().push(o); made.push(`${o.no} for ${partyById(ven).name}`);
   }
   S.ro = {qty:{}, ven:{}, off:{}}; S.msg = "";
-  S.done = `Created ${made.join(", ")}. Check them under Create, Quotes & orders: items without a latest cost need one entered before you make the bill.`;
+  S.done = `Created ${made.join(", ")}. Check them under Create, Quotes & orders: items without a cost need one entered before you make the bill.`;
   persist(); render();
 }

@@ -378,6 +378,7 @@ document.addEventListener("click", ev => {
     saveFile(`sales-tax-${T.from}-to-${T.to}.csv`, csvBlob([["Part","Rate %","Taxable sales","Tax"], ...[...g.values()].map(x => [x.p, x.rate, dec(x.base), dec(x.tax)])]));
   }
   else if (act === "doc-new"){ ui.doc = newDoc(b.dataset.v); ui.docDone = ""; render(); foFocus("#doc-form"); }
+  else if (act === "doc-copy") docCopy(b.dataset.id);
   else if (act === "doc-addline"){ const D = docState(); D.lines.push(blankDocLine(D.lines[D.lines.length - 1] || D)); render(); }
   else if (act === "doc-rm"){ const D = docState(); D.lines.splice(+b.dataset.i, 1); if (!D.lines.length) D.lines.push(blankDocLine(D)); render(); }
   else if (act === "doc-cancel"){ ui.doc = {...newDoc(docState().kind), blank:true}; ui.docDone = ""; render(); }
@@ -735,7 +736,9 @@ document.addEventListener("change", ev => {
     if (k === "bc"){ if (t.value && !r.bid) r.bid = "b" + uid(); render(); return; }
     if (k === "t"){
       const it = itemFromText(t.value);
-      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax; if (!String(r.p).trim()){ if (docSide(D.kind) === "ar" && itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date)){ r.p = centsToInput(itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date)); r.pAuto = r.p; } else if (docSub(D.kind) === "ap"){ const st = stockByItem().get(it.id); if (st && st.q > 0) r.p = (Math.round(st.v / st.q) / 100).toFixed(2); } } }
+      if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax;
+        if (docSub(D.kind) === "ap"){ if (!String(r.p).trim() || (r.pAuto && r.p === r.pAuto)){ const st = stockByItem().get(it.id), c = buyCostFor(buyCost(it, D.date, st && st.q > 0 ? Math.round(st.v / st.q) : 0), D.party, D.date); r.p = c ? centsToInput(c) : ""; r.pAuto = r.p; } }
+        else if (!String(r.p).trim()){ const p = itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date); if (p) r.p = r.pAuto = centsToInput(p); } }
       if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
       render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
       return;

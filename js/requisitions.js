@@ -42,7 +42,7 @@ function rqSave(){
 }
 function rqForm(r){
   const last = ordLastBuys();
-  return {id:r.id, date:r.date, need:r.need, v:r.v, loc:r.loc, dept:r.dept, memo:r.memo, lines:[...r.lines.map(l => { const it = l.item && itemById(l.item); return {t:it ? itemLabel(it) : "", a:l.a || "", desc:l.desc, q:fmtQty(l.q), p:l.p ? centsToInput(l.p) : (it && (last.get(it.id) || {}).cost ? centsToInput(last.get(it.id).cost) : "")}; }), rqBlank()]};
+  return {id:r.id, date:r.date, need:r.need, v:r.v, loc:r.loc, dept:r.dept, memo:r.memo, lines:[...r.lines.map(l => { const it = l.item && itemById(l.item); return {t:it ? itemLabel(it) : "", a:l.a || "", desc:l.desc, q:fmtQty(l.q), p:l.p ? centsToInput(l.p) : (it && buyCost(it, TODAY, (last.get(it.id) || {}).cost) ? centsToInput(buyCost(it, TODAY, (last.get(it.id) || {}).cost)) : "")}; }), rqBlank()]};
 }
 function rqApprove(id){
   const r = reqs().find(x => x.id === id), S = rqState(); if (!r || r.st !== "sub") return;
@@ -137,7 +137,7 @@ X.input.push(t => {
 X.change.push(t => {
   const S = rqState();
   if (t.dataset.rqL === "t" && S.form){ const i = +t.closest("tr[data-ri]").dataset.ri, r = S.form.lines[i], it = itemFromText(t.value);
-    if (r && it){ r.t = itemLabel(it); r.a = ""; if (!String(r.desc).trim()) r.desc = it.name; if (!String(r.p).trim()){ const c = (ordLastBuys().get(it.id) || {}).cost; if (c) r.p = centsToInput(c); } if (i === S.form.lines.length - 1) S.form.lines.push(rqBlank()); }
+    if (r && it){ r.t = itemLabel(it); r.a = ""; if (!String(r.desc).trim()) r.desc = it.name; if (!String(r.p).trim()){ const c = buyCost(it, TODAY, (ordLastBuys().get(it.id) || {}).cost); if (c) r.p = centsToInput(c); } if (i === S.form.lines.length - 1) S.form.lines.push(rqBlank()); }
     render(); return true; }
   if (t.dataset.rqL === "a" && S.form){ const i = +t.closest("tr[data-ri]").dataset.ri; S.form.lines[i].a = t.value; if (i === S.form.lines.length - 1 && t.value){ S.form.lines.push(rqBlank()); render(); } return true; }
   if (t.dataset.rqV){ const r = reqs().find(x => x.id === t.dataset.rqV); if (r && r.st === "apd"){ r.v = t.value; persist(); render(); } return true; }

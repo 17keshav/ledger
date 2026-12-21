@@ -2047,6 +2047,56 @@
     if (old) x.cmh = JSON.parse(old); else delete x.cmh; books.entries = ents; persist(); show("home");
   });
 
+  test("invoices and bills can be copied", () => {
+    const keepE = books.entries.slice(), post = D => { ui.doc = D; const c = docCheck(D); ok(!c.msg, "saves: " + c.msg); docSave(); const e = books.entries.find(x => x.id === ui.doc.id); ui.doc = null; ui.docDone = ""; return e; };
+    const cust = pickParties("customer")[0], vend = pickParties("vendor")[0], it = items().find(i => i.code === "TEST-SKU-1");
+    const exp = postable().find(a => CATS[a.cat].t === "expense" && !a.sub && !a.ic), inc = postable().find(a => CATS[a.cat].t === "income" && !a.sub && !a.ic);
+    const b = newDoc("ap", vend.id); Object.assign(b, {no:"COPY-1", date:addDays(TODAY, -5), po:"PO-77", memo:"Monthly supplies"});
+    Object.assign(b.lines[0], {t:itemLabel(it), q:"3", p:"4.25"}); Object.assign(b.lines[1], {a:exp.id, desc:"Freight", p:"12.00", bc:cust.id, bm:"10"});
+    const be = post(b), bid = be.lines.find(l => l.bid).bid;
+    show("documents"); document.querySelector(`#main [data-act="doc-copy"][data-id="${be.id}"]`).click();
+    let D = ui.doc; eq([D.id, D.kind, D.party, D.no, D.date, D.due, D.po, D.memo], [null, "ap", vend.id, "", TODAY, "", "", "Monthly supplies"], "bill details");
+    ok(/number/.test(docCheck(D).msg), "a bill needs its own number: " + docCheck(D).msg);
+    eq(D.lines.filter(l => l.p).map(l => [l.q, l.p, l.desc]), [["3", "4.25", ""], ["1", "12.00", "Freight"]], "bill lines");
+    ok(document.getElementById("doc-form") && /Copied from bill COPY-1/.test(document.getElementById("main").textContent), "the form opens and says where it came from");
+    D.no = "COPY-1"; ok(docCheck(D).msg, "the original's number is refused"); D.no = "COPY-2";
+    docCopy(be.id); ok(ui.doc === D && /Save or cancel/.test(ui.docDone), "one in progress is kept");
+    const b2 = post(D); eq(entryAmt(b2), entryAmt(be), "same total"); ok(b2.lines.find(l => l.bid).bid !== bid, "billable on its own");
+    ok(books.entries.includes(be) || books.entries.some(x => x.id === be.id && x.inv.no === "COPY-1"), "the original stays");
+    const v = newDoc("ar", cust.id); v.date = addDays(TODAY, -3); v.po = "THEIRS"; Object.assign(v.lines[0], {a:inc.id, desc:"Design work", q:"1", p:"250.00"}); Object.assign(v.lines[1], {a:inc.id, desc:"Rebilled", p:"13.20", bfrom:bid});
+    const ve = post(v); docView(ve.id); document.querySelector('#ledger [data-act="doc-copy"]').click();
+    D = ui.doc; ok(D.no && D.no !== ve.inv.no && D.memo === "" && !D.po && D.date === TODAY, "invoice gets its own number, date and description");
+    ok(!D.lines.some(l => l.bfrom) && /already billed/.test(ui.docDone), "billed expenses are unlinked and pointed out");
+    const v2 = post(D); eq(v2.inv.due, dueFor(TODAY, cust), "due by the customer's terms"); eq(entryAmt(v2), entryAmt(ve), "same total on the invoice");
+    cust.inactive = true; docCopy(ve.id); eq(ui.doc.party, "", "an inactive customer isn't filled in"); delete cust.inactive;
+    ui.doc = null; ui.docDone = ""; books.entries = books.entries.filter(x => keepE.some(k => k.id === x.id)); persist(); show("home");
+  });
+
+  test("purchase orders and bills start at an item's standard cost, which can be typed over", () => {
+    const x = items().find(i => i.code === "TEST-SKU-1"), old = x.cmh, vend = pickParties("vendor")[0], keepE = books.entries.slice();
+    const y = {...x, id:"itStdB", code:"STD-B", name:"Second standard item", barcode:"", cmh:[{from:"2000-01-01", cm:"std", std:910}]}; books.items.push(y);
+    x.cmh = [{from:"2000-01-01", cm:"std", std:475}];
+    const type = (sel, v) => { const i = document.querySelector(sel); i.value = v; i.dispatchEvent(new Event("input", {bubbles:true})); i.dispatchEvent(new Event("change", {bubbles:true})); };
+    try {
+      const S = ordState(); S.tab = "po"; S.form = ordNew("po", vend.id); show("orders");
+      type('#main [data-oi="0"] [data-ol="t"]', "TEST-SKU-1"); eq(S.form.lines[0].p, "4.75", "the order starts at standard");
+      ok(/Standard 4\.75/.test(document.querySelector('#main [data-oi="0"]').textContent), "and shows it");
+      type('#main [data-oi="0"] [data-ol="t"]', "STD-B"); eq(S.form.lines[0].p, "9.10", "another item brings its own cost");
+      type('#main [data-oi="0"] [data-ol="p"]', "9.60"); type('#main [data-oi="0"] [data-ol="t"]', "TEST-SKU-1"); eq(S.form.lines[0].p, "9.60", "a typed cost is kept");
+      S.form = null;
+      ui.doc = newDoc("ap", vend.id); ui.doc.no = "STD-BILL"; show("documents"); type('#doc-form [data-di="0"] [data-dl="t"]', "TEST-SKU-1");
+      eq(ui.doc.lines[0].p, "4.75", "the bill starts at standard");
+      type('#doc-form [data-di="0"] [data-dl="q"]', "10"); type('#doc-form [data-di="0"] [data-dl="p"]', "5.00");
+      eq(docCheck(ui.doc).msg, "", "ready with a changed cost"); docSave();
+      const e = books.entries.find(b => b.inv && b.inv.no === "STD-BILL"); eq(e.lines.find(l => l.ppv).d, 250, "10 at 0.25 over standard is the variance");
+      eq(e.lines.find(l => subOf(l.a) === "ap").c, 5000, "the vendor is owed the cost typed");
+      x.cmh = [{from:"2000-01-01", cm:"fifo"}]; eq(buyCost(x, TODAY, 333), 333, "other items use the cost they did"); eq(stdCostHint(x, vend.id, TODAY), "", "with no standard shown");
+    } finally {
+      if (old) x.cmh = old; else delete x.cmh; books.items = books.items.filter(i => i !== y); ordState().form = null; ui.doc = null; ui.docDone = "";
+      books.entries = books.entries.filter(b => keepE.some(k => k.id === b.id)); persist(); show("home");
+    }
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
