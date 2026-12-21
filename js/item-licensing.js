@@ -46,14 +46,14 @@ function licensorOptions(sel){
 const licOptions = sel => `<option value="">Choose</option>${Object.entries(LIC).map(([k, v]) => `<option value="${k}" ${sel === k ? "selected" : ""}>${v}</option>`).join("")}`;
 
 // The licensing and collection fields on the Add an item form (shown and hidden in place, so typed values stay).
-function licFieldsAdd(){
+function licFieldsAdd(cp){
   const none = !licensors().length;
-  return `<label><span class="lbl">Licensed${REQ}</span><select id="ni-lic" data-nilic>${licOptions("")}</select></label>
-    <label><span class="lbl">Collection${REQ}</span><select id="ni-coll" data-catpick="ni-coll-new">${itemCollOptions("")}</select><input id="ni-coll-new" hidden placeholder="New collection name" aria-label="New collection name"></label>
-    <div class="ni-licbox" id="ni-licbox" hidden>
-      <label><span class="lbl">Licensor${REQ}</span><select id="ni-licensor" data-nilicensor>${licensorOptions("")}</select><input id="ni-licensor-new" ${none ? "" : "hidden"} placeholder="New licensor name" aria-label="New licensor name"></label>
-      <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input id="ni-wr" inputmode="decimal" placeholder="For example, 12"></label>
-      <label><span class="lbl">Retail royalty rate (%)${REQ}</span><input id="ni-rr" inputmode="decimal" placeholder="For example, 8"></label>
+  return `<label><span class="lbl">Licensed${REQ}</span><select id="ni-lic" data-nilic>${licOptions(cp ? cp.lic || "" : "")}</select></label>
+    <label><span class="lbl">Collection${REQ}</span><select id="ni-coll" data-catpick="ni-coll-new">${itemCollOptions(cp ? cp.coll || "" : "")}</select><input id="ni-coll-new" hidden placeholder="New collection name" aria-label="New collection name"></label>
+    <div class="ni-licbox" id="ni-licbox" ${cp && cp.lic === "lic" ? "" : "hidden"}>
+      <label><span class="lbl">Licensor${REQ}</span><select id="ni-licensor" data-nilicensor>${licensorOptions(cp ? cp.licensor || "" : "")}</select><input id="ni-licensor-new" ${none ? "" : "hidden"} placeholder="New licensor name" aria-label="New licensor name"></label>
+      <label><span class="lbl">Wholesale royalty rate (%)${REQ}</span><input id="ni-wr" value="${cp && cp.wr != null ? esc(fmtPct(cp.wr)) : ""}" inputmode="decimal" placeholder="For example, 12"></label>
+      <label><span class="lbl">Retail royalty rate (%)${REQ}</span><input id="ni-rr" value="${cp && cp.rr != null ? esc(fmtPct(cp.rr)) : ""}" inputmode="decimal" placeholder="For example, 8"></label>
     </div>`;
 }
 // Reads and checks them: {err} or {lic, licensor, wr, rr, coll}. Nothing is saved until the item is.

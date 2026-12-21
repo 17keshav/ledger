@@ -82,8 +82,8 @@ const REPORT_DESC = {
   "general-ledger":"Every transaction on each account, with running balances.",
   "sales-report":"Sales, cost and gross margin by item, category, collection, licensor or customer.",
   "royalty-report":"Royalties owed to each licensor, with advances and yearly minimums, and booking royalty bills.",
-  "inventory-valuation":"Stock on hand at FIFO cost on a date, aged by when it came in, with slow-moving items.",
-  "inventory-ledger":"Each item’s opening stock, every movement and closing stock at FIFO cost.",
+  "inventory-valuation":"Stock on hand at cost on a date, aged by when it came in, with slow-moving items.",
+  "inventory-ledger":"Each item’s opening stock, every movement and closing stock at cost.",
   "batch-entry":"Enter several bills or paid expenses in one grid, saved together.",
   "lot-tracking":"Every lot of items that track lots: when it came in, where it went and who bought it, for recalls.",
   "cash-forecast":"Cash expected over the next 13 weeks from open invoices, bills and recurring entries.",
@@ -158,10 +158,10 @@ const SUB_PAGES = {
   "fixed-assets:report":["Fixed asset report", "Cost, depreciation and book value rolled forward for a period."],
   "inventory:items":["Items", "Products with their SKU, category, collection, prices, margins and stock; add, edit or import them."],
   "inventory:assemblies":["Assemblies", "Bills of materials, and building finished items from their components."],
-  "inventory:stock":["Stock on hand", "Quantity and FIFO value of each item, by location, on a date."],
+  "inventory:stock":["Stock on hand", "Quantity and value of each item, by location, on a date."],
   "inventory:opening":["Opening stock", "Stock you had before you started using the app, at its cost."],
   "inventory:count":["Stock count", "Enter what you counted; the differences post as adjustments."],
-  "inventory:transfer":["Transfer", "Move stock from one location to another at its FIFO cost."],
+  "inventory:transfer":["Transfer", "Move stock from one location to another at its cost."],
   "inventory:reorder":["Reorder", "Items at or below their reorder point, made into purchase orders by vendor."],
   "inventory:sales":["Sales by item", "Quantity sold, revenue, cost and margin for each item over a period."],
   "payroll:run":["Run payroll", "Work out and post a pay run for your employees."],
@@ -202,7 +202,7 @@ const byName = (a,b) => nameCmp(a.name, b.name);
 const sortByName = list => [...list].sort(byName);
 const icText = l => { const a = acctById(l.a), x = locById(l.icl); return a && a.ic && x ? `${a.ic === "rec" ? "due from" : "due to"} ${dimLabel(x)}` : ""; };
 const lineLabel = l => { const a = acctById(l.a), p = partyById(l.p), ic = icText(l), it = l.item && typeof itemById === "function" ? itemById(l.item) : null;
-  return acctLabel(a) + (p ? ` (${p.name})` : ic ? ` (${ic})` : "") + (it ? ` · ${it.code}${l.qty ? ` ${l.qty > 0 ? "+" : ""}${fmtQty(l.qty)}` : l.sq ? ` × ${fmtQty(l.sq)}` : ""}${l.auto === "cogs" || l.auto === "adj" || l.auto === "out" || l.auto === "in" || l.auto === "bin" ? " (automatic, FIFO)" : ""}` : ""); };
+  return acctLabel(a) + (p ? ` (${p.name})` : ic ? ` (${ic})` : "") + (it ? ` · ${it.code}${l.qty ? ` ${l.qty > 0 ? "+" : ""}${fmtQty(l.qty)}` : l.sq ? ` × ${fmtQty(l.sq)}` : ""}${l.auto === "cogs" || l.auto === "adj" || l.auto === "out" || l.auto === "in" || l.auto === "bin" ? " (automatic)" : ""}` : ""); };
 const icAcct = kind => books.accounts.find(a => a.ic === kind && !a.header);
 const lineIn = l => (!ui.loc || l.loc === ui.loc) && (!ui.dept || l.dept === ui.dept);
 function sums(pred, all=false, lf=null){

@@ -50,7 +50,7 @@ function renderInvLedger(){
     <section class="panel stack">
       <div class="ent-head"><h2>Inventory ledger</h2><span class="hint">${esc(fmtDate(D.from))} to ${esc(fmtDate(D.to))}</span>
         <div class="row"><button class="btn" data-act="invl-dl" data-kind="xlsx">Excel</button><button class="btn" data-act="invl-dl" data-kind="csv">CSV</button></div></div>
-      <p class="hint" style="margin:0">Each item’s stock movements at FIFO cost, with the quantity and value on hand after each one. Sales show the cost of the stock that went out, not the sale price.</p>
+      <p class="hint" style="margin:0">Each item’s stock movements at cost, with the quantity and value on hand after each one. Sales show the cost of the stock that went out, not the sale price.</p>
       <div class="fc-opts">
         <label>From${dateBox(`data-invl="from"`, S.from)}</label><label>To${dateBox(`data-invl="to"`, S.to)}</label>
         <label>Location<select data-invl="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === S.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>

@@ -373,7 +373,7 @@ function templateCols(type){
     ["Due date",`Optional. If left out, the due date comes from Terms, then the ${ar ? "customer" : "vendor"}’s saved terms; with neither, it’s the ${D} date.`],
     ["Terms","Optional. Net days, such as 30."], ["*Description",`Required on every row. Each line’s description; the first also describes the ${D}.`],
     ...acct, ...dims, ["*Amount",`Required. Each line’s amount. The ${ar ? "receivables" : "payables"} side is posted for you.`],
-    ["SKU",`Optional. An item’s SKU or barcode. The line then ${ar ? "credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales" : "adds the stock to the item’s inventory account"}; Account code and name can be left blank.`],
+    ["SKU",`Optional. An item’s SKU or barcode. The line then ${ar ? "credits the item’s sales account and takes the stock out at cost, posting cost of sales" : "adds the stock to the item’s inventory account"}; Account code and name can be left blank.`],
     ["Quantity","Required with SKU. Amount is the line total, so the unit price is Amount divided by Quantity."]];
 }
 const columnsHelp = type => (PI_TYPES[type] ? piCols(type) : templateCols(type)).map(([c, d]) => `<tr><td>${esc(c)}</td><td>${esc(d)}</td></tr>`).join("");

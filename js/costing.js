@@ -19,7 +19,15 @@ function cmOn(itemOrId, date){
   for (const h of x.cmh) if (h.from <= (date || TODAY)) s = h;
   return s;
 }
+// Cost per unit: what the stock on hand is held at, or the standard cost when there is none; null when there is neither.
+const itemUnitCost = (x, s) => { const m = cmOn(x, TODAY); return s && s.q ? s.v / s.q : m.cm === "std" && m.std > 0 ? m.std : null; };
 const cmVarAcct = () => acctEnsure("Purchase price variance", "exp-cogs");
+// How an item is costed today, for its window: "average cost" beside its value, and the method with any change still to come.
+const cmLabel = x => ({fifo:"FIFO cost", avg:"average cost", std:"standard cost"})[cmOn(x, TODAY).cm];
+function cmText(x){
+  const m = cmOn(x, TODAY), next = (x.cmh || []).find(h => h.from > TODAY), t = h => CM_NAMES[h.cm] + (h.cm === "std" ? `, ${NF.format(h.std / 100)}` : "");
+  return t(m) + (next ? ` (${t(next)} from ${fmtDate(next.from)})` : "");
+}
 // The lines a bill's item row posts: at standard cost with a variance line, or as typed.
 function cmBillLines(r, it, date, line){
   const s = cmOn(it, date);

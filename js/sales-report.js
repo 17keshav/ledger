@@ -45,7 +45,7 @@ function renderSalesReport(){
     <section class="panel stack">
       <div class="ent-head"><h2>Sales by ${SR_BY[S.by].toLowerCase()}</h2><span class="hint">${esc(fmtDate(D.from))} to ${esc(fmtDate(D.to))}</span>
         <div class="row"><button class="btn" data-act="sr-dl" data-kind="xlsx">Excel</button><button class="btn" data-act="sr-dl" data-kind="csv">CSV</button></div></div>
-      <p class="hint" style="margin:0">Units, net sales (invoices less credit notes) and the FIFO cost of the stock sold, for items on invoices and credit notes. Account lines without an item, sales tax and freight aren’t included.</p>
+      <p class="hint" style="margin:0">Units, net sales (invoices less credit notes) and the cost of the stock sold, for items on invoices and credit notes. Account lines without an item, sales tax and freight aren’t included.</p>
       <div class="fc-opts">
         <label>From${dateBox(`data-sr="from"`, S.from)}</label><label>To${dateBox(`data-sr="to"`, S.to)}</label>
         <label>Group by<select data-sr="by">${Object.entries(SR_BY).map(([k, v]) => `<option value="${k}" ${k === S.by ? "selected" : ""}>${v}</option>`).join("")}</select></label>
@@ -71,17 +71,17 @@ function srDownload(kind){
   else xlsxSave(`${name}.xlsx`, [{name:"Sales by " + SR_BY[S.by].toLowerCase(), rows, widths:S.by === "item" ? [14, 32, 10, 13, 13, 13, 10] : [32, 10, 13, 13, 13, 10]}]);
 }
 
-// Item margins: over the FIFO unit cost on hand, or the last purchase cost when none is on hand.
+// Item margins: over the unit cost on hand; with none on hand, the standard cost or the last purchase cost.
 function itemLastCost(id){
   for (let i = books.entries.length - 1; i >= 0; i--) for (const l of books.entries[i].lines) if (l.item === id && l.qty > 0 && !l.auto && l.d > 0) return l.d / l.qty;
   return null;
 }
-function itemCostEach(x, s){ return s && s.q > 0 ? s.v / s.q : itemLastCost(x.id); }
+function itemCostEach(x, s){ if (s && s.q > 0) return s.v / s.q; const m = cmOn(x, TODAY); return m.cm === "std" && m.std > 0 ? m.std : itemLastCost(x.id); }
 function itemMargin(x, s, price){ const c = itemCostEach(x, s); return c == null || !price ? null : (price - c) / price; }
 function itemMarginHtml(x, s){
   const c = itemCostEach(x, s); if (c == null) return "";
   const one = (label, p) => { if (!p) return ""; const f = (p - c) / p; return `${label} ${NF.format(p / 100)}: <span class="${f < 0 ? "bad" : ""}">${NF.format((p - c) / 100)} (${fmtMargin(f)})</span>`; };
-  return `<h3>Margin</h3><p style="margin:4px 0">${s && s.q > 0 ? "Unit cost on hand" : "Last purchase cost"} ${NF.format(Math.round(c) / 100)}. ${[one("At the wholesale price", x.wholesale), one("at the MSRP", x.price)].filter(Boolean).join("; ")}.</p>`;
+  return `<h3>Margin</h3><p style="margin:4px 0">${s && s.q > 0 ? "Unit cost on hand" : cmOn(x, TODAY).cm === "std" ? "Standard cost" : "Last purchase cost"} ${NF.format(Math.round(c) / 100)}. ${[one("At the wholesale price", x.wholesale), one("at the MSRP", x.price)].filter(Boolean).join("; ")}.</p>`;
 }
 
 // Credit limits: a warning on a customer's invoice when their balance would go over party.limit, or when they have overdue invoices.

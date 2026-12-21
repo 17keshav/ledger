@@ -125,7 +125,7 @@ function asmView(){
     <section class="panel">
       <div class="ent-head"><h2>Assemblies <span class="hint">(${list.length})</span></h2>
         <button class="btn" data-act="asm-new">New assembly</button>${list.length ? `<button class="btn primary" data-act="asm-build" data-id="">Build</button>` : ""}</div>
-      <p class="hint" style="margin:0 0 8px">An assembly is an item you make from other items, such as a gift set or a kit. List what goes into one, then build them: the components leave stock at their FIFO cost and the finished item comes in at that cost, plus any labour and overhead.</p>
+      <p class="hint" style="margin:0 0 8px">An assembly is an item you make from other items, such as a gift set or a kit. List what goes into one, then build them: the components leave stock at their cost and the finished item comes in at that cost, plus any labour and overhead.</p>
       ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:820px"><thead><tr><th class="l">Assembly</th><th class="l">Components</th><th class="amt">Estimated cost each</th><th class="amt">On hand</th><th class="amt">Can build now</th><th></th></tr></thead><tbody>
         ${list.map(x => { const st = stockByItem(TODAY).get(x.id);
           return `<tr><td class="l"><b>${esc(x.code)}</b> ${esc(x.name)}</td>
@@ -176,7 +176,7 @@ function bldFormHtml(B){
       ${P.rows.map(r => `<tr><td class="l"><b>${esc(r.c.code)}</b> ${esc(r.c.name)}</td><td class="amt">${fmtQty(r.need)}</td><td class="amt">${fmtQty(r.have)}</td><td class="amt">${money(Math.round(r.need * asmUnitCost(r.c.id, B.loc, B.date)))}</td><td>${r.short ? stPill(`Short ${fmtQty(r.need - r.have)}`, "bad") : stPill("Enough", "ok")}</td></tr>`).join("")}
       ${x.bomX && x.bomX.amt ? `<tr><td class="l">Labour and overhead</td><td></td><td></td><td class="amt">${money(Math.round(x.bomX.amt * P.q))}</td><td></td></tr>` : ""}
       </tbody><tfoot><tr><td class="l"><b>Estimated total</b> <span class="hint">${P.q ? `${NF.format(est / P.q / 100)} each` : ""}</span></td><td></td><td></td><td class="amt"><b>${money(est)}</b></td><td></td></tr></tfoot></table></div>
-      <p class="hint" style="margin:8px 0 0">The estimate uses the average cost on hand. The build posts at FIFO cost: the oldest stock of each component is used first.</p>` : `<p class="msg bad" style="margin:0">${esc(P.err)}</p>`}
+      <p class="hint" style="margin:8px 0 0">The estimate uses the average cost on hand. The build posts each component at its own cost method.</p>` : `<p class="msg bad" style="margin:0">${esc(P.err)}</p>`}
     ${P.rows && P.rows.some(r => r.short) ? `<label class="inline" style="margin-top:10px"><input type="checkbox" data-bld="negOk" ${B.negOk ? "checked" : ""}> Allow negative stock</label>` : ""}
     <div class="form-foot"><button class="btn" data-act="asm-cancel">Cancel</button><button class="btn primary" data-act="bld-post" ${P.err ? "disabled" : ""}>Post build</button></div>
   </section>`;

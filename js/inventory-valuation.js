@@ -65,7 +65,7 @@ function renderInvValuation(){
     <section class="panel stack">
       <div class="ent-head"><h2>Inventory valuation</h2><span class="hint">As of ${esc(fmtDate(D.asOf))}</span>
         <div class="row"><button class="btn" data-act="ival-dl" data-kind="xlsx">Excel</button><button class="btn" data-act="ival-dl" data-kind="csv">CSV</button></div></div>
-      <p class="hint" style="margin:0">Stock on hand at FIFO cost, how long it has been in stock, and what hasn’t sold. Age follows FIFO: the stock left is the most recent receipts, so each part is aged from the date it came in (a transfer counts as coming in on the transfer date). Slow-moving items have stock and no sale in the number of days you choose.</p>
+      <p class="hint" style="margin:0">Stock on hand at cost, how long it has been in stock, and what hasn’t sold. Age assumes the oldest stock leaves first: the stock left is the most recent receipts, so each part is aged from the date it came in (a transfer counts as coming in on the transfer date). Slow-moving items have stock and no sale in the number of days you choose.</p>
       <div class="fc-opts">
         <label>As of${dateBox(`data-ival="asOf"`, S.asOf)}</label>
         <label>Group by<select data-ival="by">${Object.entries(IVAL_BY).map(([k, v]) => `<option value="${k}" ${k === S.by ? "selected" : ""}>${v}</option>`).join("")}</select></label>

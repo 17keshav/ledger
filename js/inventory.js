@@ -234,7 +234,7 @@ const ITEM_COLS = [
   ["code", "SKU", "t", x => x.code], ["name", "Name", "t", x => x.name], ["cat", "Category", "t", x => x.cat], ["coll", "Collection", "t", x => x.coll],
   ["licensor", "Licensor", "t", x => x.lic === "lic" ? x.licensor : ""], ["unit", "Unit", "t", x => x.unit],
   ["q", "On hand", "n", (x, s) => s.q], ["ord", "On order", "n", (x, s, o) => o || null], ["v", "Value", "n", (x, s) => s.v],
-  ["uc", "Unit cost", "n", (x, s) => s.q ? unitCost(s.v, s.q) : null], ["wholesale", "Wholesale", "n", x => x.wholesale || null], ["price", "MSRP", "n", x => x.price || null],
+  ["cm", "Cost method", "t", x => CM_NAMES[cmOn(x, TODAY).cm]], ["uc", "Unit cost", "n", (x, s) => itemUnitCost(x, s)], ["wholesale", "Wholesale", "n", x => x.wholesale || null], ["price", "MSRP", "n", x => x.price || null],
   ["mg", "Margin", "n", (x, s) => itemMargin(x, s, x.wholesale)], ["reorder", "Reorder at", "n", x => x.reorder],
 ];
 function itemsSorted(list, stock, onOrd, S){
@@ -257,33 +257,35 @@ function invItemsView(){
   const rows = shown.map(x => { const s = stock.get(x.id) || {q:0, v:0}, low = x.reorder != null && s.q <= x.reorder;
     return `<tr><td class="l" style="white-space:nowrap"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td><td class="l" style="white-space:normal">${esc(x.name)}${licBadge(x)}</td>
       <td class="l">${roNone(x.cat, "–")}</td><td class="l">${roNone(x.coll, "–")}</td><td class="l">${x.lic === "lic" ? roNone(x.licensor, "–") : `<span class="hint">Non-licensed</span>`}</td>
-      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td>${s.q ? NF.format(unitCost(s.v, s.q)/100) : "–"}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td></tr>`; }).join("");
+      <td class="l">${esc(x.unit || "")}</td><td class="${low ? "late" : ""}">${fmtQty(s.q)}</td><td>${onOrd.get(x.id) ? fmtQty(onOrd.get(x.id)) : "–"}</td><td>${money(Math.round(s.v))}</td><td class="l">${CM_NAMES[cmOn(x, TODAY).cm]}</td><td>${(c => c == null ? "–" : NF.format(c / 100))(itemUnitCost(x, s))}</td><td>${x.wholesale ? NF.format(x.wholesale/100) : "–"}</td><td>${x.price ? NF.format(x.price/100) : "–"}</td>${(mg => `<td class="${mg != null && mg < 0 ? "late" : ""}">${mg == null ? "–" : fmtMargin(mg)}</td>`)(itemMargin(x, s, x.wholesale))}<td>${x.reorder != null ? fmtQty(x.reorder) : "–"}</td><td class="act-col"><button class="btn mini-btn" data-act="item-copy" data-id="${x.id}" aria-label="Copy ${esc(x.code)}">Copy</button></td></tr>`; }).join("");
+  const cp = itemCopySrc(), pre = v => cp && v != null && v !== "" ? ` value="${esc(v)}"` : "";
   const listHtml = `<section class="panel">
       <div class="ent-head"><h2>Items <span class="hint">(${items().length.toLocaleString()})</span></h2>
         <input type="search" data-inv="q" value="${esc(S.q)}" placeholder="Search SKU, name, barcode, category, collection or licensor" aria-label="Search items">
         <div class="row"><label class="btn">Import items (CSV)<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>${downloads ? `<button class="btn" data-act="items-csv">Export CSV</button><button class="btn" data-act="items-template">Template</button>` : ""}</div></div>
-      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Select a SKU to see the item, its stock by location and its history; Edit there changes it. A quantity in red is at or below the reorder point. Select a column heading to sort by it, and again to reverse. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
-      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:1000px"><thead><tr>${ITEM_COLS.map(th).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="hint" style="margin:0 0 10px">Quantities and values are for all locations, today. Unit cost is what each unit on hand is held at under the item’s cost method; a standard-cost item with none on hand shows its standard cost. Select a SKU to see the item, its stock by location and its history; Edit there changes it. Copy starts a new item with the same details. A quantity in red is at or below the reorder point. Select a column heading to sort by it, and again to reverse. In the import template, a * before a column name marks one every item needs; licensed items also need Licensor and both royalty rates.</p>
+      ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:1120px"><thead><tr>${ITEM_COLS.map(th).join("")}<th class="act-col"><span class="sr">Copy</span></th></tr></thead><tbody>${rows}</tbody></table></div>
         ${list.length > shown.length ? `<div class="more"><button class="btn" data-act="inv-more">Show more (${(list.length - shown.length).toLocaleString()})</button></div>` : ""}`
         : q ? `<p class="hint">No items match that search.</p>` : emptyState("No items yet", "Add the products you buy and sell to track stock, costs and margins.", `<button class="btn primary" data-act="item-new">New item</button><label class="btn">Import from CSV<input type="file" hidden accept=".csv,.tsv,.txt" data-inv-file="items"></label>`)}
     </section>`;
   return `${!foOpen("item") ? "" : `<section class="panel" id="item-add">
       <h2>Add an item</h2>
+      ${cp ? `<p class="hint" style="margin:0 0 10px">Copying <strong>${esc(cp.code)} ${esc(cp.name)}</strong>. Enter a new SKU, check the rest, then add it. ${cp.barcode || cp.asin ? "The barcode and ASIN are left out, since each belongs to one item. " : ""}Its cost method comes along; stock and bill of materials don’t.</p>` : ""}
       <div class="fields hdr">
         <label><span class="lbl">SKU${REQ}</span><input id="ni-code" autocomplete="off" placeholder="For example, HB-12OZ"></label>
-        <label><span class="lbl">Name${REQ}</span><input id="ni-name" placeholder="For example, House Blend 12 oz bag"></label>
-        <label><span class="lbl">Category${REQ}</span><select id="ni-cat" data-catpick="ni-cat-new">${itemCatOptions("")}</select><input id="ni-cat-new" ${itemCats().length ? "hidden" : ""} placeholder="New category name, for example Coffee" aria-label="New category name"></label>
-        <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input id="ni-desc" placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
-        ${licFieldsAdd()}
-        <label>Unit<select id="ni-unit" data-catpick="ni-unit-new">${itemUnitOptions("each")}</select><input id="ni-unit-new" hidden placeholder="New unit, for example roll" aria-label="New unit"></label>
+        <label><span class="lbl">Name${REQ}</span><input id="ni-name"${cp ? pre(`${cp.name} (copy)`) : ""} placeholder="For example, House Blend 12 oz bag"></label>
+        <label><span class="lbl">Category${REQ}</span><select id="ni-cat" data-catpick="ni-cat-new">${itemCatOptions(cp ? cp.cat : "")}</select><input id="ni-cat-new" ${itemCats().length ? "hidden" : ""} placeholder="New category name, for example Coffee" aria-label="New category name"></label>
+        <label class="wide" style="grid-column:1 / -1"><span class="lbl">Description${REQ}</span><input id="ni-desc"${cp ? pre(cp.desc) : ""} placeholder="For example, Medium roast, whole bean, 12 oz resealable bag"></label>
+        ${licFieldsAdd(cp)}
+        <label>Unit<select id="ni-unit" data-catpick="ni-unit-new">${itemUnitOptions(cp ? cp.unit : "each")}</select><input id="ni-unit-new" hidden placeholder="New unit, for example roll" aria-label="New unit"></label>
         <label>Barcode<input id="ni-barcode" autocomplete="off" placeholder="Optional"></label>
-        <label><span class="lbl">Wholesale price${REQ}</span><input id="ni-wholesale" inputmode="decimal" placeholder="0.00"></label>
-        <label><span class="lbl">MSRP${REQ}</span><input id="ni-price" inputmode="decimal" placeholder="0.00"></label>
-        <label>Reorder at (quantity)<input id="ni-reorder" inputmode="decimal" placeholder="Optional"></label>
-        <label>Reorder quantity<input id="ni-reorderqty" inputmode="decimal" placeholder="Optional"></label>
-        <label>Inventory account${acctPick('id="ni-inv"', D.inv, isInvAcct)}</label>
-        <label>Sales account${acctPick('id="ni-sales"', D.sales, isSalesAcct)}</label>
-        <label>Cost of sales account${acctPick('id="ni-cogs"', D.cogs, isCogsAcct)}</label>
+        <label><span class="lbl">Wholesale price${REQ}</span><input id="ni-wholesale"${cp && cp.wholesale ? pre(centsToInput(cp.wholesale)) : ""} inputmode="decimal" placeholder="0.00"></label>
+        <label><span class="lbl">MSRP${REQ}</span><input id="ni-price"${cp && cp.price ? pre(centsToInput(cp.price)) : ""} inputmode="decimal" placeholder="0.00"></label>
+        <label>Reorder at (quantity)<input id="ni-reorder"${cp && cp.reorder != null ? pre(fmtQty(cp.reorder)) : ""} inputmode="decimal" placeholder="Optional"></label>
+        <label>Reorder quantity<input id="ni-reorderqty"${cp && cp.reorderQty > 0 ? pre(fmtQty(cp.reorderQty)) : ""} inputmode="decimal" placeholder="Optional"></label>
+        <label>Inventory account${acctPick('id="ni-inv"', (cp && cp.inv) || D.inv, isInvAcct)}</label>
+        <label>Sales account${acctPick('id="ni-sales"', (cp && cp.sales) || D.sales, isSalesAcct)}</label>
+        <label>Cost of sales account${acctPick('id="ni-cogs"', (cp && cp.cogs) || D.cogs, isCogsAcct)}</label>
       </div>
       <div class="form-foot"><span class="msg bad" id="ni-msg"></span><button class="btn" data-act="item-cancel">Cancel</button><button class="btn primary" data-act="item-add">Add item</button></div>
     </section>`}
@@ -312,7 +314,7 @@ function invStockView(){
       <label class="inline" style="align-self:end"><input type="checkbox" data-inv="low" ${S.low ? "checked" : ""}> Only items to reorder</label>
       <label class="inline" style="align-self:end"><input type="checkbox" data-inv="neg" ${S.neg ? "checked" : ""}> Only negative stock</label>
     </div>
-    ${S.loc || S.q || S.low ? "" : `<div class="recon"><div class="fig"><span>Inventory accounts, general ledger</span><span>${money(glInv, false)}</span></div><div class="fig"><span>Items, valued at FIFO cost</span><span>${money(Math.round(all), false)}</span></div>
+    ${S.loc || S.q || S.low ? "" : `<div class="recon"><div class="fig"><span>Inventory accounts, general ledger</span><span>${money(glInv, false)}</span></div><div class="fig"><span>Items, valued at cost</span><span>${money(Math.round(all), false)}</span></div>
       <div class="verdict ${Math.round(all) === glInv ? "" : "bad"}"><span class="dot"></span>${Math.round(all) === glInv ? "Item values agree with the general ledger." : `<span>${NF.format(Math.abs(glInv - Math.round(all))/100)} on the inventory accounts isn’t linked to items, for example entries posted to Inventory without an item. <button class="linkish" data-act="inv-tab" data-v="link">Link it to items</button></span>`}</div></div>`}
     ${list.length ? `<div class="st-wrap"><table class="aging" style="min-width:760px"><thead><tr><th class="l">SKU</th><th class="l">Name</th>${S.loc ? "" : `<th class="l">By location</th>`}<th>On hand</th><th>Reorder at</th><th>Value</th></tr></thead><tbody>${rows}
       <tr class="tot"><td class="l" colspan="${S.loc ? 4 : 5}">Total</td><td>${money(Math.round(totQ), false)}</td></tr></tbody></table></div>
@@ -332,7 +334,7 @@ function invMoveView(kind){
       <td><button class="x" data-act="mv-rm" data-i="${i}" aria-label="Remove row ${i+1}">×</button></td></tr>`; }).join("");
   return `<section class="panel">${itemList()}
     <h2>${opening ? "Opening stock" : "Transfer stock between locations"}</h2>
-    <p class="hint">${opening ? "Date it on or before your first purchase or sale of these items. Enter the quantity and unit cost of each item at a location when you start tracking inventory. It posts the value to the item’s inventory account against Opening balance equity, and becomes each item’s first FIFO cost." : "Stock moves at its FIFO cost: the oldest cost at the sending location goes with it. Intercompany lines are added so each location stays in balance."}</p>
+    <p class="hint">${opening ? "Date it on or before your first purchase or sale of these items. Enter the quantity and unit cost of each item at a location when you start tracking inventory. It posts the value to the item’s inventory account against Opening balance equity, and becomes each item’s first cost." : "Stock moves at its cost at the sending location, by the item’s cost method. Intercompany lines are added so each location stays in balance."}</p>
     <div class="fields hdr">
       <label><span class="lbl">Date${REQ}</span>${dateBox(`data-mv="date"`, M.date)}</label>
       <label><span class="lbl">${opening ? "Location" : "From location"}${REQ}</span><select data-mv="loc"><option value="">Choose location</option>${locOpts(M.loc)}</select></label>
@@ -433,7 +435,7 @@ function invCountView(){
       <td class="${d && d < 0 ? "late" : ""}">${d == null || Math.abs(d) < 1e-9 ? "–" : (d > 0 ? "+" : "") + fmtQty(d)}</td></tr>`; }).join("");
   return `<section class="panel">
     <h2>Stock count</h2>
-    <p class="hint">Enter what you counted. Leave an item blank to keep its quantity. Differences post to Inventory adjustments: shortages at FIFO cost, extra stock at the item’s latest cost.</p>
+    <p class="hint">Enter what you counted. Leave an item blank to keep its quantity. Differences post to Inventory adjustments: shortages at cost, extra stock at the item’s latest cost.</p>
     <div class="fields hdr">
       <label><span class="lbl">Count date${REQ}</span>${dateBox(`data-cn="date"`, C.date)}</label>
       <label><span class="lbl">Location${REQ}</span><select data-cn="loc"><option value="">Choose location</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === C.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
@@ -499,13 +501,13 @@ function openItem(id){
       ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
       ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}${vf("Track serial numbers", x.serial ? "Yes" : "No")}
       ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}${vf("Lead time", x.lead > 0 ? plural(x.lead, "day", "days") : "")}
-      ${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
+      ${vf("Cost method", cmText(x))}${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
     </dl>
     ${missing ? `<p class="msg bad" style="margin:0">${esc(missing)} Select Edit to fill it in.</p>` : ""}
     ${(x.rh || []).length ? `<h3>Royalty history</h3><table class="ledger"><thead><tr><th class="l">Sales dated</th><th class="l">Terms</th></tr></thead><tbody>${x.rh.map(r => `<tr><td class="l">Before ${esc(fmtDate(r.until))}</td><td class="l">${esc(licTermsText(r))}</td></tr>`).join("")}<tr><td class="l">From ${esc(fmtDate(x.rh[x.rh.length - 1].until))}</td><td class="l">${esc(licTermsText(licTermsOf(x)))} <span class="hint">(now)</span></td></tr></tbody></table>` : ""}`;
   const headBtns = edit
     ? `<button class="btn primary" data-act="item-view" data-id="${x.id}">Done</button>`
-    : `<button class="btn primary" data-act="item-edit" data-id="${x.id}">Edit</button><button class="btn" data-act="close-ledger">Close</button>`;
+    : `<button class="btn primary" data-act="item-edit" data-id="${x.id}">Edit</button><button class="btn" data-act="item-copy" data-id="${x.id}">Copy</button><button class="btn" data-act="close-ledger">Close</button>`;
   dlg.innerHTML = `<div class="dlg-head"><h2>${esc(x.code)} — ${esc(x.name)}</h2><div class="dlg-head-btns">${headBtns}</div></div>
     <div class="dlg-body">
       ${edit ? `<p class="hint" style="margin:12px 0 0">Changes are saved as you make them. Select Done when you’re finished.</p>
@@ -535,7 +537,7 @@ function openItem(id){
       ${licHistHtml(x)}` : view}
       ${itemMarginHtml(x, s)}
       <h3>On hand</h3>
-      <p style="margin:4px 0">${fmtQty(s.q)}${x.unit ? " " + esc(x.unit) : ""}, ${NF.format(Math.round(s.v)/100)} at FIFO cost${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.${(c => c ? ` ${fmtQty(c)} committed to open sales orders, so ${fmtQty(s.q - c)} available.` : "")(soCommitted().get(x.id) || 0)}</p>
+      <p style="margin:4px 0">${fmtQty(s.q)}${x.unit ? " " + esc(x.unit) : ""}, ${NF.format(Math.round(s.v)/100)} at ${cmLabel(x)}${s.q ? ` (${NF.format(unitCost(s.v, s.q)/100)} each)` : ""}.${(c => c ? ` ${fmtQty(c)} committed to open sales orders, so ${fmtQty(s.q - c)} available.` : "")(soCommitted().get(x.id) || 0)}</p>
       ${s.locs.filter(l => l.q || l.v).length ? `<table class="ledger"><thead><tr><th>Location</th><th class="amt">Quantity</th><th class="amt">Value</th></tr></thead><tbody>${s.locs.filter(l => l.q || l.v).map(l => `<tr><td>${esc(dimLabel(locById(l.loc)))}</td><td class="amt">${fmtQty(l.q)}</td><td class="amt">${money(Math.round(l.v), false)}</td></tr>`).join("")}</tbody></table>` : ""}
       ${lotItemHtml(x)}
       <h3>History</h3>
@@ -546,6 +548,23 @@ function openItem(id){
       ${used || !edit ? "" : `<div class="dlg-actions" style="margin-top:14px"><button class="btn danger" data-act="item-del" data-id="${x.id}">Delete item</button></div>`}
     </div>`;
   if (!dlg.open){ if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
+}
+/* Copy (Items table and item window): opens Add an item filled in from the item ui.itemCopy names. SKU, barcode and ASIN belong
+   to one item, so they start blank; what the form doesn't show (ITEM_COPY) comes along when the item is added. */
+const ITEM_COPY = ["notTaxable", "lots", "serial", "lead", "prices", "qb", "cf"];
+const itemCopySrc = () => (ui.itemCopy && itemById(ui.itemCopy)) || null;
+function itemCopyExtra(x){
+  const o = {}; if (x) for (const k of ITEM_COPY) if (x[k] !== undefined) o[k] = JSON.parse(JSON.stringify(x[k]));
+  const m = x && cmOn(x, TODAY); if (m && m.from) o.cmh = [{...m}];   // the method in force today, from the same date
+  return o;
+}
+function itemCopy(id){
+  if (!itemById(id)) return;
+  closeDlg("#ledger");
+  // A new item being typed in isn't thrown away.
+  if (unsavedList().includes("new item")){ $("#ni-msg").textContent = "Add or cancel this item before copying another."; foFocus("#item-add"); return; }
+  const S = invState(); S.tab = "items"; S.msg = ""; S.done = "";
+  ui.itemCopy = id; ui.itemEdit = null; foSet("item", true); if (ui.view === "inventory") render(); else go("inventory"); foFocus("#item-add");
 }
 function addItem(){
   const v = id => $(id).value.trim(), msg = $("#ni-msg");
@@ -564,8 +583,8 @@ function addItem(){
   if (!unitDec(v("#ni-unit") === "__new" ? v("#ni-unit-new") : v("#ni-unit")) && ((rq > 0 && rq % 1) || (reorder > 0 && reorder % 1))){ msg.textContent = "This unit is counted in whole numbers, so the reorder point and quantity must be whole numbers."; return; }
   if (isNaN(rq) || rq < 0){ msg.textContent = "Reorder quantity must be a number more than zero, or blank."; return; }
   items().push({id:"i" + uid(), ...(rq ? {reorderQty:rq} : {}), code, name, desc, unit, barcode, cat:itemCatAdd(cat), price, ...(wholesale ? {wholesale} : {}), lic:L.lic, ...(L.coll ? {coll:itemCollAdd(L.coll)} : {}),
-    ...(L.lic === "lic" ? {licensor:licensorAdd(L.licensor, L.wr, L.rr), wr:L.wr, rr:L.rr} : {}), reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value});
-  invState().done = `Added ${code} ${name}.`; invState().msg = ""; foSet("item", false);
+    ...(L.lic === "lic" ? {licensor:licensorAdd(L.licensor, L.wr, L.rr), wr:L.wr, rr:L.rr} : {}), reorder, inv:$("#ni-inv").value, sales:$("#ni-sales").value, cogs:$("#ni-cogs").value, ...itemCopyExtra(itemCopySrc())});
+  invState().done = `Added ${code} ${name}.`; invState().msg = ""; foSet("item", false); ui.itemCopy = "";
   persist(); render();
 }
 // Items CSV: added or updated by SKU (kept in x.code).
@@ -869,8 +888,8 @@ function itemRowsBlock(d){
       <td class="amt" data-amt>${q > 0 && !isNaN(p) ? NF.format(Math.round(q * p)/100) : ""}</td>
       <td><button class="x" data-act="it-rm" data-i="${i}" aria-label="Remove item row ${i+1}">×</button></td></tr>`; }).join("");
   return `${itemList()}<h3 style="font-size:.95rem;margin:14px 0 6px">Items</h3>
-    <p class="hint" style="margin:0 0 6px">${{sr:"Each item line credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales automatically.", ar:"Each item line credits the item’s sales account and takes the stock out at FIFO cost, posting cost of sales automatically.", ap:"Each item line adds the stock and debits the item’s inventory account at the cost you enter.",
-      cn:"Each item line reverses the sale at the price you enter. The items go back into stock at the cost they left at, and cost of sales is reduced.", dn:"Each item line takes the stock out at FIFO cost. Enter the credit the vendor gives you per unit; any difference from cost goes to Inventory adjustments."}[d.type]} The ${ar ? "receivables" : "payables"} line below fills in with the total.</p>
+    <p class="hint" style="margin:0 0 6px">${{sr:"Each item line credits the item’s sales account and takes the stock out at cost, posting cost of sales automatically.", ar:"Each item line credits the item’s sales account and takes the stock out at cost, posting cost of sales automatically.", ap:"Each item line adds the stock and debits the item’s inventory account at the cost you enter.",
+      cn:"Each item line reverses the sale at the price you enter. The items go back into stock at the cost they left at, and cost of sales is reduced.", dn:"Each item line takes the stock out at cost. Enter the credit the vendor gives you per unit; any difference from cost goes to Inventory adjustments."}[d.type]} The ${ar ? "receivables" : "payables"} line below fills in with the total.</p>
     ${d.type === "cn" ? `<label class="inline" style="margin:0 0 8px"><input type="checkbox" data-f-dmg ${d.dmg ? "checked" : ""}> Damaged: don’t put the items back into stock (their cost goes to Inventory adjustments)</label>` : ""}
     <div class="lines-wrap"><table class="lines" style="min-width:820px"><thead><tr><th>Item</th><th>Location</th><th>Department</th><th class="amt">Quantity</th><th class="amt">${ar ? "Unit price" : d.type === "dn" ? "Credit per unit" : "Unit cost"}</th><th class="amt">Amount</th><th></th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><td colspan="7"><button class="btn" data-act="it-add">Add item line</button></td></tr></tfoot></table></div>

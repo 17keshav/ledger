@@ -1946,6 +1946,62 @@
     books.accounts = books.accounts.filter(a => a !== made); if (oldEb) src.ebitda = oldEb; else delete src.ebitda; persist(); ui.folds = {};
   });
 
+  test("an item can be copied from the Items table and from its window", () => {
+    const src = items().find(x => x.code === "TEST-SKU-1"), snap = JSON.stringify(src), n0 = items().length;
+    const own = {licensor:"Copy Licensor", lic:"lic", wr:12, rr:8, barcode:"COPYBAR1", asin:"B0COPYTEST", notTaxable:true, serial:true, lead:9, qb:[{min:12, pct:5}], reorder:1200, reorderQty:24, unit:"each", bom:[{item:"x", q:1}], cmh:[{from:"2020-01-01", cm:"std", std:450}]};
+    Object.assign(src, own);
+    invState().tab = "items"; invState().q = ""; ui.itemCopy = ""; foSet("item", false); show("inventory");
+    eq(document.querySelector("#main table.aging thead tr").children.length, document.querySelector("#main table.aging tbody tr").children.length, "headings and cells");
+    document.querySelector(`#main [data-act="item-copy"][data-id="${src.id}"]`).click();
+    const val = id => document.getElementById(id).value;
+    eq([val("ni-code"), val("ni-barcode")], ["", ""], "SKU and barcode start blank");
+    eq([val("ni-name"), val("ni-desc"), val("ni-cat"), val("ni-coll"), val("ni-unit")], [src.name + " (copy)", src.desc, src.cat, src.coll, "each"], "details copied");
+    eq([val("ni-lic"), val("ni-licensor"), val("ni-wr"), val("ni-rr")], ["lic", "Copy Licensor", "12", "8"], "license copied");
+    ok(!document.getElementById("ni-licbox").hidden, "license fields are shown");
+    eq([val("ni-inv"), val("ni-sales"), val("ni-cogs")], [src.inv, src.sales, src.cogs], "accounts copied");
+    addItem(); eq(items().length, n0, "added with no SKU");
+    document.getElementById("ni-code").value = "TEST-SKU-1"; addItem(); eq(items().length, n0, "added with a SKU in use");
+    document.getElementById("ni-code").value = "TEST-COPY-1"; addItem();
+    const c = itemByCode("TEST-COPY-1"); ok(c && c.id !== src.id, "the copy is added");
+    eq([c.wholesale, c.price, c.reorder, c.reorderQty, c.lead], [src.wholesale, src.price, 1200, 24, 9], "prices, reorder and lead time");
+    ok(c.notTaxable && c.serial && !c.barcode && !c.asin && !c.bom, "settings come along; barcode, ASIN and parts don't");
+    eq([cmOn(c, TODAY).cm, cmOn(c, TODAY).std], ["std", 450], "the cost method comes along");
+    c.qb[0].min = 99; eq(src.qb[0].min, 12, "the copy's quantity breaks are its own");
+    ok(!foOpen("item") && !ui.itemCopy, "the form closes");
+    openItem(src.id); document.querySelector('#ledger [data-act="item-copy"]').click();
+    ok(!document.getElementById("ledger").open && val("ni-name") === src.name + " (copy)", "Copy in the item window opens the form");
+    document.getElementById("ni-code").value = "HALF-TYPED"; itemCopy(c.id);
+    ok(val("ni-code") === "HALF-TYPED" && /cancel/i.test(document.getElementById("ni-msg").textContent), "an item being typed in is kept");
+    document.querySelector('#main [data-act="item-cancel"]').click();
+    document.querySelector('#main [data-act="item-new"]').click(); eq([val("ni-name"), val("ni-price")], ["", ""], "New item starts blank");
+    foSet("item", false);
+    books.items = items().filter(x => x !== c); const old = JSON.parse(snap); for (const k of Object.keys(src)) delete src[k]; Object.assign(src, old);
+    books.licensors = (books.licensors || []).filter(L => L.name !== "Copy Licensor"); persist(); show("home");
+  });
+  test("the item window names the item's own cost method", () => {
+    const x = items().find(i => i.code === "TEST-SKU-1"), old = x.cmh, txt = () => document.getElementById("ledger").textContent;
+    const field = () => [...document.querySelectorAll("#ledger .iv-f")].find(d => d.querySelector("dt").textContent === "Cost method").querySelector("dd").textContent;
+    delete x.cmh; openItem(x.id); eq(field(), "FIFO", "no method chosen"); ok(/at FIFO cost/.test(txt()), "value at FIFO cost");
+    x.cmh = [{from:"2020-01-01", cm:"avg"}]; openItem(x.id); eq(field(), "Average cost", "average"); ok(/at average cost/.test(txt()) && !/FIFO/.test(txt()), "no FIFO for an average-cost item");
+    x.cmh = [{from:"2020-01-01", cm:"std", std:450}]; openItem(x.id); eq(field(), "Standard cost, 4.50", "standard"); ok(/at standard cost/.test(txt()) && !/FIFO/.test(txt()), "no FIFO for a standard-cost item");
+    x.cmh = [{from:addDays(TODAY, 5), cm:"avg"}]; openItem(x.id); eq(field(), `FIFO (Average cost from ${fmtDate(addDays(TODAY, 5))})`, "a change still to come");
+    if (old) x.cmh = old; else delete x.cmh; closeDlg("#ledger");
+  });
+
+  test("the Items table shows each item's cost method and unit cost", () => {
+    const x = items().find(i => i.code === "TEST-SKU-1"), old = x.cmh, Df = invDefaults(); invState().tab = "items"; invState().q = "";
+    const y = {...JSON.parse(JSON.stringify(x)), id:"iCostCol", code:"COSTCOL-1", cmh:[{from:"2020-01-01", cm:"std", std:450}]}; delete y.barcode; items().push(y);
+    const cell = (code, h) => { const i = [...document.querySelectorAll("#main table.aging thead th")].findIndex(t => t.textContent.replace(/[↑↓↕]/g, "").trim() === h);
+      return [...document.querySelectorAll("#main table.aging tbody tr")].find(r => r.cells[0].textContent.trim() === code).cells[i].textContent.trim(); };
+    x.cmh = [{from:"2020-01-01", cm:"avg"}]; show("inventory");
+    const s = stockByItem().get(x.id); ok(s && s.q > 0, "the test item has stock");
+    eq([cell(x.code, "Cost method"), cell(x.code, "Unit cost")], ["Average cost", NF.format(s.v / s.q / 100)], "average cost");
+    eq([cell(y.code, "Cost method"), cell(y.code, "Unit cost")], ["Standard cost", "4.50"], "a standard cost shows with none on hand");
+    eq(itemCostEach(y, null), 450, "margins use it too");
+    delete x.cmh; render(); eq(cell(x.code, "Cost method"), "FIFO", "FIFO otherwise");
+    if (old) x.cmh = old; books.items = items().filter(i => i !== y); show("home");
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

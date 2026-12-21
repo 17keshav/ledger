@@ -937,3 +937,5 @@ span.exb-row{cursor:default}
 .dims-scroll{min-height:0}
 .dims-scroll table.accts thead th{position:sticky;top:0;background:var(--sheet);z-index:2}
 .acc-top.fold-top{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+/* A row button pinned to the right edge of a table that scrolls sideways. */
+table.aging .act-col{position:sticky;right:0;background:var(--sheet);z-index:1}

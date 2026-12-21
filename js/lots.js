@@ -81,7 +81,7 @@ function renderLots(){
       <label>Find a lot<input type="search" data-lots="q" value="${esc(S.q)}" placeholder="Lot number or SKU"></label></div>`;
   return `<div class="stack" style="max-width:1180px;margin:0 auto">
     <section class="panel stack">${head}
-      <p class="hint" style="margin:0">Turn on Track lots in an item’s window, then enter the lot number on each bill that buys it. Sales, returns, counts and transfers take the oldest lot first, the same as FIFO cost. Select a lot to see every movement and who bought it.</p>
+      <p class="hint" style="margin:0">Turn on Track lots in an item’s window, then enter the lot number on each bill that buys it. Sales, returns, counts and transfers take the oldest lot first. Select a lot to see every movement and who bought it.</p>
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="l">Lot</th><th>First received</th><th class="amt">Received</th><th class="amt">Out</th><th class="amt">On hand</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : emptyState(all.length ? "No lots match" : "No lots yet", all.length ? "Try another lot number or item." : "Turn on Track lots for an item in its window. Bills for it then ask for a lot number.", "")}
     </section>${detail}</div>`;

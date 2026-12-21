@@ -38,8 +38,9 @@ document.addEventListener("click", ev => {
     return; }
   if (act === "j-new"){ const keep = ui.draft && ui.draft.blank ? ui.draft.date : ""; dropDraft(); ui.draft = newDraft(); if (keep) ui.draft.date = keep; render(); foFocus("#entry-form"); return; }
   if (act === "j-open"){ closeTabMenus(); navOpen(false); jOpen(); return; }
-  if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
-  if (act === "item-cancel"){ foSet("item", false); render(); return; }
+  if (act === "item-new"){ const S = invState(); S.tab = "items"; S.msg = ""; S.done = ""; ui.itemCopy = ""; foSet("item", true); render(); foFocus("#item-add"); return; }
+  if (act === "item-copy"){ itemCopy(b.dataset.id); return; }
+  if (act === "item-cancel"){ ui.itemCopy = ""; foSet("item", false); render(); return; }
   if (act === "party-new"){ const sub = b.dataset.sub; ui.subView = {...(ui.subView || {}), [sub]:"parties"}; ui.partyMsg = null; foSet("party-" + sub, true); render(); foFocus("#party-add"); return; }
   if (act === "age-drill"){ ageDrill(b.dataset.sub, b.dataset.id, b.dataset.b); return; }
   if (act === "party-cancel"){ ui.partyMsg = null; foSet("party-" + b.dataset.sub, false); render(); return; }
