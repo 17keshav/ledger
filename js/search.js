@@ -26,8 +26,8 @@ function gsResults(q){
     .map(x => ({act:"item-open", id:x.id, title:`${x.code} — ${x.name}`, sub:[x.cat, x.desc].filter(Boolean).join(" · ")})));
   add("Fixed assets", faList().filter(a => has(a.code, a.name, a.desc)).slice(0, GS_MAX)
     .map(a => ({act:"fa-sched", id:a.id, title:faLabel(a), sub:a.desc || "", amt:a.cost})));
-  add("Quotes and purchase orders", orders().filter(o => has(o.no, o.memo, (partyById(o.party) || {}).name)).slice(0, GS_MAX)
-    .map(o => ({act:"ord-edit", id:o.id, title:`${ORD[o.kind].label} ${o.no}`, sub:`${fmtDate(o.date)} · ${(partyById(o.party) || {}).name || ""}`, amt:ordTotal(o)})));
+  add("Quotes and orders", orders().filter(o => has(o.no, o.memo, (partyById(o.party) || {}).name)).slice(0, GS_MAX)
+    .map(o => ({act:o.kind === "po" ? "po-view" : "ord-edit", id:o.id, title:`${ORD[o.kind].label} ${o.no}`, sub:`${fmtDate(o.date)} · ${(partyById(o.party) || {}).name || ""}`, amt:ordTotal(o)})));
   add("Accounts", books.accounts.filter(a => !a.header && has(a.code, a.name)).slice(0, GS_MAX)
     .map(a => ({act:"gs-acct", id:a.id, title:acctLabel(a), sub:(CATS[a.cat] || {}).label || ""})));
   return out;

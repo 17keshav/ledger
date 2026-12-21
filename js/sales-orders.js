@@ -1,6 +1,6 @@
 "use strict";
 /* ---------- Sales orders and backorders ----------
-   A sales order is an order of kind "so" (Create, Quotes & orders; prefix SO-). Each of its lines keeps an id (l.id), and an
+   A sales order is an order of kind "so" (Create, Quotes & sales orders; prefix SO-). Each of its lines keeps an id (l.id), and an
    invoice or sales receipt line made from it names the line: `sol` = "<order id>:<line id>". What's been invoiced of each line is
    counted from those lines (soShipped), so a sales order can be invoiced in parts: Make invoice (soConvert) fills in the rest of
    each line, as much as is in stock at the order's location, and what isn't stays on backorder. An order is done when every

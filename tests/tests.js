@@ -1750,7 +1750,7 @@
     b.locations = [{id:"x1", code:"101", name:"A"}, {id:"x2", code:"201", name:"B"}, {id:"x3", code:"100", name:"C"}, {id:"x4", code:"07", name:"D"}, {id:"x5", name:"E"}];
     migrate(b);
     eq(b.locations.map(l => l.code), ["01", "02", "03", "07", "04"], "101 becomes 01, a clash or 00 takes the next free code, 2-digit codes stay");
-    eq(b.v, 9, "the data version");
+    eq(b.v, 10, "the data version");
     ok(dimCodeOk("loc", "05") && !dimCodeOk("loc", "105") && dimCodeOk("dept", "205") && !dimCodeOk("dept", "05"), "the code rules");
     show("locations"); const inp = document.querySelector("#ndc-loc"); ok(inp && inp.maxLength === 2, "the new location code box takes 2 digits");
     ok(/2 digits/.test(mainText()), "the page says location codes are 2 digits"); show("home");
@@ -2078,7 +2078,7 @@
     x.cmh = [{from:"2000-01-01", cm:"std", std:475}];
     const type = (sel, v) => { const i = document.querySelector(sel); i.value = v; i.dispatchEvent(new Event("input", {bubbles:true})); i.dispatchEvent(new Event("change", {bubbles:true})); };
     try {
-      const S = ordState(); S.tab = "po"; S.form = ordNew("po", vend.id); show("orders");
+      const S = ordState(); S.tab = "po"; S.form = ordNew("po", vend.id); show("purchase-orders");
       type('#main [data-oi="0"] [data-ol="t"]', "TEST-SKU-1"); eq(S.form.lines[0].p, "4.75", "the order starts at standard");
       ok(/Standard 4\.75/.test(document.querySelector('#main [data-oi="0"]').textContent), "and shows it");
       type('#main [data-oi="0"] [data-ol="t"]', "STD-B"); eq(S.form.lines[0].p, "9.10", "another item brings its own cost");
@@ -2177,6 +2177,37 @@
     } finally { saveFile = saveWas; for (const v of Object.keys(VIEWS)) if (rcolCan(v)) rcolPut(v, {}); localStorage.removeItem(rcolKey()); ui.colsMem = {}; ui.colOpen = ""; ui.svCur = sv0; if (keepSv) books.savedViews = keepSv.filter(s => s.name !== "Column test"); else delete books.savedViews; reportDefaults(); persist(); show("home"); }
   });
 
+  test("purchase orders are under Inventory, and selecting one opens its preview", async () => {
+    const v = pickParties("vendor")[0], loc = books.locations[0].id, dept = books.departments[0].id, keepO = orders().slice(), keepE = books.entries.slice();
+    const y = {...items()[0], id:"itPoV", code:"PO-VIEW", name:"Preview item", barcode:"", unit:"", lots:false, serial:false, cmh:[{from:"2000-01-01", cm:"fifo"}]}; books.items.push(y);
+    const o = {id:"poViewT", kind:"po", no:"PO-VIEW-1", party:v.id, date:TODAY, due:"", memo:"Ring the <bell>", loc, dept, lines:[{id:"l1", item:y.id, desc:y.name, q:10, p:250}], status:"open"};
+    const go1 = async (sel, view) => { const b = document.querySelector(sel); ok(b, `no ${sel}`); b.click(); await until(() => ui.view === view, 3000); };
+    const dlg = document.querySelector("#ledger"), side = id => [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === id).getAttribute("aria-current");
+    try {
+      orders().push(o); persist();
+      ok(!HUB_GROUPS.create.some(g => g.views.some(k => k === "orders:po" || k === "purchase-orders")), "not on the Create page");
+      show("inventory-home"); await go1('#main .rep-open[data-view="purchase-orders"]', "purchase-orders");
+      eq(document.querySelector("#main h1").textContent, "Purchase orders", "its own title"); eq(side("inventory-home"), "page", "Inventory is marked"); eq(document.querySelector("#main .page-crumb").dataset.view, "inventory-home", "with a link back to Inventory");
+      ok(!document.querySelector('#main [data-act="ord-tab"]'), "no quotes or sales orders on it");
+      document.querySelector('#main [data-act="po-view"][data-id="poViewT"]').click(); ok(dlg.open && /PURCHASE ORDER/.test(dlg.textContent) && /PO-VIEW-1/.test(dlg.textContent) && /25\.00/.test(dlg.textContent), "the preview");
+      ok(dlg.textContent.includes("Ring the <bell>") && !dlg.querySelector("bell"), "text is escaped"); ok(!/Billed so far/.test(dlg.textContent), "nothing billed yet");
+      dlg.querySelector('#po-acts [data-act="ord-close"]').click(); eq(o.status, "closed", "closed from the preview"); ok(dlg.open && /Closed/.test(dlg.querySelector("h2").textContent), "which stays open and says so");
+      dlg.querySelector('#po-acts [data-act="ord-reopen"]').click(); eq(o.status, "open", "and reopened");
+      dlg.querySelector('#po-acts [data-act="ord-edit"]').click(); ok(!dlg.open && ui.view === "purchase-orders" && document.querySelector("#ord-form"), "Edit opens the form on the same page"); ordState().form = null; render();
+      poView(o.id); dlg.querySelector('#po-acts [data-act="ord-convert"]').click(); await until(() => ui.view === "documents", 3000); ok(!dlg.open, "Make bill closes the preview");
+      ui.doc.no = "PO-VIEW-B"; ui.doc.lines[0].q = "4"; docSave(); const bill = books.entries.find(e => e.inv && e.inv.no === "PO-VIEW-B"); ok(bill, "a bill for part of it");
+      poView(o.id); const row = [...dlg.querySelectorAll(".dv-pays")][0].querySelector("tbody tr"); eq([...row.cells].map(c => c.textContent), ["PO-VIEW", "10", "4", "6"], "ordered, billed and to bill");
+      ok(!dlg.querySelector('#po-acts [data-act="ord-del"]'), "a part billed order can't be deleted");
+      dlg.querySelector(`.dv-pays [data-act="doc-view"][data-id="${bill.id}"]`).click(); ok(/VENDOR BILL/.test(dlg.textContent), "its bill opens"); closeDlg("#ledger");
+      eq(gsResults("PO-VIEW-1").flatMap(g => g.list).find(r => r.id === o.id).act, "po-view", "search opens the preview");
+      ordState().tab = "po"; show("orders"); eq(ordState().tab, "qt", "Create opens on quotes"); eq([...document.querySelectorAll('#main [data-act="ord-tab"]')].map(b => b.dataset.v), ["qt", "so"], "with quotes and sales orders only"); eq(side("create"), "page", "under Create");
+      const old = migrate({...structuredClone(books), v:9, favReports:["orders:po", "orders:qt"], roleDefs:[{id:"r1", name:"X", perms:{}, hide:["orders"]}]});
+      eq(old.favReports, ["purchase-orders", "orders:qt"], "favourites follow"); eq(old.roleDefs[0].hide, ["orders", "purchase-orders"], "closed pages stay closed");
+    } finally {
+      closeDlg("#ledger"); ui.doc = null; ui.docDone = ""; ui.ord = null; books.orders = keepO; books.items = books.items.filter(i => i !== y);
+      books.entries = books.entries.filter(b => keepE.some(k => k.id === b.id)); persist(); show("home");
+    }
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

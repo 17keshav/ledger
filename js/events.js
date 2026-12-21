@@ -25,6 +25,7 @@ document.addEventListener("click", ev => {
   // An item in a row menu closes the menu once it has run, unless it is waiting for a second click to confirm.
   // Actions in the invoice preview that open another page close the preview first.
   if (b.closest("#dv-acts") && ["rec-new", "rev-open"].includes(act)) closeDlg("#ledger");
+  if (b.closest("#po-acts") && ["ord-convert", "ord-edit"].includes(act)) closeDlg("#ledger");
   const rp = b.closest(".row-pop"); if (rp) setTimeout(() => { if (!b.dataset.armed && rp.isConnected && rp.matches(":popover-open")) rp.hidePopover(); }, 0);
   if (X.act[act]){ X.act[act](b, ev); return; }
   if (act === "fav-rep"){ favToggle(b.dataset.view); return; }
@@ -244,7 +245,7 @@ document.addEventListener("click", ev => {
   else if (act === "fa-sched") faSchedDialog(b.dataset.id);
   else if (act === "ord-tab"){ const S = ordState(); S.tab = b.dataset.v; S.form = null; S.msg = ""; S.done = ""; render(); }
   else if (act === "ord-new"){ const S = ordState(); S.form = ordNew(S.tab); S.msg = ""; S.done = ""; render(); scrollTo(0, 0); }
-  else if (act === "ord-edit"){ const o = ordById(b.dataset.id); if (!o) return; const S = ordState(); S.tab = o.kind; S.form = ordToForm(o); S.msg = ""; S.done = ""; closeDlg("#ledger"); if (ui.view !== "orders") go("orders"); else render(); scrollTo(0, 0); }
+  else if (act === "ord-edit"){ const o = ordById(b.dataset.id); if (!o) return; const S = ordState(); S.tab = o.kind; S.form = ordToForm(o); S.msg = ""; S.done = ""; closeDlg("#ledger"); if (ui.view !== ordPage(o.kind)) go(ordPage(o.kind)); else render(); scrollTo(0, 0); }
   else if (act === "gs-party") gsParty(b.dataset.id);
   else if (act === "gs-acct") gsAcct(b.dataset.id);
   else if (act === "ord-cancel"){ const S = ordState(); S.form = null; S.msg = ""; render(); }
@@ -252,7 +253,7 @@ document.addEventListener("click", ev => {
   else if (act === "ord-line-add"){ const f = ordState().form; if (f){ f.lines.push(blankOrdLine()); render(); } }
   else if (act === "ord-line-del"){ const f = ordState().form; if (f){ f.lines.splice(+b.dataset.i, 1); if (!f.lines.length) f.lines.push(blankOrdLine()); render(); } }
   else if (act === "ord-convert") ordConvert(b.dataset.id);
-  else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); }
+  else if (act === "ord-close" || act === "ord-reopen"){ const o = ordById(b.dataset.id); if (!o) return; o.status = act === "ord-close" ? "closed" : "open"; const S = ordState(); S.done = `${ORD[o.kind].label} ${o.no} ${act === "ord-close" ? "closed" : "reopened"}.`; persist(); render(); if (b.closest("#po-acts")) poView(o.id); }
   else if (act === "ord-to-so") soFromQuote(b.dataset.id);
   else if (act === "att-open") attOpen(b.dataset.aid, b.dataset.name, b.dataset.type);
   else if (act === "batch-print") docBatchPrint();
@@ -268,7 +269,7 @@ document.addEventListener("click", ev => {
   else if (act === "appr-view"){ ui.dvWait = true; docView(b.dataset.id); }
   else if (act === "appr-del"){ if (!armed(b)) return; const w = apprDiscard(b.dataset.id); ui.apprMsg = w ? `Discarded ${w.was ? "the change to " : ""}bill ${w.inv.no}.` : ""; ui.apprErr = ""; ui.dvWait = false; closeDlg("#ledger"); render(); }
   else if (act === "lot-open"){ const S = lotState(); S.open = b.dataset.k; closeDlg("#ledger"); if (ui.view !== "lot-tracking"){ const k = S.open; reportDefaults(); lotState().open = k; go("lot-tracking"); } else render(); }
-  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (ordByLine(o) && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); render(); }
+  else if (act === "ord-del"){ const o = ordById(b.dataset.id); if (!o || ordStatus(o) === "done" || (ordByLine(o) && soProgress(o).shipped)) return; if (!armed(b)) return; books.orders = orders().filter(x => x !== o); const S = ordState(); if (S.form && S.form.id === o.id) S.form = null; S.done = `Deleted ${ORD[o.kind].label.toLowerCase()} ${o.no}.`; persist(); if (b.closest("#po-acts")) closeDlg("#ledger"); render(); }
   else if (act === "ro-create") roCreate();
   else if (act === "ord-pdf") ordPdf(b.dataset.id);
   else if (act === "ord-email"){ const o = ordById(b.dataset.id); if (o && o.wait){ const S = ordState(); S.done = ""; S.msg = `Purchase order ${o.no} is waiting for approval, so it can’t be emailed yet.`; render(); return; } openOrdEmail(b.dataset.id); }

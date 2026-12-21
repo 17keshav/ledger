@@ -13,7 +13,7 @@ const I18N = {es:{
   // Sidebar, menus and page names
   "Home":"Inicio", "Favourites":"Favoritos", "Create":"Crear", "Reports":"Informes", "Settings":"Configuración", "Receivables":"Cuentas por cobrar", "Payables":"Cuentas por pagar",
   "Bank":"Banco", "Fixed assets":"Activos fijos", "Inventory":"Inventario", "Payroll":"Nómina", "Integrations":"Integraciones", "Journal":"Diario", "Month-end close":"Cierre de mes",
-  "Invoices & bills":"Facturas y facturas de proveedor", "Quotes & orders":"Cotizaciones y pedidos", "Recurring":"Recurrentes", "Saved reports":"Informes guardados", "Cash flow forecast":"Previsión de flujo de caja",
+  "Invoices & bills":"Facturas y facturas de proveedor", "Quotes & sales orders":"Cotizaciones y pedidos de venta", "Recurring":"Recurrentes", "Saved reports":"Informes guardados", "Cash flow forecast":"Previsión de flujo de caja",
   "Inventory ledger":"Libro de inventario", "Lot tracking":"Seguimiento de lotes", "Approvals":"Aprobaciones", "Expense reports":"Informes de gastos", "Amortization & deferrals":"Amortizaciones y diferidos",
   "Allocations":"Asignaciones", "Accounting books":"Libros contables", "Currencies":"Monedas", "Consolidated statements":"Estados consolidados", "Demand planning":"Planificación de la demanda",
   "Customer portal":"Portal de clientes", "Report schedules":"Informes programados", "Sales pipeline":"Embudo de ventas", "Subscriptions":"Suscripciones", "Online stores":"Tiendas en línea", "Ramp":"Ramp",

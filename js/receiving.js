@@ -154,10 +154,10 @@ function renderReceiving(){
       <div class="row"><button class="btn primary" data-act="rv-save">Receive</button><button class="btn" data-act="rv-cancel">Cancel</button></div></section>` : "";
     const open = orders().filter(x => x.kind === "po" && x.rcv && ordStatus(x) === "open" && !x.wait && rvRows(x).some(r => r.left > 0)).sort((a, b) => (a.due || a.date).localeCompare(b.due || b.date));
     body = `${form}<section class="panel stack"><h2>Purchase orders to receive</h2>
-      <p class="hint" style="margin:0">Purchase orders with Receive the goods separately ticked. Receive what arrives; bill before or after, from Quotes & orders.</p>
+      <p class="hint" style="margin:0">Purchase orders with Receive the goods separately ticked. Receive what arrives; bill before or after, from Inventory, Purchase orders.</p>
       ${open.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">PO</th><th class="l">Vendor</th><th>Date</th><th>Expected</th><th class="amt">Still to come</th><th></th></tr></thead><tbody>
         ${open.map(x => { const rows = rvRows(x), left = rows.reduce((t, r) => t + Math.max(0, r.left), 0);
-          return `<tr><td class="l">${esc(x.no)}</td><td class="l">${esc(vname(x))}</td><td>${fmtDate(x.date)}</td><td>${x.due ? fmtDate(x.due) : ""}</td><td class="amt">${fmtQty(left)}</td><td><button class="btn" data-act="rv-open" data-id="${x.id}">Receive</button></td></tr>`; }).join("")}</tbody></table></div>`
+          return `<tr><td class="l">${poLink(x)}</td><td class="l">${esc(vname(x))}</td><td>${fmtDate(x.date)}</td><td>${x.due ? fmtDate(x.due) : ""}</td><td class="amt">${fmtQty(left)}</td><td><button class="btn" data-act="rv-open" data-id="${x.id}">Receive</button></td></tr>`; }).join("")}</tbody></table></div>`
         : emptyState("Nothing to receive", "Tick Receive the goods separately on a purchase order to receive it here.", "")}</section>`;
   } else if (S.tab === "grni" || S.tab === "transit"){
     const g = S.tab === "grni", list = rvOpenLines().filter(x => x.k === S.tab), tot = list.reduce((t, x) => t + x.v, 0);
@@ -165,7 +165,7 @@ function renderReceiving(){
     body = `<section class="panel stack"><h2>${g ? "Received, not billed" : "In transit"}</h2>
       <p class="hint" style="margin:0">${g ? "Goods that arrived and haven’t been billed yet, at the purchase order’s cost. The total should match the Goods received not billed account." : "Goods billed and not yet received, at the bill’s price. The total should match the Inventory in transit account."}</p>
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">PO</th><th class="l">Vendor</th><th class="l">SKU</th><th>${g ? "First received" : "Bills"}</th><th class="amt">Quantity</th><th class="amt">Value</th>${g ? "<th></th>" : ""}</tr></thead><tbody>
-        ${list.map(x => `<tr><td class="l">${esc(x.o.no)}</td><td class="l">${esc(vname(x.o))}</td><td class="l">${esc((itemById(x.r.l.item) || {}).code || "")}</td><td>${g ? `${fmtDate(x.first)}${x.first && x.first < addDays(TODAY, -30) ? ` ${stPill("Over 30 days", "warn")}` : ""}` : esc(x.bills.join(", "))}</td>
+        ${list.map(x => `<tr><td class="l">${poLink(x.o)}</td><td class="l">${esc(vname(x.o))}</td><td class="l">${esc((itemById(x.r.l.item) || {}).code || "")}</td><td>${g ? `${fmtDate(x.first)}${x.first && x.first < addDays(TODAY, -30) ? ` ${stPill("Over 30 days", "warn")}` : ""}` : esc(x.bills.join(", "))}</td>
           <td class="amt">${fmtQty(x.q)}</td><td class="amt">${m(x.v)}</td>${g ? `<td>${ordStatus(x.o) === "open" && !soProgress(x.o).full ? `<button class="btn" data-act="ord-convert" data-id="${x.o.id}">Make bill</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody>
         <tfoot><tr><td class="l" colspan="5"><b>Total</b></td><td class="amt"><b>${m(tot)}</b></td>${g ? "<td></td>" : ""}</tr></tfoot></table></div>` : emptyState(g ? "Nothing waiting for a bill" : "Nothing in transit", g ? "Goods received on purchase orders show here until they’re billed." : "Goods billed before they arrive show here until they’re received.", "")}
       <p class="hint" style="margin:0">${esc(name)} account balance: ${m(bal)}${Math.round(bal) !== Math.round(tot) ? ` ${stPill("Doesn’t match", "bad")} Something was posted to the account by hand.` : ""}</p></section>`;
@@ -173,7 +173,7 @@ function renderReceiving(){
     const list = rvReceipts().slice().sort((a, b) => b.date.localeCompare(a.date));
     body = `<section class="panel stack"><h2>Receipts</h2>${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Receipt</th><th>Date</th><th class="l">PO</th><th class="l">Vendor</th><th class="l">Items</th><th></th></tr></thead><tbody>
       ${list.map(e => { const o = ordById(e.rcv.po);
-        return `<tr><td class="l"><button class="acct" data-act="edit" data-id="${e.id}" data-je="1">${esc(e.rcv.no)}</button></td><td>${fmtDate(e.date)}</td><td class="l">${esc(o ? o.no : "")}</td><td class="l">${esc(o ? vname(o) : "")}</td>
+        return `<tr><td class="l"><button class="acct" data-act="edit" data-id="${e.id}" data-je="1">${esc(e.rcv.no)}</button></td><td>${fmtDate(e.date)}</td><td class="l">${poLink(o)}</td><td class="l">${esc(o ? vname(o) : "")}</td>
           <td class="l">${esc(e.lines.filter(l => l.qty > 0).map(l => `${(itemById(l.item) || {}).code || ""} × ${fmtQty(l.qty)}`).join(", "))}</td><td>${rowMenu("", [rmItem("rv-del", e.id, "Delete", "", "danger")])}</td></tr>`; }).join("")}</tbody></table></div>`
       : emptyState("No receipts yet", "Receipts show here once goods on a purchase order are received.", "")}</section>`;
   }

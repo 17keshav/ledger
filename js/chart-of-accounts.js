@@ -182,7 +182,7 @@ function sampleBooks(){
   for (const e of E){ const extra = icLines(icPairs(e.lines), "a1150", "a2050"); if (extra.length) e.lines.push(...extra); }
   const entries = sortEntries(E.filter(e => e.date <= TODAY));
   entries.forEach((e, i) => { e.no = `JE-${String(i+1).padStart(5,"0")}`; });
-  const b = {v:9, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
+  const b = {v:10, company:"Northfield Coffee Roasters", calendar:{type:"standard", startMonth:1, naming:"end"},
     accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties,
     locations:[{id:L1, code:"01", name:"Dallas Roastery"},{id:L2, code:"02", name:"Fort Worth Café"}],
     departments:[{id:OPS, code:"201", name:"Operations"},{id:SAL, code:"202", name:"Sales"},{id:FIN, code:"203", name:"Finance"},{id:HR, code:"204", name:"HR"},{id:MKT, code:"205", name:"Marketing"}],
@@ -262,6 +262,12 @@ function migrate(b){
     // Location codes went from 3 digits to 2 (101 becomes 01).
     assignDimCodes(b);
     b.v = 9;
+  }
+  if (b.v < 10){
+    // Purchase orders moved from the orders page to their own page under Inventory: favourites and closed pages follow.
+    if (Array.isArray(b.favReports)) b.favReports = [...new Set(b.favReports.map(v => v === "orders:po" ? "purchase-orders" : v))];
+    for (const d of b.roleDefs || []) if ((d.hide || []).includes("orders") && !d.hide.includes("purchase-orders")) d.hide.push("purchase-orders");
+    b.v = 10;
   }
   return b;
 }

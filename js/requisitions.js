@@ -68,7 +68,7 @@ function rqMakePos(){
       lines:group.flatMap(r => r.lines.map(l => ({id:"l" + uid(), ...(l.item ? {item:l.item} : {a:l.a}), desc:l.desc, q:l.q, p:l.p})))};
     orders().push(o); for (const r of group){ r.st = "po"; r.po = o.id; } made.push(o);
   }
-  S.msg = made.length ? `Made ${plural(made.length, "purchase order", "purchase orders")}: ${made.map(o => o.no).join(", ")}. Check the costs and email them from Quotes & orders, Purchase orders.${noV.length ? ` ${plural(noV.length, "approved requisition has", "approved requisitions have")} no vendor yet: choose one on ${noV.map(r => r.no).join(", ")}.` : ""}`
+  S.msg = made.length ? `Made ${plural(made.length, "purchase order", "purchase orders")}: ${made.map(o => o.no).join(", ")}. Check the costs and email them from Inventory, Purchase orders.${noV.length ? ` ${plural(noV.length, "approved requisition has", "approved requisitions have")} no vendor yet: choose one on ${noV.map(r => r.no).join(", ")}.` : ""}`
     : `Choose a vendor on ${noV.map(r => r.no).join(", ")} first.`;
   S.bad = !made.length; if (made.length) persist(); render();
 }
@@ -95,7 +95,7 @@ function renderReqs(){
   const S = rqState(), can = rolePerm("approve"), list = reqs().filter(r => S.show === "all" || r.st === "sub" || r.st === "apd").slice().sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
   const apd = reqs().filter(r => r.st === "apd").length;
   const rows = list.map(r => { const v = partyById(r.v), items = r.lines.map(l => `${l.item ? esc((itemById(l.item) || {}).code || "") : esc(l.desc)} × ${fmtQty(l.q)}`).join(", ");
-    const main = r.st === "sub" && can ? `<button class="btn mini-btn primary" data-act="rq-approve" data-id="${r.id}">Approve</button>` : r.st === "po" && ordById(r.po) ? `<button class="btn mini-btn" data-act="ord-edit" data-id="${r.po}">View order</button>` : `<button class="btn mini-btn" data-act="rq-edit" data-id="${r.id}">${r.st === "po" ? "View" : "Change"}</button>`;
+    const main = r.st === "sub" && can ? `<button class="btn mini-btn primary" data-act="rq-approve" data-id="${r.id}">Approve</button>` : r.st === "po" && ordById(r.po) ? `<button class="btn mini-btn" data-act="po-view" data-id="${r.po}">View order</button>` : `<button class="btn mini-btn" data-act="rq-edit" data-id="${r.id}">${r.st === "po" ? "View" : "Change"}</button>`;
     return `<tr><td class="l"><strong>${esc(r.no)}</strong></td><td>${fmtDate(r.date, true)}</td><td class="l">${esc(r.by)}</td><td class="l" style="white-space:normal">${items}${r.memo ? `<br><span class="hint">${esc(r.memo)}</span>` : ""}</td>
       <td class="l">${r.st === "apd" ? `<select data-rq-v="${r.id}" aria-label="Vendor for ${esc(r.no)}"><option value="">Choose vendor</option>${pickParties("vendor", r.v).map(p => `<option value="${p.id}" ${p.id === r.v ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : esc(v ? v.name : "–")}</td>
       <td>${r.need ? fmtDate(r.need, true) : "–"}</td><td class="amt">${money(rqTotal(r), false)}</td><td>${rqPill(r)}${r.st === "rej" && r.why ? `<br><span class="hint">${esc(r.why)}</span>` : ""}</td>

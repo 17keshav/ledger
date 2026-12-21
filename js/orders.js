@@ -13,7 +13,7 @@ const ORD = {
 };
 const orders = () => books.orders || (books.orders = []);
 const ordById = id => orders().find(o => o.id === id);
-const ordState = () => ui.ord || (ui.ord = {tab:"po", show:"open", q:"", form:null, msg:"", done:""});
+const ordState = () => ui.ord || (ui.ord = {tab:"qt", show:"open", q:"", form:null, msg:"", done:""});
 const ordTotal = o => o.lines.reduce((t, l) => t + Math.round(l.q * l.p), 0);
 // Purchase and sales orders with line ids are done when every line is billed or invoiced; an older purchase order (no line ids)
 // is done while the one bill made from it (o.conv) exists.
@@ -170,22 +170,27 @@ function ordPickItem(i){
     else if (!String(r.p).trim()){ const p = itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (p) r.p = r.pAuto = centsToInput(p); }
     if (i === f.lines.length - 1) f.lines.push(blankOrdLine()); }
 }
+function ordStatHtml(o){
+  const K = ORD[o.kind], s = ordStatus(o), e = s === "done" ? books.entries.find(x => x.id === o.conv) : null;
+  if (o.wait && s === "open") return stPill("Awaiting approval", "warn", o.by ? `Entered by ${o.by}` : "");
+  if (ordByLine(o)) return soStatusHtml(o);
+  if (s === "done" && o.soId && ordById(o.soId)) return `${stPill("Ordered", "ok")} in <button class="acct" data-act="ord-edit" data-id="${o.soId}">sales order ${esc(ordById(o.soId).no)}</button>`;
+  return s === "done" ? `${stPill(K.done, "ok")} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
+    : s === "closed" ? stPill("Closed", "muted") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open");
+}
 function renderOrders(){
-  const S = ordState(), K = ORD[S.tab], q = keyOf(S.q);
-  const tabs = `<div class="seg sub-tabs" role="group" aria-label="Orders">${Object.entries(ORD).map(([k, v]) => `<button class="btn ${S.tab === k ? "on" : ""}" data-act="ord-tab" data-v="${k}" aria-pressed="${S.tab === k}">${v.plural} <span class="hint">${orders().filter(o => o.kind === k && ordStatus(o) === "open").length || ""}</span></button>`).join("")}</div>`;
+  const S = ordState(), page = ui.view === "purchase-orders";
+  if (!page && S.tab === "po") S.tab = "qt";
+  const K = ORD[S.tab], q = keyOf(S.q), form = S.form && (S.form.kind === "po") === page;
+  const tabs = page ? "" : `<div class="seg sub-tabs" role="group" aria-label="Orders">${Object.entries(ORD).filter(([k]) => k !== "po").map(([k, v]) => `<button class="btn ${S.tab === k ? "on" : ""}" data-act="ord-tab" data-v="${k}" aria-pressed="${S.tab === k}">${v.plural} <span class="hint">${orders().filter(o => o.kind === k && ordStatus(o) === "open").length || ""}</span></button>`).join("")}</div>`;
   const list = orders().filter(o => o.kind === S.tab && (S.show === "all" || ordStatus(o) === "open"))
     .filter(o => !q || keyOf(o.no).includes(q) || keyOf((partyById(o.party) || {}).name).includes(q) || keyOf(o.memo).includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
-  const stat = o => { const s = ordStatus(o), e = s === "done" ? books.entries.find(x => x.id === o.conv) : null;
-    if (ordByLine(o)) return soStatusHtml(o);
-    if (s === "done" && o.soId && ordById(o.soId)) return `${stPill("Ordered", "ok")} in <button class="acct" data-act="ord-edit" data-id="${o.soId}">sales order ${esc(ordById(o.soId).no)}</button>`;
-    return s === "done" ? `${stPill(K.done, "ok")} in <button class="acct" data-act="doc-edit" data-id="${e.id}">${esc((e.inv || {}).no ? `${o.kind === "po" ? "bill" : "invoice"} ${e.inv.no}` : e.no)}</button>${o.match && o.match.length ? ` <span class="late" title="${esc(o.match.join("\n"))}">· ${plural(o.match.length, "difference", "differences")}</span>` : ""}`
-      : s === "closed" ? stPill("Closed", "muted") : o.wait ? stPill("Awaiting approval", "warn", o.by ? `Entered by ${o.by}` : "") : o.kind === "qt" && o.due && o.due < TODAY ? stPill(`Expired ${fmtDate(o.due, true)}`, "bad") : stPill("Open"); };
   const rows = list.map(o => { const s = ordStatus(o), p = partyById(o.party);
-    return `<tr><td class="l"><strong>${esc(o.no)}</strong></td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>
-      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${stat(o)}${o.emailed ? " " + stPill(`Emailed ${fmtDate(o.emailed, true)}`, "muted", `Last emailed ${fmtDate(o.emailed)}`) : ""}</td>
+    return `<tr><td class="l">${o.kind === "po" ? poLink(o) : `<strong>${esc(o.no)}</strong>`}</td><td>${fmtDate(o.date, true)}</td><td class="l" style="white-space:normal">${esc(p ? p.name : "")}${o.memo ? `<br><span class="hint">${esc(o.memo)}</span>` : ""}</td>
+      <td>${o.due ? fmtDate(o.due, true) : "–"}</td><td class="amt">${money(ordTotal(o), false)}</td><td>${ordStatHtml(o)}${o.emailed ? " " + stPill(`Emailed ${fmtDate(o.emailed, true)}`, "muted", `Last emailed ${fmtDate(o.emailed)}`) : ""}</td>
       <td class="amt" style="white-space:nowrap">${rowMenu(s === "open" ? `<button class="btn mini-btn primary" data-act="ord-convert" data-id="${o.id}">${K.make}</button>`
-          : s === "closed" ? `<button class="btn mini-btn" data-act="ord-reopen" data-id="${o.id}">Reopen</button>` : `<button class="btn mini-btn" data-act="ord-edit" data-id="${o.id}">View</button>`, [
+          : s === "closed" ? `<button class="btn mini-btn" data-act="ord-reopen" data-id="${o.id}">Reopen</button>` : `<button class="btn mini-btn" data-act="${o.kind === "po" ? "po-view" : "ord-edit"}" data-id="${o.id}">View</button>`, [
         s === "open" ? rmItem("ord-edit", o.id, "Change") : "",
         s === "open" && o.kind === "qt" ? rmItem("ord-to-so", o.id, "Make sales order") : "",
         s === "open" ? rmItem("ord-close", o.id, "Close") : "",
@@ -195,7 +200,8 @@ function renderOrders(){
         s !== "done" && !(ordByLine(o) && soProgress(o).shipped) ? rmItem("ord-del", o.id, "Delete", "", "danger") : ""], `More actions for ${o.no}`)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1180px;margin:0 auto">${tabs}
     ${S.done ? `<p class="msg ok" style="margin:0">${esc(S.done)}</p>` : ""}
-    ${S.form ? ordFormHtml() : ""}
+    ${S.msg && !form ? `<p class="msg bad" style="margin:0">${esc(S.msg)}</p>` : ""}
+    ${form ? ordFormHtml() : ""}
     ${X.ordPanel.map(f => f(S)).join("")}
     <section class="panel stack">
       <div class="ent-head"><h2>${K.plural} <span class="hint">(${list.length})</span></h2>
@@ -204,7 +210,7 @@ function renderOrders(){
         </div>
       <p class="hint" style="margin:0">${S.tab === "so" ? "Sales orders post nothing. Their items are set aside for the customer: Make invoice fills in what’s in stock, and the rest stays on backorder until you invoice it later. A quote can be made into a sales order from its ⋯ menu." : S.tab === "po" ? `Purchase orders post nothing. Make the bill from one when the goods arrive: the bill form opens filled in, and the order is marked billed when you save it. Open orders show as on order in Inventory.${books.items && books.items.length ? " The Reorder tab in Inventory can create them for items that are running low." : ""}` : "Quotes post nothing. Make the invoice from one when the customer accepts: the invoice form opens filled in, and the quote is marked invoiced when you save it."}</p>
       ${list.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">No.</th><th>Date</th><th class="l">${K.party === "vendor" ? "Vendor" : "Customer"}</th><th>${K.due}</th><th class="amt">Total</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-        : !q && !orders().some(o => o.kind === S.tab) ? emptyState(`No ${K.plural.toLowerCase()} yet`, S.tab === "po" ? "Purchase orders post nothing until you make the bill from one." : S.tab === "so" ? "Sales orders post nothing until you invoice them, in one go or in parts." : "Quotes post nothing until you make the invoice from one.", S.form ? "" : `<button class="btn primary" data-act="ord-new">New ${K.label.toLowerCase()}</button>`)
+        : !q && !orders().some(o => o.kind === S.tab) ? emptyState(`No ${K.plural.toLowerCase()} yet`, S.tab === "po" ? "Purchase orders post nothing until you make the bill from one." : S.tab === "so" ? "Sales orders post nothing until you invoice them, in one go or in parts." : "Quotes post nothing until you make the invoice from one.", form ? "" : `<button class="btn primary" data-act="ord-new">New ${K.label.toLowerCase()}</button>`)
         : `<p class="hint" style="margin:0">${q ? "Nothing matches that search." : `No open ${K.plural.toLowerCase()}.`}</p>`}
     </section>${S.tab === "so" ? soBackordersHtml() : ""}</div>`;
 }
@@ -257,6 +263,6 @@ function roCreate(){
     wfOrderMark(o); orders().push(o); made.push(`${o.no} for ${partyById(ven).name}`);
   }
   S.ro = {qty:{}, ven:{}, off:{}}; S.msg = "";
-  S.done = `Created ${made.join(", ")}. Check them under Create, Quotes & orders: items without a cost need one entered before you make the bill.`;
+  S.done = `Created ${made.join(", ")}. Check them under Purchase orders: items without a cost need one entered before you make the bill.`;
   persist(); render();
 }

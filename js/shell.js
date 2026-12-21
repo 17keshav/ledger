@@ -26,7 +26,7 @@ const favReports = () => (books && Array.isArray(books.favReports) ? books.favRe
 function pageSub(view, sub){
   if (!sub) return;
   if (view === "documents" && DOC_KINDS[sub]){ ui.docFilter = sub; ui.docShown = 50; }
-  else if (view === "orders" && ORD[sub]) ordState().tab = sub;
+  else if (view === "orders" && ORD[sub] && sub !== "po") ordState().tab = sub;
   else if (view === "receivables" || view === "payables") ui.subView = {...(ui.subView || {}), [view === "receivables" ? "ar" : "ap"]:sub};
   else if (view === "bank-import") ui.bankTab = sub === "import" ? "" : sub;
   else if (view === "fixed-assets") ui.faTab = sub;
@@ -268,7 +268,7 @@ async function createCompany(thenImport){
   const codes = [...locs, ...depts].map(parseDimLine).map(x => x.code).filter(Boolean);
   s.msg = !s.company.trim() ? "Enter the company name." : calProblem(s) || (!locs.length ? "Add at least one location." : !depts.length ? "Add at least one department." : new Set(codes).size !== codes.length ? "Two locations or departments share a code. Each code must be different." : "");
   if (s.msg){ render(); return; }
-  const nb = {v:9, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
+  const nb = {v:10, company:s.company.trim(), calendar:calFromDraft(s), accounts:withEbitda(structuredClone(DEFAULT_ACCOUNTS)), parties:[],
     locations:locs.map(parseDimLine).map(x => ({id:"l"+uid(), ...x})), departments:depts.map(parseDimLine).map(x => ({id:"d"+uid(), ...x})), categories:[], entries:[],
     ...(books && books.dateFormat ? {dateFormat:books.dateFormat} : {})};
   assignDimCodes(nb);
@@ -363,7 +363,7 @@ function pageActions(v){
   if (v === "receivables") return b("home", "New invoice", true, 'data-v="new-inv"') + b("party-new", "New customer", false, 'data-sub="ar"');
   if (v === "payables") return b("home", "New bill", true, 'data-v="new-bill"') + b("party-new", "New vendor", false, 'data-sub="ap"');
   if (v === "inventory") return foOpen("item") && invState().tab === "items" ? "" : b("item-new", "New item", true);
-  if (v === "orders"){ const S = ordState(); return S.form ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
+  if (v === "orders"){ const S = ordState(); if (S.tab === "po") S.tab = "qt"; return S.form && S.form.kind !== "po" ? "" : b("ord-new", `New ${ORD[S.tab].label.toLowerCase()}`, true); }
   if (v === "fixed-assets") return ui.faForm || (ui.faTab || "register") !== "register" ? "" : b("fa-new", "Add a fixed asset", true);
   if (svCan(v)) return (v === "custom-report" ? b("cr-csv", "Download CSV", false) : "") + (ui.svNew && ui.svNew.view === v ? "" : b("sv-new", "Save as custom report", false));
   if (v === "ratios") return b("rat-csv", "Download CSV", false);

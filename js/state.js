@@ -17,7 +17,7 @@ const TAB_MENUS = [
   {id:"payables", label:"Payables", views:["payables-home", "payables", "vendor-portal"]},
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
-  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "bins", "costing", "receiving"]},
+  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "purchase-orders", "bins", "costing", "receiving"]},
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
   {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
@@ -28,7 +28,7 @@ const TAB_MENUS = [
 const HUB_GROUPS = {
   create:[
     {label:"Sales", views:["crm", "subscriptions", "pricing", "documents:ar", "documents:sr", "documents:cn", "orders:qt", "orders:so"]},
-    {label:"Purchases", views:["requisitions", "documents:ap", "documents:dn", "orders:po", "receipts", "batch-entry", "expense-reports"]},
+    {label:"Purchases", views:["requisitions", "documents:ap", "documents:dn", "receipts", "batch-entry", "expense-reports"]},
     {label:"Accounting entries", views:["journal", "recurring", "amortization", "rev-contracts", "allocations"]},
     {label:"Projects & time", views:["projects", "time"]},
   ],
@@ -50,7 +50,7 @@ const HUB_GROUPS = {
   "inventory-home":[
     {label:"Items", views:["inventory:items", "inventory:assemblies", "costing"]},
     {label:"Stock", views:["inventory:stock", "inventory:opening", "inventory:count", "inventory:transfer", "bins", "receiving"]},
-    {label:"Buying & selling", views:["inventory:reorder", "inventory:sales"]},
+    {label:"Buying & selling", views:["purchase-orders", "inventory:reorder", "inventory:sales"]},
   ],
   "payroll-home":[
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
@@ -91,7 +91,7 @@ const REPORT_DESC = {
   "custom-report":"Build your own report from transaction lines or invoices and bills: pick columns, filters and grouping.",
   "saved-reports":"Reports you saved with their filters, to open again in one click.",
   "documents":"Invoices, bills, credit notes, vendor credits and sales receipts.",
-  "orders":"Quotes and purchase orders, which post nothing until made into an invoice or bill.",
+  "orders":"Quotes and sales orders, which post nothing until made into an invoice.",
   "receipts":"Photos of receipts, read for vendor, date and total, to make bills or record as paid.",
   "journal":"Journal entries, and every entry in the books with search.",
   "recurring":"Journal entries, invoices and bills that repeat weekly, monthly, quarterly or yearly.",
@@ -118,7 +118,7 @@ const REPORT_DESC = {
   "merge":"Merge duplicate customers, vendors, items or accounts into one.",
 };
 const HUB_OF = {reports:REPORT_GROUPS, ...HUB_GROUPS};
-// Sales and purchases share the Invoices & bills and Quotes & orders pages; "view:kind" opens one already showing that kind.
+// Sales and purchases share the Invoices & bills page, and quotes and sales orders theirs; "view:kind" opens one already showing that kind.
 const SUB_PAGES = {
   "profit-and-loss:budget":["Budget vs actual", "The profit and loss next to the budget, in total or side by side by department or location."],
   "documents:ar":["Invoices", "Bill customers for goods and services, and see what each one owes."],
@@ -128,7 +128,6 @@ const SUB_PAGES = {
   "orders:so":["Sales orders", "Customer orders that set stock aside and can be invoiced in parts, with backorders."],
   "documents:ap":["Bills", "Vendor bills to pay later."],
   "documents:dn":["Vendor credits", "Credits from vendors for returns and allowances."],
-  "orders:po":["Purchase orders", "Orders to vendors, which post nothing until the bill comes."],
   // Module pages: "view:tab" opens the module on that tab.
   "sales-channels:shopify":["Shopify", "Post paid orders, refunds and payouts from Shopify’s Orders and Payouts exports, with stock, tax and fees."],
   "sales-channels:amazon":["Amazon Seller Central", "Post settlement reports as sales by SKU less Amazon’s fees, promotions, refunds and reserves, matching each deposit."],
@@ -174,7 +173,7 @@ const pageBase = k => String(k).split(":")[0];
 const pageName = k => SUB_PAGES[k] ? SUB_PAGES[k][0] : VIEWS[k];
 const pageDesc = k => SUB_PAGES[k] ? SUB_PAGES[k][1] : (REPORT_DESC[k] || "");
 const menuOf = view => TAB_MENUS.find(m => m.views.includes(view));
-const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","approvals":"Approvals","expense-reports":"Expense reports","amortization":"Amortization & deferrals","allocations":"Allocations","accounting-books":"Accounting books","currencies":"Currencies","consolidation":"Consolidated statements","demand-plan":"Demand planning","customer-portal":"Customer portal","report-schedules":"Report schedules","crm":"Sales pipeline","subscriptions":"Subscriptions","sales-channels":"Online stores","ramp":"Ramp","integrations-home":"Integrations","royalties-home":"Royalties","budgets-home":"Budgets","licensors":"Licensors","license-terms":"License terms","batch-entry":"Batch entry","royalty-report":"Royalty report","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
+const VIEWS = {"home":"Home","reports":"Reports","create":"Create","settings":"Settings","favourites":"Favourites","journal":"Journal","documents":"Invoices & bills","orders":"Quotes & sales orders","recurring":"Recurring","fixed-assets":"Fixed assets","saved-reports":"Saved reports","cash-forecast":"Cash flow forecast","inventory-ledger":"Inventory ledger","lot-tracking":"Lot tracking","approvals":"Approvals","expense-reports":"Expense reports","amortization":"Amortization & deferrals","allocations":"Allocations","accounting-books":"Accounting books","currencies":"Currencies","consolidation":"Consolidated statements","demand-plan":"Demand planning","customer-portal":"Customer portal","report-schedules":"Report schedules","crm":"Sales pipeline","subscriptions":"Subscriptions","sales-channels":"Online stores","ramp":"Ramp","integrations-home":"Integrations","royalties-home":"Royalties","budgets-home":"Budgets","licensors":"Licensors","license-terms":"License terms","batch-entry":"Batch entry","royalty-report":"Royalty report","inventory-valuation":"Inventory valuation","sales-report":"Sales and margins","profit-and-loss":"Profit & loss","balance-sheet":"Balance sheet","cash-flow":"Cash flow","trial-balance":"Trial balance","general-ledger":"General ledger","receivables":"Receivables","payables":"Payables","bank-import":"Bank","receivables-home":"Receivables","payables-home":"Payables","bank-home":"Bank","fixed-assets-home":"Fixed assets","inventory-home":"Inventory","payroll-home":"Payroll","month-end-close":"Month-end close","health-check":"Books health check","inventory":"Inventory","accounts":"Accounts","budgets":"Budgets","sales-tax":"Sales tax","locations":"Locations","departments":"Departments","calendar":"Calendar","setup":"Company","audit-log":"Audit log","ratios":"Financial ratios","versions":"Earlier versions","time":"Time & mileage","reclassify":"Reclassify transactions","merge":"Merge duplicates","custom-report":"Custom report","projects":"Projects","payroll":"Payroll","receipts":"Receipts","roles":"Users and roles"};
 const ui = {view:"home", from:`${YEAR}-01-01`, to:TODAY, draft:null, filter:"", shown:60, preset:"ytd", flashId:null, loc:"", dept:"", cmp:"", drills:[], gl:null, setup:null, calDraft:null, calYear:""};
 try { const p = JSON.parse(localStorage.getItem("ledger-period") || "null"); if (p && p.from && p.to) Object.assign(ui, p); } catch(e){}
 

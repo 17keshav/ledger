@@ -1,5 +1,5 @@
 "use strict";
-/* ---------- Fulfillment and drop shipping (Quotes & orders, Sales orders) ----------
+/* ---------- Fulfillment and drop shipping (Quotes & sales orders, Sales orders) ----------
    Shipments: a sales order's ⋯ menu has Ship, which records what goes out (books.ships [{id, no SHP-0001, so, date,
    lines [{l: order line id, q}], carrier, track, memo}]), as much as is in stock at the order's location less what other
    shipments have sent and not yet invoiced. Each shipment prints a packing slip (fulSlipHtml). Once an order has shipments,
@@ -122,7 +122,7 @@ function fulDsSave(){
   const c = partyById(o.party), po = {id:uid(), kind:"po", no:ordNextNo("po"), party:v.id, date:TODAY, due:o.due || "", memo:`Drop ship to ${c ? c.name : "the customer"} for ${o.no}`, loc:o.loc, dept:o.dept, status:"open", ds:o.id,
     lines:lines.map(x => ({id:"l" + uid(), item:x.it.id, desc:x.l.desc || x.it.name, q:x.l.q, p:x.p, dsl:soKey(o, x.l)}))};
   orders().push(po); for (const x of lines) x.l.ds = po.id;
-  F.ds = null; F.msg = `Made purchase order ${po.no} to ${v.name}, shipping straight to ${c ? c.name : "the customer"}. Email it from Purchase orders. When the bill comes, Make bill on it; then invoice the customer from ${o.no}.`; F.bad = false;
+  F.ds = null; F.msg = `Made purchase order ${po.no} to ${v.name}, shipping straight to ${c ? c.name : "the customer"}. Email it from Inventory, Purchase orders. When the bill comes, Make bill on it; then invoice the customer from ${o.no}.`; F.bad = false;
   persist(); render();
 }
 /* ---------- Invoicing from a sales order with shipments or drop-ship lines ---------- */
@@ -225,7 +225,7 @@ X.ordPanel.push(S => {
   return `${F.msg ? `<p class="msg ${F.bad ? "bad" : "ok"}" style="margin:0">${esc(F.msg)}</p>` : ""}${S.tab === "so" ? `${F.form ? fulFormHtml() : ""}${F.ds ? fulDsHtml() : ""}${ships().length ? `<section class="panel stack">${fulShipsHtml()}</section>` : ""}` : ""}`;
 });
 X.forms.push(() => { const F = ui.x && ui.x.ful; return F ? [F.form && ["shipment", F.form], F.ds && ["drop-ship order", F.ds]].filter(Boolean) : []; });
-X.attention.push(att => { const n = fulToInvoice().length; if (n) att.push(["go:orders", `${plural(n, "sales order has", "sales orders have")} shipments not yet invoiced`, null]); });
+X.attention.push(att => { const n = fulToInvoice().length; if (n) att.push(["go:orders:so", `${plural(n, "sales order has", "sales orders have")} shipments not yet invoiced`, null]); });
 X.persist.push(() => { if (books && books.ships && books.ships.some(s => !ordById(s.so))) books.ships = books.ships.filter(s => ordById(s.so)); });
 X.act["ful-open"] = b => fulOpen(b.dataset.id);
 X.act["ful-ds"] = b => fulDsOpen(b.dataset.id);

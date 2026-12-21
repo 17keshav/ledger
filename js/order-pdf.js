@@ -47,7 +47,7 @@ async function ordPdfBlob(id){
     y += h + 6; doc.setDrawColor(188, 210, 224); doc.line(M - 6, y - 12, W - M + 6, y - 12);
   }
   if (y > 660){ doc.addPage(); y = 72; }
-  y += 8; doc.setFont("helvetica","bold"); doc.setTextColor(...ink); T("Total", W - M - 170, y); T(`${pdfCur()}${NF.format(ordTotal(o) / 100)}`, W - M, y, {align:"right"});
+  y += 8; doc.setFont("helvetica","bold"); doc.setTextColor(...ink); T("Total", W - M - 170, y); T(`${po && fxCurOf(o.party) ? fxCurOf(o.party) + " " : pdfCur()}${NF.format(ordTotal(o) / 100)}`, W - M, y, {align:"right"});
   doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(...muted); y += 30;
   const note = po ? `Please quote ${o.no} on your invoice and delivery note.` : `${o.due ? `This quote is valid until ${fmtDate(o.due)}. ` : ""}Prices exclude any sales tax, which is added on the invoice.`;
   doc.text(doc.splitTextToSize(pdfText(note), W - 2*M), M, y);
