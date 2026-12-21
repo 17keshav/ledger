@@ -22,7 +22,15 @@ function glData(g){
   }
   return {accts, open, rows, fyStart};
 }
-const glMatch = (q, e, l) => !q || e.memo.toLowerCase().includes(q) || keyOf(e.no).includes(q) || (e.inv && keyOf(e.inv.no).includes(q)) || (e.pay && keyOf(e.pay.no).includes(q)) || keyOf(l.inv).includes(q) || (partyById(l.p) && partyById(l.p).name.toLowerCase().includes(q));
+const glMatch = (q, e, l) => !q || (l.item && itemById(l.item) && (keyOf(itemById(l.item).code).includes(q) || itemById(l.item).name.toLowerCase().includes(q))) || e.memo.toLowerCase().includes(q) || keyOf(e.no).includes(q) || (e.inv && keyOf(e.inv.no).includes(q)) || (e.pay && keyOf(e.pay.no).includes(q)) || keyOf(l.inv).includes(q) || (partyById(l.p) && partyById(l.p).name.toLowerCase().includes(q));
+// The item on a line: {x, desc (the item's name, or the line's own memo), q (stock lines: + in, - out; cost of sales lines take the
+// quantity of the stock line they go with), rate (amount for each)}.
+function glItem(e, l){
+  const x = l.item ? itemById(l.item) : null; if (!x) return {x:null, desc:l.m && l.m !== e.memo ? l.m : "", q:0, rate:""};
+  const w = l.auto === "cogs" && l.ag ? e.lines.find(k => k.ag === l.ag && k.item === l.item && k.auto === "out") : null;
+  const q = l.qty || l.sq || l.rq || l.tq || (w ? -w.qty : 0) || 0, amt = Math.abs(l.d - l.c);
+  return {x, desc:x.name, q, rate:q && amt ? NF.format(amt / Math.abs(q) / 100) : ""};
+}
 function renderGL(){
   ui.drills = [];
   const g = glState(), d = glData(g), q = g.q.trim().toLowerCase(), LIMIT = ui.colAll ? Infinity : 1500;
@@ -31,23 +39,24 @@ function renderGL(){
     const list = d.rows[a.id] || [], op = d.open[a.id] || 0;
     if (!list.length && !op) continue;
     n++;
-    let bal = op, ad = 0, ac = 0, rows = "";
-    for (const {e, l} of list){
+    let bal = op, ad = 0, ac = 0, rows = "", li = -1;
+    for (const {e, l} of list){ li++;
       bal += l.d - l.c; ad += l.d; ac += l.c;
       if (!glMatch(q, e, l)) continue;
       if (count >= LIMIT){ more++; continue; }
       count++;
-      const p = partyById(l.p), lo = locById(l.loc), de = deptById(l.dept);
-      rows += `<tr><td>${fmtDate(e.date,true)}</td><td><button class="acct" data-act="edit" data-id="${e.id}" title="Open in the Journal">${esc(e.no)}</button></td>
+      const p = partyById(l.p), lo = locById(l.loc), de = deptById(l.dept), I = glItem(e, l);
+      rows += `<tr><td style="white-space:nowrap">${fmtDate(e.date,true)}</td><td style="white-space:nowrap"><button class="acct" data-act="edit" data-id="${e.id}" title="Open in the Journal">${esc(e.no)}</button></td>
         <td>${esc(e.memo)}${e.inv ? ` <span class="hint">(${e.inv.kind === "ar" ? "invoice" : "bill"} ${esc(e.inv.no)})</span>` : l.inv ? ` <span class="hint">(pays ${esc(l.inv)})</span>` : ""}${e.att && e.att.length ? ` <span class="hint">(${e.att.length} ${e.att.length === 1 ? "file" : "files"})</span>` : ""}</td>
+        <td style="white-space:nowrap">${I.x ? `<button class="acct" data-act="gl-item" data-id="${I.x.id}" title="Open the item">${esc(I.x.code)}</button>` : ""}</td><td>${esc(I.desc)}</td><td class="amt">${I.q ? fmtQty(I.q) : ""}</td><td class="amt">${I.rate}</td>
         <td>${p ? esc(p.name) : l.icl && locById(l.icl) ? `Intercompany, ${esc(dimLabel(locById(l.icl)))}` : ""}</td><td>${esc(dimLabel(lo))}</td><td>${esc(dimLabel(de))}</td>
-        <td class="amt">${l.d ? money(l.d) : ""}</td><td class="amt">${l.c ? money(l.c) : ""}</td><td class="amt">${money(nat(a, bal), false)}</td></tr>`;
+        <td class="amt">${l.d ? glNum(glLineKey(e, l), l.d) : ""}</td><td class="amt">${l.c ? glNum(glLineKey(e, l), l.c) : ""}</td><td class="amt">${glNum(`b|${a.id}|${li}`, nat(a, bal))}</td></tr>`;
     }
     TD += ad; TC += ac;
-    body += `<tbody><tr class="acc"><td colspan="9">${esc(a.code)} ${esc(a.name)} <span class="hint">${esc(CATS[a.cat].label)}</span></td></tr>
-      <tr class="ob"><td colspan="8">Opening balance${CATS[a.cat].pl && g.from > d.fyStart ? `, fiscal year to ${fmtDate(addDays(g.from,-1),true)}` : ""}</td><td class="amt">${money(nat(a, op), false)}</td></tr>
+    body += `<tbody><tr class="acc"><td colspan="13">${esc(a.code)} ${esc(a.name)} <span class="hint">${esc(CATS[a.cat].label)}</span></td></tr>
+      <tr class="ob"><td colspan="12">Opening balance${CATS[a.cat].pl && g.from > d.fyStart ? `, fiscal year to ${fmtDate(addDays(g.from,-1),true)}` : ""}</td><td class="amt">${glNum(`o|${a.id}`, nat(a, op))}</td></tr>
       ${rows}
-      <tr class="cb"><td colspan="6">Totals and closing balance</td><td class="amt">${money(ad,false)}</td><td class="amt">${money(ac,false)}</td><td class="amt">${money(nat(a, bal), false)}</td></tr></tbody>`;
+      <tr class="cb"><td colspan="10">Totals and closing balance</td><td class="amt">${glNum(`d|${a.id}`, ad)}</td><td class="amt">${glNum(`c|${a.id}`, ac)}</td><td class="amt">${glNum(`e|${a.id}`, nat(a, bal))}</td></tr></tbody>`;
   }
   const acctSel = `<select data-g="acct" aria-label="Accounts"><option value="">All accounts</option>
     ${g.ids && g.label ? `<option value="__drill" selected>${esc(g.label)} (${g.ids.length} ${g.ids.length === 1 ? "account" : "accounts"})</option>` : ""}
@@ -56,7 +65,7 @@ function renderGL(){
   return `<div class="gl-wrap">
     <div class="panel">
       <div class="ent-head"><h2>General ledger</h2>
-        <div class="row">${g.back ? `<button class="btn" data-act="gl-back">Back to ${esc(VIEWS[g.back] || "report")}</button>` : ""}
+        <div class="row">${g.back && !navFrom() ? `<button class="btn" data-act="gl-back">Back to ${esc(VIEWS[g.back] || "report")}</button>` : ""}
         ${downloads ? `<button class="btn" data-act="gl-csv">Export CSV</button>` : ""}</div></div>
       ${g.label ? `<p class="hint" style="margin:0 0 10px">Showing the activity behind <strong>${esc(g.label)}</strong>, ${fmtDate(g.from)} to ${fmtDate(g.to)}.</p>` : ""}
       <div class="period" style="margin:0;max-width:none">
@@ -71,9 +80,9 @@ function renderGL(){
       ${filterNote() ? `<p class="hint" style="margin:10px 0 0">${esc(filterNote())}.</p>` : ""}
     </div>
     <div class="panel">
-      ${n ? `<div class="st-wrap"><table class="gl"><thead><tr><th>Date</th><th>Entry</th><th>Description</th><th>Name</th><th>Location</th><th>Department</th><th class="amt">Debit</th><th class="amt">Credit</th><th class="amt">Balance</th></tr></thead>
+      ${n ? `<p class="hint" style="margin:0 0 10px">Select any amount to see what makes it up.</p><div class="st-wrap"><table class="gl"><thead><tr><th>Date</th><th>Entry</th><th>Memo</th><th>SKU</th><th>Description</th><th class="amt">Quantity</th><th class="amt">Rate</th><th>Name</th><th>Location</th><th>Department</th><th class="amt">Debit</th><th class="amt">Credit</th><th class="amt">Balance</th></tr></thead>
         ${body}
-        <tbody><tr class="tot"><td colspan="6">Total for ${n} ${n === 1 ? "account" : "accounts"}</td><td class="amt">${money(TD,false)}</td><td class="amt">${money(TC,false)}</td><td class="amt"></td></tr></tbody></table></div>
+        <tbody><tr class="tot"><td colspan="10">Total for ${n} ${n === 1 ? "account" : "accounts"}</td><td class="amt">${glNum("D", TD)}</td><td class="amt">${glNum("C", TC)}</td><td class="amt"></td></tr></tbody></table></div>
         ${more ? `<p class="hint">Showing the first ${LIMIT.toLocaleString()} lines; ${more.toLocaleString()} more match. Export to CSV to see them all.</p>` : ""}`
         : `<p class="hint">No activity for these filters.</p>`}
       ${!downloads ? `<p class="hint">CSV export isn’t available in this view.</p>` : ""}

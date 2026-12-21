@@ -6,8 +6,55 @@ function readHash(){
   if (h === "cash"){ ui.view = "receivables"; ui.subView = {...(ui.subView || {}), ar:"pay"}; history.replaceState(null, "", "#receivables"); return; }
   if (VIEWS[h]) ui.view = h;
 }
-window.addEventListener("hashchange", () => { readHash(); render(); });
-function go(view){ if (location.hash.slice(1) !== view) location.hash = view; else render(); }
+/* Going back to the report you came from. Each page in the browser's history gets a key (history.state.k), and NAV.at keeps, per
+   key, how the page was when it was left: its dates, filters and tab (navSnap) and how far down it was scrolled. The copy is
+   taken as a button is pressed, before what it does changes any filter. Going back, with the browser's Back or with
+   "‹ Back to …" at the top of the page (act "nav-back"), puts it back as it was, at any depth: P&L, general ledger, entry.
+   The link shows instead of "‹ Reports" on a page opened from a report, or on a report opened from another page, but not one
+   chosen from a menu. Kept in memory only, so after a reload pages open on their usual view. */
+const NAV = {ses:Math.random().toString(36).slice(2, 7), n:0, cur:"", at:new Map(), info:new Map(), pre:null, act:"", went:false, leave:false};
+const NAV_KEYS = ["from", "to", "preset", "loc", "dept", "cmp", "pcmp", "pn", "pvar", "plView", "budBy", "budId", "nzOnly", "basis", "book", "gl", "svCur", "colsSv", "fc", "invl", "ival", "sr", "roy", "lots", "rat", "crp", "collAll", "sl", "stmt", "exbPer", "exbCmp", "subView"];
+const NAV_X = ["sn", "cs", "dp"];
+const NAV_MENU = ["go", "sv-open", "leave-confirm", "nav-back", "side-collapse"];
+const navReport = v => isReport(v) || ["receivables", "payables", "health-check", "month-end-close"].includes(v);
+function navSnap(){
+  const st = {}, x = {}; for (const k of NAV_KEYS) if (ui[k] !== undefined) st[k] = ui[k];
+  for (const k of NAV_X) if (ui.x && ui.x[k]) x[k] = ui.x[k];
+  const sv = ui.svCur && books ? svList().find(s => s.id === ui.svCur && s.view === ui.view) : null;
+  return {view:ui.view, co:lsKey, name:sv ? sv.name : VIEWS[ui.view], y:scrollY, st:structuredClone(st), x:structuredClone(x)};
+}
+function navRestore(s){
+  if (!books || !s || s.co !== lsKey || s.view !== ui.view || !(navReport(s.view) || s.view === "home")) return false;
+  const st = structuredClone(s.st); for (const k of NAV_KEYS) if (k in st) ui[k] = st[k]; else delete ui[k];
+  for (const [k, v] of Object.entries(structuredClone(s.x))) (ui.x ||= {})[k] = v;
+  // What has been deleted since falls back to everything.
+  if (ui.loc && !locById(ui.loc)) ui.loc = ""; if (ui.dept && !deptById(ui.dept)) ui.dept = "";
+  if (ui.svCur && !svList().some(v => v.id === ui.svCur)) ui.svCur = null;
+  savePeriod(); return true;
+}
+function navTag(){ NAV.cur = `${NAV.ses}-${++NAV.n}`; history.replaceState({k:NAV.cur}, ""); }
+// The page the one on screen was opened from, when it has a way back: {name}, else null.
+function navFrom(){
+  const i = NAV.info.get(NAV.cur), s = i && i.view === ui.view && i.show && books ? NAV.at.get(i.from) : null;
+  return s && s.co === lsKey && location.hash.slice(1) === ui.view ? s : null;
+}
+function navBack(){ NAV.leave = true; history.back(); }
+for (const t of ["click", "change"]) document.addEventListener(t, ev => { const b = ev.target.closest && ev.target.closest("[data-act]"); NAV.act = b ? b.dataset.act : ""; try { NAV.pre = books ? navSnap() : null; } catch(e){ NAV.pre = null; } }, true);
+window.addEventListener("hashchange", () => {
+  const k = history.state && history.state.k, back = !!k && k.startsWith(NAV.ses + "-") && k !== NAV.cur, old = ui.view, leave = NAV.leave, went = NAV.went; NAV.leave = NAV.went = false;
+  if (!NAV.cur) NAV.cur = `${NAV.ses}-0`;
+  try { if (books) NAV.at.set(NAV.cur, went && NAV.pre && NAV.pre.view === old ? NAV.pre : navSnap()); } catch(e){ NAV.at.delete(NAV.cur); }
+  if (back){
+    if (leave && books) leaveModule();
+    NAV.cur = k; readHash(); const s = NAV.at.get(k), ok = navRestore(s);
+    if (ok) closeDlg("#ledger");
+    render(); if (ok) requestAnimationFrame(() => scrollTo(0, s.y)); return;
+  }
+  const from = NAV.cur; readHash(); navTag();
+  NAV.info.set(NAV.cur, {from, view:ui.view, show:went && !!NAV.act && !NAV_MENU.includes(NAV.act) && old !== ui.view && !HUB_OF[ui.view] && ui.view !== "home" && !HUB_OF[old] && (navReport(old) || isReport(ui.view))});
+  render();
+});
+function go(view){ if (location.hash.slice(1) !== view){ NAV.went = true; location.hash = view; } else render(); }
 
 /* ---------- Fiscal calendar ---------- */
 // Weeks run Sunday to Saturday. A custom calendar starts each fiscal year on a Sunday and adds a 53rd week

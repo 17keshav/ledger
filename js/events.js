@@ -32,8 +32,10 @@ document.addEventListener("click", ev => {
   if (act === "sv-open"){ const sv = (books.savedViews || []).find(x => x.id === b.dataset.id);
     if (sv && sv.view !== ui.view){ const lost = unsavedList(); if (lost.length && !b.dataset.sure){ closeTabMenus(); navOpen(false); leaveAsk(lost, `data-sv="${esc(b.dataset.id)}"`); return; } leaveModule(); }
     svOpen(b.dataset.id); return; }
+  if (act === "nav-back"){ const lost = unsavedList(); if (lost.length) leaveAsk(lost, `data-back="1"`); else navBack(); return; }
   if (act === "leave-stay"){ closeDlg("#ledger"); return; }
   if (act === "leave-confirm"){ closeDlg("#ledger");
+    if (b.dataset.back){ navBack(); return; }
     if (b.dataset.sv){ const sv = (books.savedViews || []).find(x => x.id === b.dataset.sv); if (sv && sv.view !== ui.view) leaveModule(); svOpen(b.dataset.sv); }
     else { const [v, sub] = b.dataset.view.split(":"); ui.addingCompany = false; leaveModule(); if (isReport(v)) reportDefaults(); pageSub(v, sub); go(v); }
     return; }

@@ -128,7 +128,7 @@ function royBookPanel(D){
     const v = royVendorFor(p.name);
     return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Royalties, Licensors.</span>` : "No vendor set"}</div></td>
       <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
-      <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} earned of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} so far`}</div>` : "–"}</td>
+      <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} owed on sales, of a minimum of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} minimum so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
       <td class="amt"><b>${p.cr ? `Credit ${m(p.cr)}` : m(p.bill)}</b>${p.cr ? `<div class="hint">${[p.crAp && `${m(p.crAp)} from ${esc(v ? v.name : p.name)}`, p.crPre && `${m(p.crPre)} back on the advance`].filter(Boolean).join(", ")}</div>` : ""}</td>
       <td>${p.cr ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book credit ${m(p.cr)}</button>` : p.amt ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book ${m(p.amt)}</button>` : `<span class="hint">Up to date</span>`}</td></tr>`;
@@ -136,7 +136,7 @@ function royBookPanel(D){
   const n = D.plans.filter(p => p.amt > 0 || p.cr > 0).length;
   return `<section class="panel stack" id="roy-book">
     <div class="ent-head"><h2>Book royalties</h2>${n > 1 ? `<button class="btn primary" data-act="roy-book">Book all (${n})</button>` : ""}</div>
-    <p class="hint" style="margin:0">Posts a bill to each licensor, dated the bill date (the end date unless you choose another), for royalties earned in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest is owed in Payables. When returns leave less earned than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Royalties, Licensors. Pay the bills from Payables like any other.</p>
+    <p class="hint" style="margin:0">Posts a bill to each licensor, dated the bill date (the end date unless you choose another), for royalties owed on sales in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest goes to Payables. When returns leave less owed than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Royalties, Licensors. Pay the bills from Payables like any other.</p>
     ${S.msg ? `<p class="msg ${S.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg.text)}</p>` : ""}
     <div class="fc-opts">
       <label>Royalty expense account${pick("exp", A.exp, "expense", "Create Royalty expense")}</label>
@@ -145,7 +145,7 @@ function royBookPanel(D){
       <label>Department<select data-royset="dept">${dims(books.departments, dept)}</select></label>
       <label>Bill date<input type="date" data-roy-date value="${esc(S.billDate || D.to)}"></label>
     </div>
-    ${D.plans.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Licensor</th><th class="amt">Earned</th><th class="amt">Already booked</th><th class="amt">Minimum shortfall</th><th class="amt">From advance</th><th class="amt">Bill</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ${D.plans.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Licensor</th><th class="amt">Owed on sales</th><th class="amt">Already booked</th><th class="amt">Minimum shortfall</th><th class="amt">From advance</th><th class="amt">Bill</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<p class="hint" style="margin:0">Nothing to book in these dates.</p>`}
   </section>`;
 }
@@ -211,7 +211,7 @@ function renderRoyalty(){
     <section class="panel stack">
       <div class="ent-head"><h2>Royalties</h2><span class="hint">${esc(fmtDate(D.from))} to ${esc(fmtDate(D.to))}</span>
         <div class="row"><button class="btn" data-act="roy-dl" data-kind="xlsx">Excel</button><button class="btn" data-act="roy-dl" data-kind="csv">CSV</button></div></div>
-      <p class="hint" style="margin:0">Royalties earned on licensed items: net sales (invoices less credit notes) times the item’s wholesale royalty rate, or its retail rate for customers whose sales channel is Retail. Set the channel on the Receivables page, under Customers. Each sale uses the licensor and rates the item had on the sale’s date.</p>
+      <p class="hint" style="margin:0">Royalties owed on licensed items: net sales (invoices less credit notes) times the item’s wholesale royalty rate, or its retail rate for customers whose sales channel is Retail. Set the channel on the Receivables page, under Customers. Each sale uses the licensor and rates the item had on the sale’s date.</p>
       <div class="fc-opts">
         <label>From${dateBox(`data-roy="from"`, S.from)}</label><label>To${dateBox(`data-roy="to"`, S.to)}</label>
         <label>Licensor<select data-roy="licensor"><option value="">All licensors</option>${names.map(n => `<option ${keyOf(n) === keyOf(S.licensor) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
@@ -221,7 +221,7 @@ function renderRoyalty(){
       ${D.groups.length ? `<div class="fc-sum">
           <div><span class="hint">Units sold</span><b>${fmtQty(D.T.q)}</b></div>
           <div><span class="hint">Net sales</span><b>${m(D.T.net)}</b></div>
-          <div><span class="hint">Royalties earned</span><b>${m(D.T.roy)}</b></div>
+          <div><span class="hint">Royalties owed</span><b>${m(D.T.roy)}</b></div>
         </div>
         <div class="st-wrap"><table class="ledger roy"><thead><tr><th class="l">Item</th><th class="l">Channel</th><th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Rate</th><th class="amt">Royalty</th></tr></thead>
           <tbody>${body.join("")}</tbody>
@@ -241,7 +241,7 @@ function royTable(){
   const lines = [["Licensor", "SKU", "Item", "Channel", "Date", "Entry", "Document", "Customer", "Units", "Net sales", "Royalty rate %", "Royalty"]];
   for (const g of D.groups) for (const r of g.list) for (const k of r.lines)
     lines.push([g.name, r.x.code, r.x.name, ROY_CH[r.ch], k.e.date, k.e.no, royDocLabel(k.e), k.cust ? k.cust.name : "", k.q, c(k.net), r.rate ?? "", r.rate == null ? "" : c(k.roy)]);
-  const book = [["Licensor", "Earned", "Already booked", "Minimum shortfall", "From advance", "Advance left", "Bill"]];
+  const book = [["Licensor", "Owed on sales", "Already booked", "Minimum shortfall", "From advance", "Advance left", "Bill"]];
   for (const p of D.plans) book.push([p.name, c(p.earned), c(p.booked), c(p.short), c(p.rec), c(p.advLeft), c(p.bill)]);
   return {D, rows, lines, book};
 }

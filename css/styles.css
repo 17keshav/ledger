@@ -61,6 +61,7 @@ button,input,select{font:inherit;color:inherit}
 .tab-pop button[aria-current="page"]{color:var(--ink);box-shadow:inset 3px 0 0 var(--accent)}
 
 main{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+main:has(> .gl-wrap),main:has(> .page-head ~ .gl-wrap){max-width:1700px}
 .period{display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px;margin:0 0 18px}
 .period label{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted);font-weight:600;gap:3px}
 .presets{display:flex;flex-wrap:wrap;gap:6px}
@@ -376,10 +377,11 @@ tr.sub.inner td:first-child{padding-left:1.4em}
 button.num{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;font-variant-numeric:tabular-nums}
 button.num:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .gl-wrap{display:flex;flex-direction:column;gap:18px}
-table.gl{width:100%;border-collapse:collapse;font-size:.86rem;min-width:980px}
+table.gl{width:100%;border-collapse:collapse;font-size:.84rem;min-width:1130px}
 table.gl th{font-size:.76rem;color:var(--muted);text-align:left;font-weight:600;padding:0 6px 6px;border-bottom:1px solid var(--ink);white-space:nowrap}
 table.gl td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:baseline}
 table.gl .amt{text-align:right;white-space:nowrap}
+table.gl td .acct{white-space:nowrap}
 table.gl tr.acc td{font-weight:800;padding-top:18px;border-bottom:1px solid var(--rule)}
 table.gl tr.ob td{color:var(--muted);font-style:italic}
 table.gl tr.cb td{font-weight:700;border-bottom:2px solid var(--rule)}
@@ -789,6 +791,7 @@ details.fold{display:block}
 details.fold[open] > summary{margin-bottom:10px}
 details.fold.stack[open] > :not(summary) + :not(summary){margin-top:10px}
 dialog:has(.age-drill){max-width:min(1000px,94vw)}
+.gl-why tr.glw-on td{background:color-mix(in srgb,var(--accent) 16%,transparent);font-weight:700}
 .stack label.rem-every{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:.85rem;font-weight:600;color:var(--muted);white-space:nowrap}
 .stack label.rem-every input{width:4.5em}
 .fields h3.addr-h{margin:8px 0 -2px;font-size:.9rem;font-weight:700;color:var(--ink)}

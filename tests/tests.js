@@ -2147,7 +2147,7 @@
       ok(b, "an invoice or bill is listed"); eq(b.closest("tr").lastElementChild.textContent, books.entries.find(e => e.id === b.dataset.id).inv.no, "with its number");
       let file = null; saveFile = async (n, blob) => { file = {n, text:await blob.text()}; return "ok"; };
       await glCsv(); const h = file.text.replace(/^\uFEFF/, "").split("\r\n")[0]; ok(!/Location/.test(h) && /Document no\./.test(h), "the download has the same columns: " + h);
-      const o0 = heads(); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); eq(heads(), ["Date", "Entry", "Description", "Name", "Department", "Balance", "Debit", "Credit", "Document no."], "Balance moves two places left"); ok(wide(), "lined up after moving");
+      const o0 = heads(); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); press(`[data-act="col-mv"][data-k="Balance"][data-d="-1"]`); eq(heads(), ["Date", "Entry", "Memo", "SKU", "Description", "Quantity", "Rate", "Name", "Department", "Balance", "Debit", "Credit", "Document no."], "Balance moves two places left"); ok(wide(), "lined up after moving");
       const cbRow = document.querySelector("#main table.gl tr.cb"), glI = heads().indexOf("Balance"), a0 = acctById((books.accounts.find(a => cbRow.parentElement.textContent.trim().startsWith(a.code + " ")) || {}).id); eq(rcolTx(rcolCell(cbRow, glI)), rcolTx(Object.assign(document.createElement("i"), {innerHTML:money(nat(a0, balancesAt(TODAY)[a0.id] || 0), false)})), "the closing balance is under Balance");
       rcolMoveTo("0", "Document no.", 0); eq(heads()[0], "Document no.", "an added column can go first"); ok(wide(), "spanning rows split"); tick("Location", true); eq(heads().indexOf("Location"), heads().indexOf("Name") + 1, "a column put back returns to its place"); tick("Location", false);
       await glCsv(); ok(/^\uFEFF?"?Document no/.test(file.text), "the download follows the order");
@@ -2207,6 +2207,60 @@
       closeDlg("#ledger"); ui.doc = null; ui.docDone = ""; ui.ord = null; books.orders = keepO; books.items = books.items.filter(i => i !== y);
       books.entries = books.entries.filter(b => keepE.some(k => k.id === b.id)); persist(); show("home");
     }
+  });
+  test("every amount in the general ledger opens what makes it up, and it adds up", () => {
+    const dlg = document.querySelector("#ledger"), num = t => { const s = String(t).trim(); return s === "" || s === "–" ? 0 : Math.round(parseFloat(s.replace(/[^\d.]/g, "")) * 100) * (/^[(−-]/.test(s) ? -1 : 1); };
+    const T = () => { const r = [...dlg.querySelectorAll("tr.tot td")]; return num(r[r.length - 1].textContent); }, press = b => { b.click(); return dlg; };
+    const keep = [ui.gl, ui.loc, ui.dept]; ui.loc = ui.dept = "";
+    try {
+      const m = monthAt(TODAY).m, prev = monthMove(monthAt(TODAY), -1), ids = [books.accounts.find(a => a.sub === "ar").id, books.accounts.find(a => a.sub === "ap").id, books.accounts.find(a => !a.header && CATS[a.cat].pl && books.entries.some(e => e.date >= prev.start && e.lines.some(l => l.a === a.id))).id];
+      ui.gl = {ids, label:"", from:prev.start, to:m.end, q:"", back:""}; show("general-ledger");
+      const main = document.querySelector("#main"), n = main.querySelectorAll("table.gl .amt").length; ok(n > 10, "a ledger to look at");
+      ok(![...main.querySelectorAll("table.gl tr")].flatMap(r => [...r.cells].slice(-3)).filter(c => c.matches("td.amt")).some(c => c.textContent.trim() && !c.querySelector('[data-act="gl-why"]')), "an amount that can't be selected");
+      const bad = []; let seen = 0;
+      for (const b of [...main.querySelectorAll('table.gl [data-act="gl-why"]')]){
+        const k = b.dataset.w, want = num(b.textContent); if (/^[lb]\|/.test(k) && seen++ > 120) continue;
+        press(b); if (!dlg.open){ bad.push(k + " didn't open"); continue; }
+        if (k[0] === "l"){ const on = dlg.querySelectorAll("tr.glw-on"); if (on.length !== 1 || !on[0].textContent.includes(b.textContent.trim())) bad.push(k + " line not marked"); }
+        else if (dlg.querySelector("tr.tot") ? T() !== want : want !== 0) bad.push(`${k}: ${T()} against ${want}`);
+        closeDlg("#ledger");
+      }
+      eq(bad, [], "amounts that don't add up");
+      const o = [...main.querySelectorAll('[data-w^="o|"]')].find(b => num(b.textContent)); press(o); const p = dlg.querySelector('[data-w^="p|"]'), pv = num(p.textContent); press(p); eq(T(), pv, "a period of the opening balance adds up");
+      press(dlg.querySelector('[data-w^="l|"]')); ok(dlg.querySelector("tr.glw-on"), "down to one entry"); press(dlg.querySelector('[data-act="gl-why-back"]')); eq(T(), pv, "Back returns to the period"); press(dlg.querySelector('[data-act="gl-why-back"]')); ok(!dlg.querySelector('[data-act="gl-why-back"]') && /Opening balance/.test(dlg.querySelector("h2").textContent), "and to the start"); closeDlg("#ledger");
+      ui.loc = books.locations[0].id; render(); const c = main.querySelector('[data-w^="e|"]'); if (c){ const w = num(c.textContent); press(c); eq(T(), w, "a location's closing balance adds up"); closeDlg("#ledger"); }
+      const x = main.querySelector('[data-w^="l|"]'); if (x){ press(x); press(dlg.querySelector('[data-act="doc-view"], [data-je]')); ok(true); }
+    } finally { closeDlg("#ledger"); dropDraft(); [ui.gl, ui.loc, ui.dept] = keep; show("home"); }
+  });
+  test("the general ledger shows the SKU, description, quantity and rate of item lines", () => {
+    const x = mug(), keep = ui.gl, inv = books.entries.find(e => e.inv && e.inv.kind === "ar" && e.lines.some(l => l.item === x.id && l.auto === "cogs")); ok(inv, "an invoice for the item");
+    const out = inv.lines.find(l => l.item === x.id && l.auto === "out"), cg = inv.lines.find(l => l.item === x.id && l.auto === "cogs"), sale = inv.lines.find(l => l.item === x.id && l.sq);
+    ui.gl = {ids:[out.a, cg.a, sale.a], label:"", from:inv.date, to:inv.date, q:"", back:""}; show("general-ledger");
+    const main = document.querySelector("#main"), heads = [...main.querySelectorAll("table.gl th")].map(t => t.textContent), at = n => heads.indexOf(n);
+    eq(heads, ["Date", "Entry", "Memo", "SKU", "Description", "Quantity", "Rate", "Name", "Location", "Department", "Debit", "Credit", "Balance"], "the columns");
+    const cells = l => { const b = main.querySelector(`[data-w="${glLineKey(inv, l)}"]`); return [...b.closest("tr").cells].map(c => c.textContent.trim()); };
+    for (const [l, q] of [[out, out.qty], [cg, -out.qty], [sale, sale.sq]]){ const c = cells(l); eq([c[at("SKU")], c[at("Description")], c[at("Quantity")]], [x.code, x.name, fmtQty(q)], "the item and quantity"); ok(Math.abs(parseFloat(c[at("Rate")].replace(/,/g, "")) * Math.abs(q) * 100 - Math.abs(l.d - l.c)) <= Math.abs(q), "rate times quantity is the amount"); }
+    ok([...main.querySelectorAll("table.gl tr")].every(r => [...r.cells].reduce((t, c) => t + c.colSpan, 0) === 13), "every row spans the columns");
+    main.querySelector('[data-act="gl-item"]').click(); ok(document.querySelector("#ledger .item-view"), "the SKU opens the item"); closeDlg("#ledger");
+    const save = saveFile, got = []; saveFile = async (n, b) => { got.push(b); return "ok"; }; try { glCsv(); } finally { saveFile = save; } ok(got.length === 1, "the CSV downloads");
+    ui.gl.q = x.code.toLowerCase(); render(); ok(main.querySelectorAll('[data-act="gl-item"]').length >= 3, "search finds the SKU"); ui.gl = keep; show("home");
+  });
+  test("Back from a figure returns to the report it was opened from, with its dates and filters, at any depth", async () => {
+    const press = b => { ok(b, "a button to press"); b.click(); }, q = s => document.querySelector(s), at = v => until(() => ui.view === v && location.hash === "#" + v, 3000), crumb = () => q("#main .page-crumb");
+    const loc = books.locations[0].id, m = monthMove(monthAt(TODAY), -1), rep = () => q("#main .sheet, #main table").textContent;
+    try {
+      ui.view = "home"; go("home"); await at("home"); press(q('#tabs [data-view="reports"]')); await at("reports"); press(q('#main .rep-open[data-view="profit-and-loss"]')); await at("profit-and-loss");
+      eq(crumb().textContent, "‹ Reports", "from the menu, the usual link");
+      Object.assign(ui, {from:m.start, to:m.end, preset:"", loc, plView:"detail", nzOnly:true}); render(); const was = rep();
+      press(q('#main [data-act="drill"]')); await at("general-ledger"); eq(crumb().textContent, "‹ Back to Profit & loss", "the ledger's way back"); ok(!q('#main [data-act="gl-back"]'), "one Back button only"); const label = ui.gl.label, gl = rep();
+      const e = [...document.querySelectorAll('#main table.gl [data-act="edit"]')].find(b => !docOf(books.entries.find(x => x.id === b.dataset.id)));
+      if (e){ press(e); await at("journal"); eq(crumb().textContent, "‹ Back to General ledger", "the entry's way back"); press(crumb()); await at("general-ledger"); eq(ui.gl.label, label, "the same activity"); eq(rep(), gl, "the same ledger"); }
+      eq(crumb().textContent, "‹ Back to Profit & loss", "still knows where it came from"); press(crumb()); await at("profit-and-loss");
+      eq([ui.from, ui.to, ui.loc, ui.nzOnly], [m.start, m.end, loc, true], "the dates and filters"); eq(rep(), was, "the same report"); eq(crumb().textContent, "‹ Reports", "and its usual link");
+      press(q('#main [data-act="drill"]')); await at("general-ledger"); ui.loc = ""; history.back(); await at("profit-and-loss"); eq([ui.from, ui.loc], [m.start, loc], "the browser's Back does the same"); eq(rep(), was, "the same report again");
+      press(q('#tabs [data-view="reports"]')); await at("reports"); press(q('#main .rep-open[data-view="ratios"]')); await at("ratios"); history.go(-2); await at("profit-and-loss"); eq([ui.from, ui.to, ui.loc], [m.start, m.end, loc], "even after opening another report");
+      press(q('#main [data-act="drill"]')); await at("general-ledger"); go("journal"); await at("journal"); dropDraft(); ui.draft = newDraft(); render(); ui.draft.memo = "typed"; if (unsavedList().length){ const f = crumb(); if (f.dataset.act === "nav-back"){ press(f); ok(q('[data-act="leave-confirm"][data-back]'), "unsaved work is asked about"); press(q('[data-act="leave-confirm"]')); await at("general-ledger"); ok(!unsavedList().length, "and dropped"); } }
+    } finally { closeDlg("#ledger"); dropDraft(); leaveModule(); reportDefaults(); go("home"); await at("home"); }
   });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");

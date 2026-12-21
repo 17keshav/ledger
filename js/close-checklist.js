@@ -76,7 +76,7 @@ function clRoyLeft(end){
 function clRoy(m){
   const r = clRoyLeft(m.end);
   if (!r.any) return {ok:true, text:"No licensed sales."};
-  return r.left > 0 ? {ok:false, text:`${NF.format(r.left / 100)} earned by ${plural(r.n, "licensor", "licensors")} isn’t booked yet.`} : {ok:true, text:"Booked through this period."};
+  return r.left > 0 ? {ok:false, text:`${NF.format(r.left / 100)} owed to ${plural(r.n, "licensor", "licensors")} isn’t booked yet.`} : {ok:true, text:"Booked through this period."};
 }
 function clStock(m){
   if (!items().length) return null;

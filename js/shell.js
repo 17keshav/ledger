@@ -380,7 +380,7 @@ function pageHead(v){
   if (v === "home" || !VIEWS[v]) return "";
   const acts = pageActions(v), n = (acts.match(/<button/g) || []).length, id = "pm" + (++rmSeq);
   const phone = n > 2 ? `<div class="page-acts phone"><button class="btn primary" popovertarget="${id}" aria-haspopup="menu">New<span class="caret" aria-hidden="true"> ▾</span></button><div id="${id}" class="tab-pop row-pop" popover role="menu">${acts.replace(/class="btn( primary)?" /g, "")}</div></div>` : "";
-  const m = menuOf(v), crumb = m && m.views[0] !== v ? `<button class="linkish page-crumb" data-act="go" data-view="${m.views[0]}">‹ ${esc(m.label)}</button>` : "";
+  const bk = navFrom(), m = menuOf(v), crumb = bk ? `<button class="linkish page-crumb" data-act="nav-back">‹ Back to ${esc(bk.name)}</button>` : m && m.views[0] !== v ? `<button class="linkish page-crumb" data-act="go" data-view="${m.views[0]}">‹ ${esc(m.label)}</button>` : "";
   return `<header class="page-head">${crumb}<h1>${esc(VIEWS[v])}</h1>${acts ? `<div class="page-acts${phone ? " desk" : ""}">${acts}</div>${phone}` : ""}</header>`;
 }
 // A list with nothing in it yet: what it is for and the first thing to do.

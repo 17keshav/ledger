@@ -24,19 +24,19 @@ const csvBlob = rows => new Blob(["\uFEFF" + rows.map(r => r.map(csvCell).join("
 const dec = c => (c/100).toFixed(2);
 function glCsv(){
   const g = glState(), d = glData(g), q = g.q.trim().toLowerCase();
-  const out = [["Account code","Account name","Category","Date","Fiscal year","Fiscal period","Fiscal week","Entry no.","Type","Invoice or bill no.","Description","Name","Location code","Location","Department code","Department","Debit","Credit","Balance"]];
+  const out = [["Account code","Account name","Category","Date","Fiscal year","Fiscal period","Fiscal week","Entry no.","Type","Invoice or bill no.","Memo","SKU","Description","Quantity","Rate","Name","Location code","Location","Department code","Department","Debit","Credit","Balance"]];
   for (const a of d.accts){
     const list = d.rows[a.id] || [], op = d.open[a.id] || 0;
     if (!list.length && !op) continue;
-    out.push([a.code, a.name, CATS[a.cat].label, g.from, "", "", "", "", "Opening balance", "", "", "", "", "", "", "", "", "", dec(nat(a, op))]);
+    out.push([a.code, a.name, CATS[a.cat].label, g.from, "", "", "", "", "Opening balance", "", "", "", "", "", "", "", "", "", "", "", "", "", dec(nat(a, op))]);
     let bal = op;
     for (const {e, l} of list){
       bal += l.d - l.c;
       if (!glMatch(q, e, l)) continue;
-      const fi = fiscalInfo(e.date), p = partyById(l.p), lo = locById(l.loc), de = deptById(l.dept);
+      const fi = fiscalInfo(e.date), p = partyById(l.p), lo = locById(l.loc), de = deptById(l.dept), I = glItem(e, l);
       out.push([a.code, a.name, CATS[a.cat].label, e.date, fi.fy.label, fi.period, fi.week, e.no,
         e.inv ? (e.inv.kind === "ar" ? "Customer invoice" : "Vendor bill") : e.pay ? (e.pay.kind === "ar" ? `Customer receipt ${e.pay.no}` : `Vendor payment ${e.pay.no}`) : "Journal entry", e.inv ? e.inv.no : (l.inv || ""),
-        l.m || e.memo, p ? p.name : l.icl && locById(l.icl) ? `Intercompany, ${dimLabel(locById(l.icl))}` : "", lo ? lo.code : "", lo ? lo.name : "", de ? de.code : "", de ? de.name : "", l.d ? dec(l.d) : "", l.c ? dec(l.c) : "", dec(nat(a, bal))]);
+        e.memo, I.x ? I.x.code : "", I.desc, I.q || "", I.rate.replace(/,/g, ""), p ? p.name : l.icl && locById(l.icl) ? `Intercompany, ${dimLabel(locById(l.icl))}` : "", lo ? lo.code : "", lo ? lo.name : "", de ? de.code : "", de ? de.name : "", l.d ? dec(l.d) : "", l.c ? dec(l.c) : "", dec(nat(a, bal))]);
     }
   }
   saveFile(`general-ledger-${g.from}-to-${g.to}.csv`, csvBlob(out));
