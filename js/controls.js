@@ -121,7 +121,9 @@ function settingsCheck(){
   const active = new Set();
   if (L){
     for (const e of books.entries){ if (e.date > L) break; for (const l of e.lines) active.add(l.a); }
-    for (const a of [...prev.accounts, ...books.accounts]) if (a.parent && active.has(a.id)) active.add("h:" + a.parent);
+    // Headers nest, so every header above an account with closed-period lines counts, however deep.
+    const pairs = [...prev.accounts, ...books.accounts].filter(a => a.parent).map(a => [a.id, a.parent]);
+    for (let grew = true; grew;){ grew = false; for (const [c, p] of pairs) if ((active.has(c) || active.has("h:" + c)) && !active.has("h:" + p)){ active.add("h:" + p); grew = true; } }
   }
   const touches = id => active.has(id) || active.has("h:" + id);
   let bad = null;

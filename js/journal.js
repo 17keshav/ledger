@@ -38,7 +38,7 @@ function accountOptions(sel){
     const list = order.filter(x => CATS[x.a.cat].t === t);
     return list.length ? `<optgroup label="${label}">${list.map(({a, depth}) => a.header
       ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>`
-      : `<option value="${a.id}" ${a.id===sel?"selected":""}>${depth ? "\u00a0\u00a0\u00a0" : ""}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>` : "";
+      : `<option value="${a.id}" ${a.id===sel?"selected":""}>${"\u00a0\u00a0\u00a0".repeat(depth)}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>` : "";
   }).join("");
 }
 function dimOptions(list, sel, word){

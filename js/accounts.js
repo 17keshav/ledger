@@ -1,20 +1,38 @@
 "use strict";
 /* ---------- Accounts ---------- */
+/* Header accounts nest: a header can sit under another header of the same section, as deep as wanted. Postings go only to
+   regular accounts; a header's balance is the sum of every regular account anywhere beneath it. */
+const acctKids = id => books.accounts.filter(a => a.parent === id);
+// The header accounts above an account, nearest first (stopping at a loop, or a parent that's gone or isn't a header).
+function acctAncestors(a){
+  const out = [], seen = new Set([a.id]); let p = a.parent && acctById(a.parent);
+  while (p && p.header && !seen.has(p.id)){ out.push(p); seen.add(p.id); p = p.parent && acctById(p.parent); }
+  return out;
+}
+// Every regular account anywhere under a header.
+function acctLeaves(h){
+  const out = [], seen = new Set();
+  const go = id => { if (seen.has(id)) return; seen.add(id); for (const k of acctKids(id)) if (k.header) go(k.id); else out.push(k); };
+  go(h.id); return out;
+}
+// The headers an account can be filed under: same section, not itself, and for a header none of the headers beneath it.
+const parentsFor = a => headersFor(a.cat).filter(h => h.id !== a.id && !(a.header && acctAncestors(h).some(x => x.id === a.id)));
 function acctTreeOrder(){
   const acc = sortedAccounts(), kids = new Map(), top = [];
   for (const a of acc){
     const p = a.parent && acctById(a.parent);
-    if (p && p.header){ if (!kids.has(p.id)) kids.set(p.id, []); kids.get(p.id).push(a); } else top.push(a);
+    if (p && p.header && p.id !== a.id){ if (!kids.has(p.id)) kids.set(p.id, []); kids.get(p.id).push(a); } else top.push(a);
   }
-  const out = [];
-  for (const t of top){ out.push({a:t, depth:0}); for (const k of kids.get(t.id) || []) out.push({a:k, depth:1}); }
+  const out = [], seen = new Set();
+  const walk = (a, depth) => { if (seen.has(a.id)) return; seen.add(a.id); out.push({a, depth}); for (const k of kids.get(a.id) || []) walk(k, depth + 1); };
+  for (const t of top) walk(t, 0);
+  for (const a of acc) if (!seen.has(a.id)) walk(a, 0);
   return out;
 }
 function balancesAt(date){
   const s = sums(d => d <= date, true), bal = {};
   for (const a of books.accounts) if (!a.header) bal[a.id] = nat(a, s[a.id] || 0);
-  for (const a of books.accounts) if (!a.header && a.parent && bal[a.parent] !== undefined) bal[a.parent] += bal[a.id];
-  for (const a of books.accounts) if (a.header && bal[a.id] === undefined) bal[a.id] = books.accounts.filter(k => k.parent === a.id && !k.header).reduce((x,k) => x + (bal[k.id]||0), 0);
+  for (const a of books.accounts) if (a.header) bal[a.id] = acctLeaves(a).reduce((x, k) => x + (bal[k.id] || 0), 0);
   return bal;
 }
 const headersFor = cat => sortedAccounts().filter(h => h.header && secOf(h.cat) === secOf(cat));
@@ -38,7 +56,7 @@ function renderAccounts(){
       <td>${esc(a.code)}</td>
       <td class="nm-ro" style="padding-left:${6 + depth*18}px" title="${esc(a.name)}">${a.header ? `<b>${esc(a.name)}</b>` : esc(a.name)}</td>
       <td>${esc(CATS[a.cat].label)}</td>
-      <td>${a.header ? "Header account" : a.parent && acctById(a.parent) ? esc(acctLabel(acctById(a.parent))) : `<span class="hint">None</span>`}</td>
+      <td>${a.header ? `Header account${a.parent && acctById(a.parent) ? `, under ${esc(acctLabel(acctById(a.parent)))}` : ""}` : a.parent && acctById(a.parent) ? esc(acctLabel(acctById(a.parent))) : `<span class="hint">None</span>`}</td>
       <td>${esc(acctTrack(a))}</td>
       <td class="amt">${a.header ? `<strong>${money(bal[a.id]||0)}</strong>` : money(bal[a.id]||0)}</td>
       ${rowEdCell("acc", a.id, `${a.code} ${a.name}`, [used.has(a.id) || hasKids.has(a.id) ? "" : rmItem("delacc", a.id, "Delete", "", "danger")])}
@@ -47,8 +65,8 @@ function renderAccounts(){
       <td style="padding-left:${6 + depth*18}px"><input class="nm" data-acc="name" data-id="${a.id}" value="${esc(a.name)}" title="${esc(a.name)}" aria-label="Name of account ${esc(a.code)}"></td>
       <td><select data-acc="cat" data-id="${a.id}" aria-label="Category of account ${esc(a.code)}">${catOpts(a.cat)}</select></td>
       <td>${a.header
-        ? `<select data-acc="parent" data-id="${a.id}" aria-label="Type of account ${esc(a.code)}" title="A header groups sub-accounts and can’t be posted to"><option value="__header" selected>Header account</option><option value="__regular">Make it a regular account</option></select>`
-        : `<select data-acc="parent" data-id="${a.id}" aria-label="Header for account ${esc(a.code)}"><option value="">None</option>${headersFor(a.cat).filter(h => h.id !== a.id).map(h => `<option value="${h.id}" ${a.parent===h.id?"selected":""}>${esc(h.code)} ${esc(h.name)}</option>`).join("")}<optgroup label="Change type"><option value="__header">Make it a header account</option></optgroup></select>`}</td>
+        ? `<select data-acc="parent" data-id="${a.id}" aria-label="Type of account ${esc(a.code)}" title="A header groups sub-accounts and can’t be posted to"><option value="__header" ${a.parent ? "" : "selected"}>Header account, not under another</option>${parentsFor(a).length ? `<optgroup label="Header account under">${parentsFor(a).map(h => `<option value="${h.id}" ${a.parent === h.id ? "selected" : ""}>${esc(h.code)} ${esc(h.name)}</option>`).join("")}</optgroup>` : ""}<option value="__regular">Make it a regular account</option></select>`
+        : `<select data-acc="parent" data-id="${a.id}" aria-label="Header for account ${esc(a.code)}"><option value="">None</option>${parentsFor(a).map(h => `<option value="${h.id}" ${a.parent===h.id?"selected":""}>${esc(h.code)} ${esc(h.name)}</option>`).join("")}<optgroup label="Change type"><option value="__header">Make it a header account</option></optgroup></select>`}</td>
       <td>${!a.header && subOk(a.cat) ? `<select data-acc="sub" data-id="${a.id}" aria-label="Subledger for account ${esc(a.code)}"><option value="">No subledger</option><option value="ar" ${a.sub==="ar"?"selected":""}>Customers</option><option value="ap" ${a.sub==="ap"?"selected":""}>Vendors</option><option value="ic" ${a.ic?"selected":""}>Intercompany ${CATS[a.cat].t === "asset" ? "receivable" : "payable"}</option></select>`
         : !a.header && CATS[a.cat].pl ? `<select data-acc="ebitda" data-id="${a.id}" aria-label="EBITDA add-back for account ${esc(a.code)}"><option value="">Not added back</option>${Object.entries(EBITDA_ROLES).map(([k,v]) => `<option value="${k}" ${a.ebitda===k?"selected":""}>EBITDA: ${v}</option>`).join("")}</select>` : ""}</td>
       <td class="amt">${a.header ? `<strong>${money(bal[a.id]||0)}</strong>` : money(bal[a.id]||0)}</td>
@@ -146,7 +164,6 @@ function addAccount(){
   if (!code || !name){ msg.textContent = "Enter a code and a name."; return; }
   if (!ACCT_CODE.test(code)){ msg.textContent = "Account codes are 5 digits, such as 40300."; return; }
   if (books.accounts.some(a => a.code === code)){ msg.textContent = `Code ${code} is already in use.`; return; }
-  if (header && ph){ msg.textContent = "A header account can’t sit under another header."; return; }
   if (ph && secOf(ph.cat) !== secOf(cat)){ msg.textContent = `${ph.name} groups ${CATS[ph.cat].label.toLowerCase()} accounts, so its sub-accounts need a category from the same section.`; return; }
   let id = (header ? "h" : "a") + code.replace(/[^\w-]/g,""); if (id.length < 2 || books.accounts.some(a => a.id === id)) id = "a" + uid();
   books.accounts.push({id, code, name, cat, ...(header ? {header:true} : {}), ...(ph ? {parent:ph.id} : {})}); persist(); render();

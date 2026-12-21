@@ -57,7 +57,7 @@ const I18N = {es:{
   "Expenses":"Gastos", "Expense":"Gasto", "Cost of sales":"Costo de ventas", "Gross profit":"Utilidad bruta", "Gross margin":"Margen bruto", "Net margin":"Margen neto", "Assets":"Activos", "Liabilities":"Pasivos",
   "Equity":"Patrimonio", "Total assets":"Total de activos", "Total liabilities":"Total de pasivos", "Total equity":"Total de patrimonio", "Method":"Método", "On hand":"Disponible", "Value":"Valor",
   "Standard cost":"Costo estándar", "Serial number":"Número de serie", "Bin":"Estante", "Lot":"Lote", "Find an item":"Buscar un artículo", "All items":"Todos los artículos", "All locations":"Todas las ubicaciones",
-  "All departments":"Todos los departamentos", "Any status":"Cualquier estado", "Detail":"Detalle", "Summary":"Resumen", "Basis":"Base", "Accrual":"Devengo", "Compare with":"Comparar con", "None":"Ninguno",
+  "All departments":"Todos los departamentos", "Any status":"Cualquier estado", "Detail":"Detalle", "Summary":"Resumen", "Non-zero lines only":"Solo líneas distintas de cero", "Basis":"Base", "Accrual":"Devengo", "Compare with":"Comparar con", "None":"Ninguno",
   "Document":"Documento", "Documents":"Documentos", "Payment":"Pago", "Deposit":"Depósito", "Memo or description":"Nota o descripción", "Reference":"Referencia", "Currency":"Moneda", "Theme":"Tema", "Language":"Idioma",
   "Appearance":"Apariencia", "Match this device":"Igual que este dispositivo", "Light":"Claro", "Dark":"Oscuro", "Your data":"Tus datos", "Units held":"Unidades", "Last counted":"Último recuento", "Never":"Nunca",
   "Expected":"Esperado", "Counted":"Contado", "Difference":"Diferencia", "Default bin":"Estante predeterminado", "Default bins":"Estantes predeterminados", "Stock by bin":"Existencias por estante",

@@ -130,7 +130,7 @@ function docAcctOptions(sel, kind){
   const sub = docSub(kind), order = acctTreeOrder().filter(({a}) => !a.ic && a.sub !== sub);
   return `<option value="">Choose account</option>` + TYPES.map(([t, label]) => {
     const list = order.filter(x => CATS[x.a.cat].t === t); if (!list.length) return "";
-    return `<optgroup label="${label}">${list.map(({a, depth}) => a.header ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>` : `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${depth ? "   " : ""}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>`;
+    return `<optgroup label="${label}">${list.map(({a, depth}) => a.header ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>` : `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${"   ".repeat(depth)}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>`;
   }).join("");
 }
 function docLineAmount(r){ const it = itemFromText(r.t), q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p); return q > 0 && String(r.p).trim() && !isNaN(p) ? Math.round(q * p) : null; }

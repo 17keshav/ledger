@@ -409,7 +409,7 @@ function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.sc
 const isReport = v => v === "royalty-report" || v === "budget-scenarios" || (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
 // Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
 // the custom report builder keeps what's being built.
-function reportDefaults(){ ui.loc = ""; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.book = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }
+function reportDefaults(){ ui.loc = ""; ui.nzOnly = false; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.book = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }
 /* Moving to another page from the sidebar leaves every page to open fresh next time: forms and changes not yet saved
    are dropped (a customer, vendor or settings row being edited goes back to how it was when Edit was chosen), and each
    page lands on its default tab. Reports reset through reportDefaults. Saved work is untouched. */
@@ -538,6 +538,7 @@ function periodBar(asOf, noDims){
     ${ui.view === "profit-and-loss" || ui.view === "balance-sheet" ? `<label>Basis<select data-p="basis">${opt("", "Accrual", ui.basis || "")}${opt("cash", "Cash", ui.basis || "")}</select></label>` : ""}
     ${mbBar()}
     ${ui.view === "profit-and-loss" ? `<label>View<select data-p="plView">${opt("detail", "Detail", ui.plView || "detail")}${opt("summary", "Summary", ui.plView || "detail")}</select></label>` : ""}
+    ${["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance"].includes(ui.view) ? `<label class="inline check" style="align-self:end"><input type="checkbox" data-p="nzOnly" ${ui.nzOnly ? "checked" : ""}> Non-zero lines only</label>` : ""}
     <div class="presets"><div class="seg-ctl" role="group" aria-label="Period">${pre.map(([k,l]) => `<button class="btn ${ui.preset===k?"on":""}" data-act="preset" data-preset="${k}" aria-pressed="${ui.preset===k}">${l}</button>`).join("")}</div>
     ${!noDims && downloads ? `<button class="btn dl-btn" popovertarget="dl-menu">Download<span class="caret" aria-hidden="true">▾</span></button>
       <div id="dl-menu" class="tab-pop" popover aria-label="Download"><button data-act="st-xlsx">Excel (.xlsx)</button><button data-act="st-csv">CSV (.csv)</button><button data-act="st-pdf">PDF (.pdf)</button></div>` : ""}

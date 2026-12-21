@@ -200,7 +200,7 @@ function bkActionOptions(r){
   const acc = acctTreeOrder().filter(({a}) => a.id !== B.acct && !a.ic);
   for (const [t, label] of TYPES){
     const list = acc.filter(x => CATS[x.a.cat].t === t); if (!list.length) continue;
-    opts.push(`<optgroup label="${label}">${list.map(({a, depth}) => a.header ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>` : `<option value="a:${a.id}" ${"a:" + a.id === r.action ? "selected" : ""}>${depth ? "   " : ""}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>`);
+    opts.push(`<optgroup label="${label}">${list.map(({a, depth}) => a.header ? `<option disabled>${esc(a.code)} ${esc(a.name)}</option>` : `<option value="a:${a.id}" ${"a:" + a.id === r.action ? "selected" : ""}>${"   ".repeat(depth)}${esc(a.code)} ${esc(a.name)}</option>`).join("")}</optgroup>`);
   }
   return `<option value="">Choose…</option>` + opts.join("");
 }

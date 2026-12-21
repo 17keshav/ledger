@@ -1792,6 +1792,52 @@
     eq(getComputedStyle(document.querySelector("#accts-table thead th")).position, "sticky", "the headings stay in view");
     show("home");
   });
+  test("header accounts nest: sub-accounts of sub-accounts roll up at every level", async () => {
+    const L1 = [...books.locations].sort(byCodeStr)[0], D1 = [...books.departments].sort(byCodeStr)[0], cash = bankAccounts()[0];
+    const H1 = {id:"h" + uid(), code:"69700", name:"Test outer group", cat:"exp-op", header:true};
+    const H2 = {id:"h" + uid(), code:"69710", name:"Test inner group", cat:"exp-op", header:true, parent:H1.id};
+    const A = {id:"a" + uid(), code:"69711", name:"Test nested cost", cat:"exp-op", parent:H2.id}, B = {id:"a" + uid(), code:"69720", name:"Test direct cost", cat:"exp-op", parent:H1.id};
+    books.accounts.push(H1, H2, A, B);
+    const e = {id:uid(), no:nextJeNo(), date:TODAY, memo:"Test nested accounts", lines:[{a:A.id, d:1500, c:0, loc:L1.id, dept:D1.id}, {a:B.id, d:500, c:0, loc:L1.id, dept:D1.id}, {a:cash.id, d:0, c:2000, loc:L1.id, dept:D1.id}]};
+    books.entries.push(e); sortEntries(books.entries); persist();
+    const bal = balancesAt(TODAY); eq([bal[H2.id], bal[H1.id]], [1500, 2000], "the inner header holds 15.00 and the outer 20.00");
+    const ord = acctTreeOrder(), dep = x => ord.find(o => o.a.id === x.id).depth; eq([dep(H1), dep(H2), dep(A), dep(B)], [0, 1, 2, 1], "depths in the chart");
+    ok(!parentsFor(H1).includes(H2) && parentsFor(A).includes(H2) && parentsFor(H2).includes(H1), "a header can't go under one beneath it");
+    eq(acctLeaves(H1).map(a => a.id).sort(), [A.id, B.id].sort(), "the regular accounts under the outer header");
+    reportDefaults(); show("profit-and-loss");
+    ok(/Total Test inner group\s*15\.00/.test(mainText()) && /Total Test outer group\s*20\.00/.test(mainText()), "the P&L subtotals each level: " + (mainText().match(/Test[^\n]{0,60}/g) || []).join(" | "));
+    const sub = [...document.querySelectorAll("#main tr.sub")].find(r => /Total Test inner group/.test(r.textContent)); ok(sub && parseFloat(sub.cells[0].style.paddingLeft) > 1.4, "the inner subtotal is indented further");
+    // The edit row offers a parent for a header; the handler refuses a loop.
+    show("accounts"); ui.rowEd = null; document.querySelector(`[data-act="row-ed"][data-id="${H1.id}"]`).click();
+    const sel = document.querySelector(`select[data-acc="parent"][data-id="${H1.id}"]`); ok(sel && ![...sel.options].some(o => o.value === H2.id), "the outer header is offered the inner one");
+    const fake = document.createElement("select"); fake.dataset.acc = "parent"; fake.dataset.id = H1.id; fake.innerHTML = `<option value="${H2.id}" selected></option>`; document.body.appendChild(fake);
+    fake.dispatchEvent(new Event("change", {bubbles:true})); fake.remove(); ok(!H1.parent && /can’t go under it/.test(ui.accMsg), "a loop was allowed: " + ui.accMsg);
+    ui.accMsg = ""; ui.rowEd = null;
+    // The general ledger for a header shows every account beneath it.
+    show("general-ledger"); const gs = document.querySelector('[data-g="acct"]'); gs.value = "h:" + H1.id; gs.dispatchEvent(new Event("change", {bubbles:true}));
+    eq((ui.gl.ids || []).slice().sort(), [A.id, B.id].sort(), "the general ledger for the outer header");
+    // A closed period protects the headers above accounts used in it, however deep.
+    const lock0 = books.lockDate; books.lockDate = TODAY; persist(); H2.parent = ""; delete H2.parent; persist();
+    eq(acctById(H2.id).parent, H1.id, "moving the inner header in a closed period was put back"); books.lockDate = lock0; persist();
+    // Adding a header under a header works from the form.
+    show("accounts"); $("#na-code").value = "69730"; $("#na-name").value = "Test added inner"; $("#na-cat").value = "exp-op"; $("#na-header").checked = true; $("#na-parent").value = H1.id; addAccount();
+    const added = books.accounts.find(a => a.code === "69730"); ok(added && added.header && added.parent === H1.id, "a header added under a header");
+    books.entries = books.entries.filter(x => x.id !== e.id); books.accounts = books.accounts.filter(a => ![H1.id, H2.id, A.id, B.id].includes(a.id) && a.code !== "69730"); persist(); show("home");
+  });
+  test("reports show every account by default, and Non-zero lines only hides the empty ones", () => {
+    const x = {id:"a" + uid(), code:"69790", name:"Test never used", cat:"exp-op"}; books.accounts.push(x); persist();
+    for (const v of ["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance"]){
+      reportDefaults(); show(v); const all = document.querySelectorAll("#main tr.line").length;
+      if (v === "profit-and-loss" || v === "trial-balance") ok(/Test never used/.test(mainText()), v + ": an empty account isn't shown by default");
+      const box = document.querySelector('[data-p="nzOnly"]'); ok(box && !box.checked, v + ": no Non-zero lines only box, or it starts ticked");
+      box.checked = true; box.dispatchEvent(new Event("change", {bubbles:true}));
+      ok(ui.nzOnly && document.querySelectorAll("#main tr.line").length < all, v + ": non-zero lines only didn't hide any lines");
+      ok(!/Test never used/.test(mainText()), v + ": the empty account still shows");
+    }
+    svCapture("profit-and-loss").nzOnly === true || ok(false, "saved reports don't keep Non-zero lines only");
+    reportDefaults(); ok(!ui.nzOnly, "opening a report fresh shows every line again");
+    books.accounts = books.accounts.filter(a => a.id !== x.id); persist(); show("home");
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

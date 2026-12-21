@@ -51,7 +51,7 @@ function renderGL(){
   }
   const acctSel = `<select data-g="acct" aria-label="Accounts"><option value="">All accounts</option>
     ${g.ids && g.label ? `<option value="__drill" selected>${esc(g.label)} (${g.ids.length} ${g.ids.length === 1 ? "account" : "accounts"})</option>` : ""}
-    ${acctTreeOrder().map(({a, depth}) => `<option value="${a.header ? "h:" : "a:"}${a.id}" ${!g.label && g.ids && g.ids.length === 1 && g.ids[0] === a.id ? "selected" : ""}>${depth ? "\u00a0\u00a0\u00a0" : ""}${esc(a.code)} ${esc(a.name)}${a.header ? " (all sub-accounts)" : ""}</option>`).join("")}</select>`;
+    ${acctTreeOrder().map(({a, depth}) => `<option value="${a.header ? "h:" : "a:"}${a.id}" ${!g.label && g.ids && g.ids.length === 1 && g.ids[0] === a.id ? "selected" : ""}>${"\u00a0\u00a0\u00a0".repeat(depth)}${esc(a.code)} ${esc(a.name)}${a.header ? " (all sub-accounts)" : ""}</option>`).join("")}</select>`;
   const pre = PRESETS;
   return `<div class="gl-wrap">
     <div class="panel">

@@ -108,6 +108,7 @@ const zero = () => Array(RC.n).fill(0);
 const vadd = (a, b) => a.map((x, i) => x + b[i]);
 const vsub = (a, b) => a.map((x, i) => x - b[i]);
 const vmul = (a, f) => a.map(x => x * f);
+// Reports show every account, even with nothing in it, unless "Non-zero lines only" is ticked (ui.nzOnly).
 const nz = v => v.some(x => x);
 function drill(ids, from, to, label, c){ ui.drills.push({ids:[...new Set(ids)], from, to, label, col: c && !c.single ? {loc:c.loc || "", dept:c.dept || ""} : null}); return ui.drills.length - 1; }
 function icNote(T){
@@ -134,36 +135,39 @@ const span = () => RC.n + 1;
 const R = {
   sec: t => `<tr class="sec"><td colspan="${span()}">${esc(t)}</td></tr>`,
   grp: t => `<tr class="grp"><td colspan="${span()}">${esc(t)}</td></tr>`,
-  hdr: t => `<tr class="hdr"><td colspan="${span()}">${esc(t)}</td></tr>`,
-  line: (t, vals, ks, child) => { const k = ks ? (ks[RC.base] ?? ks.find(x => x != null)) : null;
-    return `<tr class="line${child ? " child" : ""}"><td>${k != null ? `<button class="acct" data-act="drill" data-k="${k}">${esc(t)}</button>` : esc(t)}</td>${cells(vals, ks)}</tr>`; },
+  hdr: (t, d = 0) => `<tr class="hdr"><td colspan="${span()}"${d ? ` style="padding-left:${1.4 + 1.2 * d}em !important"` : ""}>${esc(t)}</td></tr>`,
+  line: (t, vals, ks, child, d = 0) => { const k = ks ? (ks[RC.base] ?? ks.find(x => x != null)) : null;
+    return `<tr class="line${child ? " child" : ""}"><td${child && d > 1 ? ` style="padding-left:${2.6 + 1.2 * (d - 1)}em"` : ""}>${k != null ? `<button class="acct" data-act="drill" data-k="${k}">${esc(t)}</button>` : esc(t)}</td>${cells(vals, ks)}</tr>`; },
   empty: t => `<tr class="line empty"><td colspan="${span()}">${esc(t || "No activity")}</td></tr>`,
-  sub: (t, vals, ks, inner) => `<tr class="sub${inner ? " inner" : ""}"><td>${esc(t)}</td>${cells(vals, ks, false)}</tr>`,
+  sub: (t, vals, ks, inner, d = 0) => `<tr class="sub${inner ? " inner" : ""}"><td${inner && d ? ` style="padding-left:${1.4 + 1.2 * d}em"` : ""}>${esc(t)}</td>${cells(vals, ks, false)}</tr>`,
   key: (t, vals, note, ks) => `<tr class="key"><td>${esc(t)}${note && RC.n === 1 ? `<span class="note">${esc(note)}</span>` : ""}</td>${cells(vals, ks, false)}</tr>`,
   total: (t, vals, ks) => `<tr class="total"><td>${esc(t)}</td>${cells(vals, ks, false)}</tr>`,
 };
 const byCode = (x, y) => x.code.localeCompare(y.code, undefined, {numeric:true});
 // Intercompany accounts always show on the balance sheet; in a single consolidated view they're labeled as eliminated.
 const rowLabel = a => acctLabel(a) + (a.ic && RC.n === 1 && consolidated(RC.cols[0]) ? " (eliminated on consolidation)" : "");
-// Accounts grouped under their header accounts, with a subtotal for each header.
+// Accounts grouped under their header accounts, with a subtotal for each header. Headers nest: each level gets its own heading
+// and subtotal, indented one step further. The summary view shows each top-level header as one line.
 function tree(items, from, to, flip=1){
-  const groups = new Map(), top = [];
+  const nodes = new Map(), top = [];
+  const nodeOf = h => nodes.get(h.id) || (nodes.set(h.id, {h, kids:[]}), nodes.get(h.id));
   for (const it of items){
-    const h = it.a.parent && acctById(it.a.parent);
-    if (h && h.header && secOf(h.cat) === secOf(it.a.cat)){
-      if (!groups.has(h.id)){ const g = {h, kids:[]}; groups.set(h.id, g); top.push(g); }
-      groups.get(h.id).kids.push(it);
-    } else top.push(it);
+    const chain = []; for (const h of acctAncestors(it.a)){ if (secOf(h.cat) !== secOf(it.a.cat)) break; chain.push(h); }
+    if (!chain.length){ top.push(it); continue; }
+    nodeOf(chain[0]).kids.push(it);
+    for (let i = 0; i < chain.length; i++){ const n = nodeOf(chain[i]); if (n.placed) break; n.placed = true; if (i + 1 < chain.length) nodeOf(chain[i + 1]).kids.push(n); else top.push(n); }
   }
-  top.sort((x, y) => byCode(x.h || x.a, y.h || y.a));
-  return top.map(t => {
-    if (!t.h) return R.line(rowLabel(t.a), vmul(t.v, flip), dk([t.a.id], from, to, acctLabel(t.a)));
-    t.kids.sort((x, y) => byCode(x.a, y.a));
-    const sum = t.kids.reduce((x, k) => vadd(x, k.v), zero());
-    if (RC.summary) return R.line(acctLabel(t.h), vmul(sum, flip), dk(t.kids.map(k => k.a.id), from, to, acctLabel(t.h)));
-    return R.hdr(acctLabel(t.h)) + t.kids.map(k => R.line(rowLabel(k.a), vmul(k.v, flip), dk([k.a.id], from, to, acctLabel(k.a)), true)).join("")
-      + R.sub(`Total ${t.h.name}`, vmul(sum, flip), dk(t.kids.map(k => k.a.id), from, to, t.h.name), true);
-  }).join("");
+  const key = x => x.h || x.a, leaves = n => n.h ? n.kids.flatMap(leaves) : [n];
+  const sumOf = n => n.h ? n.kids.reduce((x, k) => vadd(x, sumOf(k)), zero()) : n.v;
+  const draw = (n, d) => {
+    if (!n.h) return R.line(rowLabel(n.a), vmul(n.v, flip), dk([n.a.id], from, to, acctLabel(n.a)), d > 0, d);
+    n.kids.sort((x, y) => byCode(key(x), key(y)));
+    const sum = sumOf(n), ids = leaves(n).map(k => k.a.id);
+    if (RC.summary) return R.line(acctLabel(n.h), vmul(sum, flip), dk(ids, from, to, acctLabel(n.h)));
+    return R.hdr(acctLabel(n.h), d) + n.kids.map(k => draw(k, d + 1)).join("") + R.sub(`Total ${n.h.name}`, vmul(sum, flip), dk(ids, from, to, n.h.name), true, d);
+  };
+  top.sort((x, y) => byCode(key(x), key(y)));
+  return top.map(t => draw(t, 0)).join("");
 }
 // When a section holds custom categories, each category gets its own group and subtotal.
 function catTree(items, from, to, flip=1){
@@ -202,7 +206,7 @@ function renderPL(){
   RC.summary = ui.plView === "summary";
   if (ui.from > ui.to) return sheet("Profit and loss statement", periodText(), R.empty("The start date is after the end date. Pick an earlier start date."));
   const F = c => c.from, T = c => c.to, S = colSums(c => d => d >= c.from && d <= c.to);
-  const grp = k => postable().filter(a => CATS[a.cat].pl === k).map(a => ({a, v:S.map(s => nat(a, s[a.id] || 0))})).filter(x => nz(x.v));
+  const grp = k => postable().filter(a => CATS[a.cat].pl === k).map(a => ({a, v:S.map(s => nat(a, s[a.id] || 0))})).filter(x => !ui.nzOnly || nz(x.v));
   const Tt = l => l.reduce((x, y) => vadd(x, y.v), zero());
   const rev = grp("rev"), cogs = grp("cogs"), opex = grp("opex"), oinc = grp("oinc"), oexp = grp("oexp");
   const Rv = Tt(rev), C = Tt(cogs), O = Tt(opex), OI = Tt(oinc), OE = Tt(oexp);
@@ -239,7 +243,7 @@ function renderBS(){
   const T = c => c.to, fy = fiscalYearOf(ui.to), ys = c => fiscalYearOf(c.to).start;
   const S = colSums(c => d => d <= c.to);
   const prior = colSums(c => { const y = ys(c); return d => d < y; }).map(netIncome), cur = colSums(c => { const y = ys(c); return d => d >= y && d <= c.to; }).map(netIncome);
-  const grp = k => postable().filter(a => CATS[a.cat].bs === k).map(a => ({a, v:S.map(s => nat(a, s[a.id] || 0))})).filter(x => nz(x.v) || x.a.ic);
+  const grp = k => postable().filter(a => CATS[a.cat].bs === k).map(a => ({a, v:S.map(s => nat(a, s[a.id] || 0))})).filter(x => !ui.nzOnly || nz(x.v) || x.a.ic);
   const Tt = l => l.reduce((x, y) => vadd(x, y.v), zero());
   const body = l => l.length ? catTree(l, EARLY, T) : R.empty("None");
   const ca = grp("ca"), nca = grp("nca"), cl = grp("cl"), ncl = grp("ncl"), eq = grp("eq"), pl = plIds();
@@ -283,7 +287,7 @@ function renderTB(){
     const isPl = !!CATS[a.cat].pl;
     if (isPl && !reDone) body += reRow();
     const raw = isPl ? (yr[a.id] || 0) : (all[a.id] || 0);
-    if (raw) body += row(acctLabel(a), raw, drill([a.id], isPl ? fy.start : EARLY, to, acctLabel(a), null));
+    if (raw || !ui.nzOnly) body += row(acctLabel(a), raw, drill([a.id], isPl ? fy.start : EARLY, to, acctLabel(a), null));
   }
   if (!reDone) body += reRow();
   if (!body) body = R.empty("No balances as of this date");
@@ -313,7 +317,7 @@ function renderCF(){
     if (!c.cf) continue;
     if (c.cf === "cash"){ open = vadd(open, before.map(s => s[a.id] || 0)); close = vadd(close, end.map(s => s[a.id] || 0)); cash.push(a.id); continue; }
     const eff = RC.cols.map((_, i) => -((end[i][a.id] || 0) - (before[i][a.id] || 0)));
-    if (nz(eff)) sect[c.cf].push({a, v:eff, label:cfLabel(a, eff[L] || eff.find(x => x) || 0)});
+    if (!ui.nzOnly || nz(eff)) sect[c.cf].push({a, v:eff, label:cfLabel(a, eff[L] || eff.find(x => x) || 0)});
   }
   sect.op.sort((x, y) => (baseCat(y.a.cat) === "asset-dep") - (baseCat(x.a.cat) === "asset-dep"));
   const Tt = l => l.reduce((x, y) => vadd(x, y.v), zero());

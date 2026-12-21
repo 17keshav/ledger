@@ -805,6 +805,7 @@ document.addEventListener("change", ev => {
     const k = t.dataset.p;
     if (k === "loc" || k === "dept"){ ui[k] = t.value; render(); return; }
     if (k === "pcmp" || k === "pn"){ ui[k] = t.value; savePeriod(); render(); return; }
+    if (k === "nzOnly"){ ui.nzOnly = t.checked; render(); return; }
     if (k === "cmp" || k === "plView" || k === "budBy"){ ui[k] = t.value; savePeriod(); render(); return; }
     if (k === "pvar"){ ui.pvar = t.checked; savePeriod(); render(); return; }
     if (k === "period"){ if (!t.value) return; const [a, z] = t.value.split("|"); if (ui.view !== "balance-sheet" && ui.view !== "trial-balance" && ui.view !== "receivables" && ui.view !== "payables") ui.from = a; ui.to = z; ui.preset = ""; savePeriod(); render(); return; }
@@ -818,7 +819,7 @@ document.addEventListener("change", ev => {
     else if (k === "acct"){
       const v = t.value;
       if (!v) glSet({ids:null, label:""});
-      else if (v.startsWith("h:")){ const h = acctById(v.slice(2)); glSet({ids:books.accounts.filter(a => a.parent === h.id && !a.header).map(a => a.id), label:h.name}); }
+      else if (v.startsWith("h:")){ const h = acctById(v.slice(2)); glSet({ids:acctLeaves(h).map(a => a.id), label:h.name}); }
       else if (v.startsWith("a:")) glSet({ids:[v.slice(2)], label:""});
     }
     return;
@@ -870,17 +871,23 @@ document.addEventListener("change", ev => {
     }
     else if (k === "ebitda"){ if (t.value) a.ebitda = t.value; else delete a.ebitda; }
     else if (k === "parent" && t.value === "__header"){
-      // A header can't hold postings or sit under another header, and carries no subledger or EBITDA tracking.
+      // A header can.t hold postings and carries no subledger or EBITDA tracking. On a header this means "not under another".
+      if (a.header){ delete a.parent; ui.accMsg = ""; persist(); render(); return; }
       const n = books.entries.reduce((x, e) => x + e.lines.filter(l => l.a === a.id).length, 0);
       if (n) ui.accMsg = `${acctLabel(a)} can’t become a header account because it has ${n.toLocaleString()} posted ${n === 1 ? "line" : "lines"}. Headers can’t hold postings: create a new header account and file this account under it instead.`;
-      else { a.header = true; delete a.parent; delete a.sub; delete a.ic; delete a.ebitda; ui.accMsg = ""; }
+      else { a.header = true; delete a.sub; delete a.ic; delete a.ebitda; ui.accMsg = ""; }
     }
     else if (k === "parent" && t.value === "__regular"){
       const kids = books.accounts.filter(x => x.parent === a.id);
       if (kids.length) ui.accMsg = `${acctLabel(a)} still has ${kids.length} ${kids.length === 1 ? "sub-account" : "sub-accounts"} filed under it. Set their Header to None or another header first.`;
       else { delete a.header; ui.accMsg = ""; }
     }
-    else if (k === "parent"){ if (t.value) a.parent = t.value; else delete a.parent; }
+    else if (k === "parent"){
+      const h = t.value && acctById(t.value);
+      if (!t.value) delete a.parent;
+      else if (h && parentsFor(a).includes(h)) a.parent = h.id;
+      else ui.accMsg = h ? `${acctLabel(h)} sits under ${acctLabel(a)}, so ${a.name} can’t go under it.` : "Choose a header account.";
+    }
     else {
       a.cat = t.value;
       if (!subOk(a.cat)){ delete a.sub; delete a.ic; }
