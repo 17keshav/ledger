@@ -1838,6 +1838,32 @@
     reportDefaults(); ok(!ui.nzOnly, "opening a report fresh shows every line again");
     books.accounts = books.accounts.filter(a => a.id !== x.id); persist(); show("home");
   });
+  test("an app-checked month-end step can be unticked by hand and ticked again", () => {
+    ui.close = null; const m = clPeriod();
+    const r = clRows(m).find(x => x.chk && x.chk.ok && x.s.id !== "lock");
+    ok(r, "some step is checked by the app in " + m.label);
+    const id = r.s.id, before = clRows(m).filter(x => x.done).length;
+    ui.view = "month-end-close"; ui.close.end = m.end; render(); let el = document.querySelector(`[data-cl-tick="${id}"]`);
+    ok(el && el.checked, "the app-checked step shows a ticked checkbox");
+    clTick(id, false);
+    let r2 = clRows(m).find(x => x.s.id === id);
+    ok(!r2.done && r2.off === TODAY, "unticking it marks it not done");
+    eq(clRows(m).filter(x => x.done).length, before - 1, "one step fewer done");
+    eq(books.closeOff[m.end][id], TODAY, "kept in closeOff");
+    ok(!(books.closeDone || {})[m.end] || !books.closeDone[m.end][id], "nothing recorded as ticked by hand");
+    el = document.querySelector(`[data-cl-tick="${id}"]`);
+    ok(el && !el.checked, "the checkbox is unticked");
+    ok(el.closest(".cl-step").textContent.includes("Unticked"), "it says it was unticked");
+    eq(clState(m), m.end <= lockDate() ? "closed" : "started", "the period shows as started");
+    clTick(id, true);
+    r2 = clRows(m).find(x => x.s.id === id);
+    ok(r2.done && !r2.off, "ticking it again counts it as done");
+    ok(!books.closeOff, "closeOff is cleared");
+    eq(clRows(m).filter(x => x.done).length, before, "back to the same count");
+    const lk = document.querySelector('[data-cl-tick="lock"]');
+    ok(!(m.end <= lockDate()) || !lk, "closing the books stays a mark when closed");
+  });
+
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

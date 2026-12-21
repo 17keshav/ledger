@@ -3,7 +3,7 @@
    The steps to finish each fiscal period, ticked off one period at a time. Steps the app can check (bank imports, recurring
    entries, depreciation, royalties, stock below zero, backup, closing the books) are ticked automatically when the books show
    they are done; any step can also be ticked by hand. books.closeSteps: {hide:[step ids], custom:[{id, name}]};
-   books.closeDone: {periodEnd: {stepId: "yyyy-mm-dd" ticked}}. ui.close: {end, adding, name, msg}. */
+   books.closeDone: {periodEnd: {stepId: "yyyy-mm-dd" ticked}}; books.closeOff: the same for app-checked steps unticked by hand. ui.close: {end, adding, name, msg}. */
 const CLOSE_STEPS = [
   {id:"bank", name:"Import bank and card transactions", go:"bank-import", check:clBank},
   {id:"recon", name:"Reconcile bank and card statements", go:"bank-import", check:m => clRecon(m), hint:"Tick each statement’s transactions under Bank import, Reconcile."},
@@ -24,6 +24,8 @@ const clSteps = () => [...CLOSE_STEPS.filter(s => !(clSet().hide || []).includes
   // Closing the books stays last.
   .sort((a, b) => (a.id === "lock") - (b.id === "lock"));
 const clDone = end => (books.closeDone || {})[end] || {};
+// App-checked steps unticked by hand: books.closeOff {periodEnd: {stepId: "yyyy-mm-dd" unticked}}.
+const clOff = end => (books.closeOff || {})[end] || {};
 const clPeriodName = m => `${fiscalYearOf(m.start).label} period ${m.n}`;
 // Fiscal periods to choose from: the last two fiscal years and this one, newest first.
 function clPeriods(){
@@ -94,8 +96,9 @@ function clLock(m){
 }
 // Each step's state for a period: {s, chk (the automatic result or null), hand (date ticked by hand), done}.
 function clRows(m){
-  const done = clDone(m.end);
-  return clSteps().map(s => { const chk = s.check ? s.check(m) : null, hand = done[s.id] || ""; return {s, chk, hand, done:!!hand || !!(chk && chk.ok)}; });
+  const done = clDone(m.end), offs = clOff(m.end);
+  return clSteps().map(s => { const chk = s.check ? s.check(m) : null, hand = done[s.id] || "", off = chk && chk.ok && s.id !== "lock" ? offs[s.id] || "" : "";
+    return {s, chk, hand, off, done:!off && (!!hand || !!(chk && chk.ok))}; });
 }
 // For Home: the next period to close and how many steps are left, or null.
 function clAttention(){
@@ -110,23 +113,24 @@ const CL_STAGES = [["Bring everything in", ["bank", "recon", "rec"]], ["Adjust",
 function clState(m){
   if (m.end <= lockDate()) return "closed";
   if (m.end >= TODAY) return "open";
-  return Object.keys(clDone(m.end)).length ? "started" : "todo";
+  return Object.keys(clDone(m.end)).length || Object.keys(clOff(m.end)).length ? "started" : "todo";
 }
 const CL_STATE = {closed:["Closed", "ok"], open:["Not ended yet", ""], started:["In progress", "warn"], todo:["Not started", "muted"]};
 function renderClose(){
   const m = clPeriod(), S = ui.close, rows = clRows(m), nDone = rows.filter(r => r.done).length, ended = m.end < TODAY, locked = lockDate() >= m.end;
   const ps = clPeriods(), i = ps.findIndex(p => p.end === m.end), older = ps[i + 1], newer = ps[i - 1];
-  const st = locked ? "closed" : !ended ? "open" : nDone > rows.filter(r => r.chk && r.chk.ok).length ? "started" : "todo";
+  const st = locked ? "closed" : !ended ? "open" : nDone > rows.filter(r => r.chk && r.chk.ok && !r.off).length || rows.some(r => r.off) ? "started" : "todo";
   const days = ended ? daysBetween(m.end, TODAY) : daysBetween(TODAY, m.end);
   const step = r => {
-    const s = r.s, auto = r.chk && r.chk.ok;
+    const s = r.s, auto = r.chk && r.chk.ok && !r.off, mark = auto && s.id === "lock";
     const go = s.id === "backup" ? `<button class="linkish" data-act="cl-backup">Download a backup</button>`
       : s.id === "lock" ? (locked ? "" : ended ? `<button class="btn primary" data-act="cl-lock">Close through ${esc(fmtDate(m.end))}</button>` : `<span class="hint">After the period ends</span>`)
       : s.go ? `<button class="linkish" data-act="cl-go" data-step="${s.id}">Go to ${esc(VIEWS[s.go])} →</button>` : "";
     const status = auto ? stPill("Checked by the app", "ok") + ` <span class="hint">${esc(r.chk.text)}</span>`
+      : r.off ? stPill(`Unticked ${fmtDate(r.off, true)}`, "warn") + ` <span class="hint">The app’s check passes (${esc(r.chk.text.replace(/\.$/, ""))}), but you unticked it by hand. Tick it again to count it as done.</span>`
       : r.chk ? stPill("Needs attention", "warn") + ` <span class="hint">${esc(r.chk.text)}</span>` : "";
     return `<li class="cl-step${r.done ? " done" : ""}">
-      ${auto ? `<span class="cl-mark" role="img" aria-label="Done: checked by the app">✓</span>` : `<label class="cl-tick"><input type="checkbox" data-cl-tick="${s.id}" ${r.hand ? "checked" : ""} aria-label="${esc(s.name)}"></label>`}
+      ${mark ? `<span class="cl-mark" role="img" aria-label="Done: checked by the app">✓</span>` : `<label class="cl-tick"${auto ? ` title="Checked by the app. Untick it to mark the step as not done."` : ""}><input type="checkbox" data-cl-tick="${s.id}" ${r.done ? "checked" : ""} aria-label="${esc(s.name)}${auto ? ", checked by the app" : ""}"></label>`}
       <div class="cl-body"><div class="cl-name">${esc(s.name)}</div>
         ${status ? `<div class="cl-chk">${status}</div>` : ""}
         ${r.hand && !auto ? `<div class="cl-chk">${stPill(`Ticked ${fmtDate(r.hand, true)}`, "muted")}${r.chk ? ` <span class="hint">Ticked by hand, although the check isn’t met.</span>` : ""}</div>` : ""}
@@ -176,11 +180,18 @@ function clGo(id){
   else if (s.go === "receivables" || s.go === "payables"){ const sub = s.go === "receivables" ? "ar" : "ap"; ui.subView = {...(ui.subView || {}), [sub]:"overview"}; }
   go(s.go);
 }
+// Ticking or unticking a step by hand. An app-checked step unticked is kept in books.closeOff until ticked again.
+function clMapSet(key, end, id, val){
+  const all = books[key] || (books[key] = {}), d = all[end] || (all[end] = {});
+  if (val) d[id] = val; else delete d[id];
+  if (!Object.keys(d).length) delete all[end];
+  if (!Object.keys(all).length) delete books[key];
+}
 function clTick(id, on){
-  const m = clPeriod(), all = books.closeDone || (books.closeDone = {}), d = all[m.end] || (all[m.end] = {});
-  if (on) d[id] = TODAY; else delete d[id];
-  if (!Object.keys(d).length) delete all[m.end];
-  if (!Object.keys(all).length) delete books.closeDone;
+  const m = clPeriod(), r = clRows(m).find(x => x.s.id === id); if (!r) return;
+  const appOk = !!(r.chk && r.chk.ok) && id !== "lock";
+  clMapSet("closeOff", m.end, id, !on && appOk ? TODAY : "");
+  clMapSet("closeDone", m.end, id, on && !appOk ? TODAY : "");
   ui.close.msg = null; persist(); render();
 }
 function clEditSet(f){ const cs = books.closeSteps || (books.closeSteps = {}); f(cs); if (!(cs.hide || []).length) delete cs.hide; if (!(cs.custom || []).length) delete cs.custom; if (!Object.keys(cs).length) delete books.closeSteps; }
