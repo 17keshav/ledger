@@ -279,6 +279,7 @@ async function createCompany(thenImport){
 function presetRange(k){
   const fy = fiscalYearOf(TODAY), mo = fy.months.find(m => TODAY >= m.start && TODAY <= m.end) || fy.months[0];
   if (k === "month") return {from:mo.start, to:TODAY};
+  if (k === "lastmonth"){ const p = monthMove(monthAt(TODAY), -1); return {from:p.start, to:p.end}; }
   if (k === "quarter") return {from:fy.months[Math.floor((mo.n - 1)/3)*3].start, to:TODAY};
   if (k === "year") return {from:fy.start, to:fy.end};
   if (k === "lastyear"){ const p = fiscalYearOf(addDays(fy.start, -1)); return {from:p.start, to:p.end}; }
@@ -520,7 +521,18 @@ function dimSelects(hideLoc, hideDept){
   return `${hideLoc ? "" : `<label>Location<select data-p="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${ui.loc===x.id?"selected":""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>`}
     ${hideDept ? "" : `<label>Department<select data-p="dept"><option value="">All departments</option>${[...books.departments].sort(byCodeStr).map(x => `<option value="${x.id}" ${ui.dept===x.id?"selected":""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>`}`;
 }
-const PRESETS = [["month","This period"],["quarter","This quarter"],["ytd","Year to date"],["year","Full year"],["lastyear","Last year"],["all","All time"]];
+const PRESETS = [["month","This period"],["lastmonth","Last period"],["quarter","This quarter"],["ytd","Year to date"],["year","Full year"],["lastyear","Last year"],["all","All time"]];
+// The same period buttons for a report that keeps its own dates (act "rep-preset"; key in ui): from and to, or a date in `asOf`.
+function repPresets(key, F, asOf){
+  const pre = PRESETS.filter(p => !(asOf && p[0] === "year")), on = (pre.find(([k]) => { const r = presetRange(k); return asOf ? F[asOf] === r.to : F.from === r.from && F.to === r.to; }) || [])[0];
+  return `<div class="presets"><div class="seg-ctl" role="group" aria-label="Period">${pre.map(([k, l]) => `<button class="btn ${on === k ? "on" : ""}" data-act="rep-preset" data-key="${key}" data-as="${asOf || ""}" data-preset="${k}" aria-pressed="${on === k}">${l}</button>`).join("")}</div></div>`;
+}
+X.act["rep-preset"] = b => {
+  const k = b.dataset.key, F = {invl:invlState, ival:ivalState, sr:srState, roy:royState, crp:() => crState().f}[k](), r = presetRange(b.dataset.preset);
+  if (b.dataset.as) F[b.dataset.as] = r.to; else { F.from = r.from; F.to = r.to; }
+  if (k === "roy") F.msg = null; if (k === "invl") F.shown = 1000;
+  render();
+};
 function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
   const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;

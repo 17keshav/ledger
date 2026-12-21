@@ -2282,6 +2282,41 @@
     await type("zz <none>"); eq(codes(), [], "nothing matches"); ok(document.querySelector("#accts-scroll").textContent.includes("No account matches “zz <none>”"), "and says so");
     await type(""); eq(codes().length, books.accounts.length, "clearing it shows them all"); ui.accQ = "x"; leaveModule(); ok(!ui.accQ, "leaving the page clears it"); show("home");
   });
+  test("a licensor's yearly minimum can be for the fiscal, calendar or a contract year", () => {
+    const keepL = structuredClone(books.licensors || []), keepE = books.entries.slice(), keepI = books.items.slice(), keepC = structuredClone(books.calendar), keepA = books.accounts.slice(), v = vendor(), Df = invDefaults(), loc = books.locations[0].id, dept = books.departments[0].id;
+    const Y = +TODAY.slice(0, 4), ar = books.accounts.find(a => a.sub === "ar").id, cust = pickParties("customer").find(p => p.channel !== "retail") || pickParties("customer")[0], ch = cust.channel; delete cust.channel;
+    try {
+      const yr = (L, d) => { const y = royYear(L, d); return [y.start, y.end]; };
+      eq(yr({yr:"cal"}, "2025-08-09"), ["2025-01-01", "2025-12-31"], "a calendar year"); eq(yr({yr:"con", ym:"07-01"}, "2025-06-30"), ["2024-07-01", "2025-06-30"], "the last day of a contract year"); eq(yr({yr:"con", ym:"07-01"}, "2025-07-01"), ["2025-07-01", "2026-06-30"], "and the first of the next"); eq(yr({yr:"con", ym:"03-01"}, "2024-01-15"), ["2023-03-01", "2024-02-29"], "ending on a leap day");
+      books.calendar = {type:"standard", startMonth:4, naming:"end"}; eq(yr({}, "2025-05-05"), ["2025-04-01", "2026-03-31"], "your fiscal year unless set");
+      const x = {id:"iYr", code:"ROY-YR", name:"Year item", cat:"Test goods", coll:"Test line", desc:"x", lic:"lic", licensor:"Year Licensor", wr:10, rr:10, wholesale:100, price:200, inv:Df.inv, sales:Df.sales, cogs:Df.cogs}; books.items.push(x);
+      (books.licensors ||= []).push({name:"Year Licensor", wr:10, rr:10, vendor:v.id, mg:100000});
+      const sale = (id, date, amt) => books.entries.push({id, no:id, date, memo:"", inv:{kind:"ar", no:id, due:date}, lines:[{a:ar, d:amt, c:0, loc, dept, p:cust.id}, {a:Df.sales, d:0, c:amt, loc, dept, item:x.id, sq:1}]});
+      sale("YR-1", `${Y - 2}-09-10`, 200000); sale("YR-2", `${Y - 1}-03-10`, 300000); sale("YR-3", `${Y - 1}-10-10`, 100000); sortEntries(books.entries); persist();
+      const L = licRecord("Year Licensor"), plan = (f, t) => { const S = royState(); S.from = f; S.to = t; S.licensor = "Year Licensor"; return royData().plans[0]; };
+      licYearSet("Year Licensor", "yr", "cal"); eq(L.yr, "cal", "set to the calendar year");
+      let p = plan(`${Y - 1}-10-01`, `${Y - 1}-12-31`); eq([p.fyEarned, p.short], [40000, 60000], "calendar: 400.00 of sales royalties, 600.00 short");
+      eq(plan(`${Y - 1}-10-01`, `${Y - 1}-12-30`).short, 0, "nothing before the year ends"); eq(plan(`${Y - 1}-12-01`, `${Y}-01-15`).short, 60000, "and found when the dates run past it, as with 4-4-5 periods");
+      licYearSet("Year Licensor", "yr", "con"); licYearSet("Year Licensor", "m", "7"); eq([L.ym, royYearText(L)], ["07-01", "Contract year from July 1"], "a contract year from July 1");
+      p = plan(`${Y - 1}-04-01`, `${Y - 1}-06-30`); eq([p.fyEarned, p.short], [50000, 50000], "contract: 500.00 of sales royalties, 500.00 short");
+      L.start = `${Y - 1}-07-01`; eq(plan(`${Y - 1}-04-01`, `${Y - 1}-06-30`).short, 0, "no minimum for a year before the license began"); delete L.start;
+      plan(`${Y - 1}-04-01`, `${Y - 1}-06-30`); royBook("Year Licensor"); const e = books.entries.find(z => z.roy && z.roy.lic === "Year Licensor"); eq([e.roy.short, e.roy.fy], [50000, `${Y - 2}-07-01`], "booked for that year"); eq(plan(`${Y - 1}-04-01`, `${Y - 1}-06-30`).amt, 0, "and only once");
+      licYearSet("Year Licensor", "d", "31"); licYearSet("Year Licensor", "m", "2"); eq(L.ym, "02-28", "a day the month doesn't have moves to its last");
+      show("licensors"); ok(/Contract year from February 28/.test(document.querySelector("#main").textContent), "the list says which year"); document.querySelector('#main [data-act="row-ed"][data-id="Year Licensor"]')?.click();
+      const pk = document.querySelector('[data-licyr="yr"]'); if (pk){ pk.value = ""; pk.dispatchEvent(new Event("change", {bubbles:true})); const now = licRecord("Year Licensor"); eq([now.yr, now.ym], [undefined, undefined], "back to the fiscal year"); } else ok(false, "the year can be chosen in Edit");
+    } finally { ui.rowEd = null; ui.licMsg = null; ui.roy = null; books.licensors = keepL; books.entries = keepE; books.items = keepI; books.calendar = keepC; books.accounts = keepA; if (ch) cust.channel = ch; persist(); show("home"); }
+  });
+  test("every report with dates has Last period", () => {
+    const m = monthMove(monthAt(TODAY), -1), b = q => document.querySelector(`#main [data-preset="lastmonth"]${q || ""}`);
+    try {
+      for (const v of ["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance"]){ reportDefaults(); show(v); b().click(); eq([ui.from, ui.to, ui.preset], [m.start, m.end, "lastmonth"], v); ok(b().classList.contains("on"), `${v}: marked`); }
+      reportDefaults(); show("general-ledger"); b().click(); eq([ui.gl.from, ui.gl.to], [m.start, m.end], "general ledger");
+      for (const [v, F] of [["sales-report", srState], ["inventory-ledger", invlState], ["royalty-report", royState], ["custom-report", () => crState().f]]){ reportDefaults(); show(v); b().click(); eq([F().from, F().to], [m.start, m.end], v); ok(b().classList.contains("on"), `${v}: marked`); }
+      reportDefaults(); show("inventory-valuation"); b().click(); eq(ivalState().asOf, m.end, "inventory valuation, as of its last day");
+      for (const s of ["receivables", "payables"]){ show(s); ok(b(), `${s} has it`); }
+      reportDefaults(); setPreset("lastmonth"); const st = svCapture("profit-and-loss"); eq(st.preset, "lastmonth", "a custom report keeps it as last period, so it moves on"); ok(/Last period/.test(svDescribe({view:"profit-and-loss", st})), "and says so");
+    } finally { ui.crp = null; reportDefaults(); show("home"); }
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

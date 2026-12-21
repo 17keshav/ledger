@@ -4,8 +4,8 @@
    l.c - l.d on lines with an item and l.sq) times the item's wholesale royalty rate, or its retail rate when the customer's
    sales channel is Retail (party.channel). Each sale uses the terms it was made under (licTermsOn: the item's royalty history).
    Booking: royBook() posts a bill to the licensor's vendor dated the end date, for royalties earned in the dates less those already
-   booked in them (entries with e.roy {lic, from, to, short?, fy?}), plus, once the fiscal year is over, any shortfall below the
-   licensor's yearly minimum (L.mg). Whatever is left of the licensor's advance (L.adv, less what earlier royalty entries recouped)
+   booked in them (entries with e.roy {lic, from, to, short?, fy?}), plus, once the licensor's year is over (royYear: fiscal, calendar or contract, L.yr and L.ym), any
+   shortfall below its yearly minimum (L.mg). Whatever is left of the licensor's advance (L.adv, less what earlier royalty entries recouped)
    is used up first, as a credit to Prepaid royalties; only the rest goes to Payables.
    ui.roy: {from, to, licensor ("" = all), detail (show invoice lines), msg}. books.roySet: {exp, pre, loc, dept}. */
 const royState = () => ui.roy || (ui.roy = {from:fiscalYearOf(TODAY).start, to:TODAY, licensor:"", detail:false, msg:null});
@@ -72,17 +72,37 @@ function royVendorFor(name, sameNameOnly){
   if (!sameNameOnly && partyById(L.vendor)) return partyById(L.vendor);
   return partiesOf("vendor").find(p => keyOf(p.name) === keyOf(name)) || null;
 }
+// The 12 months a licensor's yearly minimum covers, for the year holding a date: {start, end}. L.yr is "cal" (January to December),
+// "con" (a contract year starting each year on L.ym, "mm-dd") or absent (your fiscal year).
+function royYear(L, iso){
+  if (L.yr !== "cal" && L.yr !== "con"){ const f = fiscalYearOf(iso); return {start:f.start, end:f.end}; }
+  const md = L.yr === "con" ? L.ym || "01-01" : "01-01", y = +iso.slice(0, 4), s = iso.slice(5) >= md ? y : y - 1;
+  return {start:`${s}-${md}`, end:addDays(`${s + 1}-${md}`, -1)};
+}
+const ROY_MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const royMonthDays = m => [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+function royYearText(L){
+  if (L.yr === "cal") return "Calendar year";
+  if (L.yr !== "con") return "Fiscal year";
+  const [m, d] = (L.ym || "01-01").split("-").map(Number); return `Contract year from ${ROY_MON[m - 1]} ${d}`;
+}
+// The year whose shortfall booking these dates would add: the latest one that is over and ends within them, while the license
+// ran (its start and end dates, when set).
+function royYearDue(L, from, to){
+  let y = royYear(L, to); if (y.end > to) y = royYear(L, addDays(y.start, -1));
+  return y.end >= from && y.end < TODAY && !(L.start && y.end < L.start) && !(L.end && y.start > L.end) ? y : null;
+}
 // What booking would post for one licensor, for the report's dates.
 function royPlan(name, from, to, earned){
   const L = royLicRec(name), es = royEntries(name);
   // A royalty entry counts for the period it covers (e.roy.to), whatever date it was posted on.
   const rto = e => (e.roy && e.roy.to) || e.date;
   const booked = es.filter(e => rto(e) >= from && rto(e) <= to).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
-  const fy = fiscalYearOf(to), yearOver = L.mg > 0 && to >= fy.end && TODAY > fy.end;
-  const fyEarned = L.mg > 0 ? royEarned(name, fy.start, fy.end) : 0;
-  const shortAll = L.mg > 0 ? Math.max(0, L.mg - fyEarned) : 0;
-  const shortBooked = es.filter(e => e.roy.fy === fy.start).reduce((t, e) => t + (e.roy.short || 0), 0);
-  const short = yearOver ? Math.max(0, shortAll - shortBooked) : 0;
+  const short0 = y => Math.max(0, L.mg - royEarned(name, y.start, y.end)), booked0 = y => es.filter(e => e.roy.fy && e.roy.fy >= y.start && e.roy.fy <= y.end).reduce((t, e) => t + (e.roy.short || 0), 0);
+  const cur = royYear(L, to), dueY = L.mg > 0 ? royYearDue(L, from, to) : null, short = dueY ? Math.max(0, short0(dueY) - booked0(dueY)) : 0;
+  // Shown: the year whose shortfall is due, or once that is settled how the year under way is going.
+  const fy = dueY && (short || dueY.start === cur.start) ? dueY : cur, yearOver = !!dueY && fy === dueY;
+  const fyEarned = L.mg > 0 ? royEarned(name, fy.start, fy.end) : 0, shortAll = L.mg > 0 ? Math.max(0, L.mg - fyEarned) : 0;
   const recAll = es.reduce((t, e) => t + royRecouped(e), 0), advLeft = Math.max(0, (L.adv || 0) - recAll);
   // More booked than earned (returns after booking): a credit, taken off what's owed in payables first (the latest royalties,
   // since the advance is used first), the rest put back on the advance.
@@ -128,7 +148,7 @@ function royBookPanel(D){
     const v = royVendorFor(p.name);
     return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Royalties, Licensors.</span>` : "No vendor set"}</div></td>
       <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
-      <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} owed on sales, of a minimum of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} minimum so far`}</div>` : "–"}</td>
+      <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} owed on sales in the year to ${fmtDate(p.fy.end)}, of a minimum of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} minimum so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
       <td class="amt"><b>${p.cr ? `Credit ${m(p.cr)}` : m(p.bill)}</b>${p.cr ? `<div class="hint">${[p.crAp && `${m(p.crAp)} from ${esc(v ? v.name : p.name)}`, p.crPre && `${m(p.crPre)} back on the advance`].filter(Boolean).join(", ")}</div>` : ""}</td>
       <td>${p.cr ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book credit ${m(p.cr)}</button>` : p.amt ? `<button class="btn" data-act="roy-book" data-name="${esc(p.name)}">Book ${m(p.amt)}</button>` : `<span class="hint">Up to date</span>`}</td></tr>`;
@@ -136,7 +156,7 @@ function royBookPanel(D){
   const n = D.plans.filter(p => p.amt > 0 || p.cr > 0).length;
   return `<section class="panel stack" id="roy-book">
     <div class="ent-head"><h2>Book royalties</h2>${n > 1 ? `<button class="btn primary" data-act="roy-book">Book all (${n})</button>` : ""}</div>
-    <p class="hint" style="margin:0">Posts a bill to each licensor, dated the bill date (the end date unless you choose another), for royalties owed on sales in these dates less any already booked in them. When the end date is the last day of a fiscal year that’s over, any shortfall below the licensor’s yearly minimum for that year is added. Any advance left is used up first, on Prepaid royalties; only the rest goes to Payables. When returns leave less owed than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Royalties, Licensors. Pay the bills from Payables like any other.</p>
+    <p class="hint" style="margin:0">Posts a bill to each licensor, dated the bill date (the end date unless you choose another), for royalties owed on sales in these dates less any already booked in them. When these dates include the last day of a licensor’s year (fiscal, calendar or contract, set under Royalties, Licensors) and that year is over, any shortfall below its yearly minimum is added. Any advance left is used up first, on Prepaid royalties; only the rest goes to Payables. When returns leave less owed than was booked, it posts a vendor credit from the licensor instead, putting back any of the advance the returned royalties used. Set advances, minimums and vendors under Royalties, Licensors. Pay the bills from Payables like any other.</p>
     ${S.msg ? `<p class="msg ${S.msg.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg.text)}</p>` : ""}
     <div class="fc-opts">
       <label>Royalty expense account${pick("exp", A.exp, "expense", "Create Royalty expense")}</label>
@@ -181,7 +201,7 @@ function royBook(only){
       books.entries.push({id:uid(), no:nextJeNo(), date, memo, lines, cn:{kind:"ap", no}, roy:{lic:p.name, from:D.from, to:D.to}}); credits += p.cr;
       continue;
     }
-    const memo = `Royalties, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}${p.short ? `, with the shortfall below the yearly minimum` : ""}`;
+    const memo = `Royalties, ${p.name}, ${fmtDate(D.from)} to ${fmtDate(D.to)}${p.short ? `, with the shortfall below the minimum for the year to ${fmtDate(p.fy.end)}` : ""}`;
     const lines = [{a:A.exp, d:p.amt, c:0, loc, dept, m:memo}];
     if (p.rec) lines.push({a:A.pre, d:0, c:p.rec, loc, dept, m:`From the advance, ${p.name}`});
     if (p.bill) lines.push({a:ap, d:0, c:p.bill, loc, dept, p:v.id, m:""});
@@ -217,6 +237,7 @@ function renderRoyalty(){
         <label>Licensor<select data-roy="licensor"><option value="">All licensors</option>${names.map(n => `<option ${keyOf(n) === keyOf(S.licensor) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label class="check" style="flex-direction:row;align-items:center;align-self:center"><input type="checkbox" data-roy="detail" ${S.detail ? "checked" : ""}> Show invoice lines</label>
       </div>
+      ${repPresets("roy", S)}
       ${D.missing.length ? `<p class="msg bad" style="margin:0">${plural(D.missing.length, "item", "items")} ${D.missing.length === 1 ? "has" : "have"} no royalty rate, so ${D.missing.length === 1 ? "its" : "their"} royalty shows as zero: ${D.missing.slice(0, 5).map(x => esc(x.code)).join(", ")}. Open the item and enter its rates.</p>` : ""}
       ${D.groups.length ? `<div class="fc-sum">
           <div><span class="hint">Units sold</span><b>${fmtQty(D.T.q)}</b></div>

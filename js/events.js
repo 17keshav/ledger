@@ -699,6 +699,7 @@ document.addEventListener("change", ev => {
   if (t.dataset.licterm){ licTermChange(t.dataset.name, t.dataset.licterm, t.value); return; }
   if (t.dataset.licloc){ licTermLoc(t.dataset.name, t.dataset.licloc, t.checked); return; }
   if (t.dataset.licch){ licTermCh(t.dataset.name, t.dataset.licch, t.checked); return; }
+  if (t.dataset.licyr){ licYearSet(t.dataset.name, t.dataset.licyr, t.value); return; }
   if (t.dataset.licmoney){ licensorMoney(t.dataset.name, t.dataset.licmoney, t.value); return; }
   if (t.dataset.licvendor !== undefined){ licensorVendor(t.dataset.licvendor, t.value); return; }
   if (t.dataset.rh !== undefined){ const x = itemById(ui.itemOpen); if (!x) return; ui.itemMsg = ""; licHistDate(x, +t.dataset.rh, t.value); persist(); render(); openItem(x.id); return; }

@@ -57,6 +57,7 @@ function renderInvLedger(){
         <label>Category<select data-invl="cat"><option value="">All categories</option>${cats.map(c => `<option ${c === S.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
         <label>Item<input type="search" data-invl="q" value="${esc(S.q)}" placeholder="SKU, name or barcode"></label>
       </div>
+      ${repPresets("invl", S)}
       ${D.rows.length ? `<div class="fc-sum">
           <div><span class="hint">Opening value</span><b>${m(D.T.ov)}</b></div>
           <div><span class="hint">In</span><b>${m(D.T.inV)}</b></div>

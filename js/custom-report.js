@@ -114,6 +114,7 @@ function renderCustomReport(){
         <label>Text<input data-crf="q" value="${esc(F.q || "")}" placeholder="Number or description"></label>
         ${cfFields.map(x => `<label>${esc(x.label)}<input data-crcf="${x.k}" value="${esc(F.cf[x.k] || "")}" placeholder="Contains"></label>`).join("")}
       </div>
+      ${repPresets("crp", F)}
       <div class="fields hdr">
         <label>Group by<select data-cr="group">${opt(C.group, D.fields.filter(x => !x.num).map(x => [x.k, x.label]), "No grouping")}</select></label>
         <label>Sort by<select data-cr="sort">${D.fields.map(x => `<option value="${x.k}" ${x.k === C.sort ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>

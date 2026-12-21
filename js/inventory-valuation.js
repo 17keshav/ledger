@@ -73,6 +73,7 @@ function renderInvValuation(){
         <label>Slow-moving after (days)<input data-ival="slow" inputmode="numeric" value="${esc(S.slow)}" style="width:8em"></label>
         <label class="check" style="flex-direction:row;align-items:center;align-self:center"><input type="checkbox" data-ival="only" ${S.only ? "checked" : ""}> Slow-moving only</label>
       </div>
+      ${repPresets("ival", S, "asOf")}
       ${D.rows.length ? `<div class="fc-sum">
           <div><span class="hint">Stock value</span><b>${m(D.T.v)}</b></div>
           <div><span class="hint">Over a year old</span><b>${m(D.T.ages[3])}</b></div>

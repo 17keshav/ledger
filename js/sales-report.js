@@ -51,6 +51,7 @@ function renderSalesReport(){
         <label>Group by<select data-sr="by">${Object.entries(SR_BY).map(([k, v]) => `<option value="${k}" ${k === S.by ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         <label>Location<select data-sr="loc"><option value="">All locations</option>${[...books.locations].sort(byCodeStr).map(x => `<option value="${x.id}" ${x.id === S.loc ? "selected" : ""}>${esc(dimLabel(x))}</option>`).join("")}</select></label>
       </div>
+      ${repPresets("sr", S)}
       ${D.rows.length ? `<div class="fc-sum">
           <div><span class="hint">Units sold</span><b>${fmtQty(D.T.q)}</b></div>
           <div><span class="hint">Net sales</span><b>${m(D.T.rev)}</b></div>
