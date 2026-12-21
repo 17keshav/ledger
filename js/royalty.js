@@ -97,7 +97,7 @@ function royPlan(name, from, to, earned){
   const L = royLicRec(name), es = royEntries(name);
   // A royalty entry counts for the period it covers (e.roy.to), whatever date it was posted on.
   const rto = e => (e.roy && e.roy.to) || e.date;
-  const booked = es.filter(e => rto(e) >= from && rto(e) <= to).reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
+  const bookedEs = es.filter(e => rto(e) >= from && rto(e) <= to), booked = bookedEs.reduce((t, e) => t + royTotal(e) - (e.roy.short || 0), 0);
   const short0 = y => Math.max(0, L.mg - royEarned(name, y.start, y.end)), booked0 = y => es.filter(e => e.roy.fy && e.roy.fy >= y.start && e.roy.fy <= y.end).reduce((t, e) => t + (e.roy.short || 0), 0);
   const cur = royYear(L, to), dueY = L.mg > 0 ? royYearDue(L, from, to) : null, short = dueY ? Math.max(0, short0(dueY) - booked0(dueY)) : 0;
   // Shown: the year whose shortfall is due, or once that is settled how the year under way is going.
@@ -108,7 +108,7 @@ function royPlan(name, from, to, earned){
   // since the advance is used first), the rest put back on the advance.
   const due = earned - booked, net = due + short, amt = Math.max(0, net), rec = Math.min(advLeft, amt), cr = net < 0 ? -net : 0;
   const crPre = cr ? Math.min(Math.max(0, recAll), Math.max(0, cr - Math.max(0, royApNet(es)))) : 0, crAp = cr - crPre;
-  return {L, booked, due, short, shortAll, fy, yearOver, fyEarned, advLeft, amt, rec, bill:amt - rec, cr, crAp, crPre};
+  return {L, booked, bookedEs, due, short, shortAll, fy, yearOver, fyEarned, advLeft, amt, rec, bill:amt - rec, cr, crAp, crPre};
 }
 function royData(){
   const S = royState(), from = S.from || "0000-01-01", to = S.to || TODAY;
@@ -117,13 +117,13 @@ function royData(){
     if (S.licensor && keyOf(s.lic) !== keyOf(S.licensor)) continue;
     if (s.rate == null) missing.add(s.x.id);
     const g = groups.get(s.lic) || (groups.set(s.lic, {name:s.lic, rows:new Map(), q:0, net:0, roy:0}), groups.get(s.lic));
-    const key = [s.x.id, s.ch, s.rate].join("|");
-    const r = g.rows.get(key) || (g.rows.set(key, {x:s.x, ch:s.ch, rate:s.rate, q:0, net:0, roy:0, lines:[]}), g.rows.get(key));
+    const cust = S.byItem ? null : s.cust, key = [s.x.id, s.ch, s.rate, cust ? cust.id : ""].join("|");
+    const r = g.rows.get(key) || (g.rows.set(key, {x:s.x, ch:s.ch, rate:s.rate, cust, q:0, net:0, roy:0, lines:[]}), g.rows.get(key));
     const roy = royOf(s); r.q += s.q; r.net += s.net; r.roy += roy; r.lines.push({e:s.e, cust:s.cust, q:s.q, net:s.net, roy});
   }
   const out = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
   for (const g of out){
-    g.list = [...g.rows.values()].sort((a, b) => byCodeStr(a.x, b.x) || b.ch.localeCompare(a.ch) || (a.rate ?? -1) - (b.rate ?? -1));
+    g.list = [...g.rows.values()].sort((a, b) => byCodeStr(a.x, b.x) || nameCmp(a.cust ? a.cust.name : "", b.cust ? b.cust.name : "") || b.ch.localeCompare(a.ch) || (a.rate ?? -1) - (b.rate ?? -1));
     for (const r of g.list){ g.q += r.q; g.net += r.net; g.roy += r.roy; }
     T.q += g.q; T.net += g.net; T.roy += g.roy;
   }
@@ -133,12 +133,25 @@ function royData(){
   const plans = [...names.values()].map(g => ({name:g.name, earned:g.roy, ...royPlan(g.name, from, to, g.roy)})).sort((a, b) => a.name.localeCompare(b.name));
   return {from, to, groups:out, T, missing:[...missing].map(itemById), plans};
 }
+// Where a customer's orders ship: their ship to address, or the bill to one when it's the same. On one line.
+const royShip = p => p ? addrLines(p.ship || p.bill).join(", ") : "";
 const royDocLabel = e => e.inv ? (e.inv.kind === "ar" ? "Invoice " : "Bill ") + e.inv.no : e.cn ? "Credit note " + e.cn.no : e.no;
 function royAccts(){
   const R = roySet(), ok = (id, t) => { const a = acctById(id); return a && !a.header && acT(a) === t ? id : ""; };
   const find = (t, re) => (postable().find(a => acT(a) === t && re.test(a.name)) || {}).id || "";
   return {exp:ok(R.exp, "expense") || find("expense", /royalt/i), pre:ok(R.pre, "asset") || find("asset", /prepaid royalt|royalty advance|advance.*royalt/i)};
 }
+// The bills and credits behind a licensor's Already booked (S.bk names the licensor). A minimum shortfall on a bill isn't part of it.
+function royBookedHtml(D){
+  const S = royState(), p = S.bk && D.plans.find(x => keyOf(x.name) === keyOf(S.bk)); if (!p || !p.bookedEs.length) return "";
+  const m = v => v ? money(v, false) : "–", rows = p.bookedEs.map(e => ({e, all:royTotal(e), rec:royRecouped(e), short:e.roy.short || 0})), sum = k => rows.reduce((t, r) => t + r[k], 0);
+  return `<div class="stack" id="roy-booked"><div class="ent-head"><h3 style="margin:0">Already booked: ${esc(p.name)}</h3><button class="btn" data-act="roy-booked" data-name="">Close</button></div>
+    <div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Bill or credit</th><th class="l">Date</th><th class="l">Sales from</th><th class="l">Sales to</th><th class="amt">In payables</th><th class="amt">From advance</th><th class="amt">Less minimum shortfall</th><th class="amt">Already booked</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td class="l"><button class="acct" data-act="edit" data-id="${r.e.id}">${esc(r.e.cn ? "Vendor credit " + r.e.cn.no : r.e.inv ? "Bill " + r.e.inv.no : "Entry " + r.e.no)}</button></td><td class="l">${fmtDate(r.e.date)}</td><td class="l">${r.e.roy.from ? fmtDate(r.e.roy.from) : ""}</td><td class="l">${fmtDate(r.e.roy.to || r.e.date)}</td>
+        <td class="amt">${m(r.all - r.rec)}</td><td class="amt">${m(r.rec)}</td><td class="amt">${m(-r.short)}</td><td class="amt">${m(r.all - r.short)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr class="tot"><td class="l" colspan="4">Total</td><td class="amt">${m(sum("all") - sum("rec"))}</td><td class="amt">${m(sum("rec"))}</td><td class="amt">${m(-sum("short"))}</td><td class="amt">${money(p.booked, false)}</td></tr></tfoot></table></div></div>`;
+}
+X.act["roy-booked"] = b => { const S = royState(); S.bk = keyOf(S.bk) === keyOf(b.dataset.name) ? "" : b.dataset.name; render(); const el = document.getElementById("roy-booked"); if (el) el.scrollIntoView({block:"nearest"}); };
 function royBookPanel(D){
   const S = royState(), A = royAccts(), R = roySet(), m = v => money(v, false);
   const pick = (k, sel, t, none) => `<select data-royset="${k}"><option value="">${none}</option>${postable().filter(a => acT(a) === t).sort(byCodeStr).map(a => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</select>`;
@@ -147,7 +160,7 @@ function royBookPanel(D){
   const rows = D.plans.map(p => {
     const v = royVendorFor(p.name);
     return `<tr><td class="l"><b>${esc(p.name)}</b><div class="hint">${v ? `Bills go to ${esc(v.name)}` : p.bill > 0 || p.crAp > 0 ? `<span class="bad">No vendor named ${esc(p.name)}. Add one under Payables, or pick the vendor under Royalties, Licensors.</span>` : "No vendor set"}</div></td>
-      <td class="amt">${m(p.earned)}</td><td class="amt">${m(p.booked)}</td>
+      <td class="amt">${m(p.earned)}</td><td class="amt">${p.bookedEs.length ? `<button class="acct" data-act="roy-booked" data-name="${esc(p.name)}" title="The royalty bills and credits behind this" aria-expanded="${keyOf(S.bk) === keyOf(p.name)}">${m(p.booked)}</button>` : m(p.booked)}</td>
       <td class="amt">${p.L.mg > 0 ? `${m(p.short)}<div class="hint">${p.yearOver ? `${m(p.fyEarned)} owed on sales in the year to ${fmtDate(p.fy.end)}, of a minimum of ${m(p.L.mg)}` : `Year to ${fmtDate(p.fy.end)}: ${m(p.fyEarned)} of ${m(p.L.mg)} minimum so far`}</div>` : "–"}</td>
       <td class="amt">${p.L.adv > 0 ? `${m(p.rec)}<div class="hint">${m(p.advLeft)} left</div>` : "–"}</td>
       <td class="amt"><b>${p.cr ? `Credit ${m(p.cr)}` : m(p.bill)}</b>${p.cr ? `<div class="hint">${[p.crAp && `${m(p.crAp)} from ${esc(v ? v.name : p.name)}`, p.crPre && `${m(p.crPre)} back on the advance`].filter(Boolean).join(", ")}</div>` : ""}</td>
@@ -165,7 +178,7 @@ function royBookPanel(D){
       <label>Department<select data-royset="dept">${dims(books.departments, dept)}</select></label>
       <label>Bill date<input type="date" data-roy-date value="${esc(S.billDate || D.to)}"></label>
     </div>
-    ${D.plans.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Licensor</th><th class="amt">Owed on sales</th><th class="amt">Already booked</th><th class="amt">Minimum shortfall</th><th class="amt">From advance</th><th class="amt">Bill</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+    ${D.plans.length ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Licensor</th><th class="amt">Owed on sales</th><th class="amt">Already booked</th><th class="amt">Minimum shortfall</th><th class="amt">From advance</th><th class="amt">Bill</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${royBookedHtml(D)}`
       : `<p class="hint" style="margin:0">Nothing to book in these dates.</p>`}
   </section>`;
 }
@@ -215,19 +228,21 @@ function royBook(only){
 function renderRoyalty(){
   const S = royState(), D = royData(), m = v => money(v, false);
   const rate = r => r.rate == null ? `<span class="bad">No rate</span>` : esc(fmtPct(r.rate)) + "%";
+  // Customer and Ship to: on every row, or with customers combined only once invoice lines show.
+  const who = !S.byItem || S.detail, whoCells = (p, cls) => who ? `<td class="l ${cls}">${p ? esc(p.name) : ""}</td><td class="l roy-ship ${cls}">${esc(royShip(p))}</td>` : "";
   const body = [];
   for (const g of D.groups){
-    body.push(`<tr class="invl-item"><td class="l" colspan="6"><b>${esc(g.name)}</b></td></tr>`);
+    body.push(`<tr class="invl-item"><td class="l" colspan="${who ? 9 : 7}"><b>${esc(g.name)}</b></td></tr>`);
     for (const r of g.list){
-      body.push(`<tr><td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button> ${esc(r.x.name)}${r.x.coll ? ` <span class="hint">${esc(r.x.coll)}</span>` : ""}</td><td class="l">${ROY_CH[r.ch]}</td>
+      body.push(`<tr><td class="l" style="white-space:nowrap"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l">${esc(r.x.name)}${r.x.coll ? ` <span class="hint">${esc(r.x.coll)}</span>` : ""}</td><td class="l">${ROY_CH[r.ch]}</td>${whoCells(r.cust, "")}
         <td class="amt">${fmtQty(r.q)}</td><td class="amt">${m(r.net)}</td><td class="amt">${rate(r)}</td><td class="amt">${m(r.roy)}</td></tr>`);
-      if (S.detail) for (const k of r.lines) body.push(`<tr class="roy-line"><td class="l hint" style="padding-left:28px">${fmtDate(k.e.date)} · <button class="acct" data-act="edit" data-id="${k.e.id}">${esc(royDocLabel(k.e))}</button>${k.cust ? " · " + esc(k.cust.name) : ""}</td><td></td>
+      if (S.detail) for (const k of r.lines) body.push(`<tr class="roy-line"><td class="l hint" colspan="2" style="padding-left:28px">${fmtDate(k.e.date)} · <button class="acct" data-act="edit" data-id="${k.e.id}">${esc(royDocLabel(k.e))}</button></td><td></td>${whoCells(k.cust, "hint")}
         <td class="amt hint">${fmtQty(k.q)}</td><td class="amt hint">${m(k.net)}</td><td></td><td class="amt hint">${r.rate == null ? "" : m(k.roy)}</td></tr>`);
     }
-    body.push(`<tr class="tot"><td class="l">Total ${esc(g.name)}</td><td></td><td class="amt">${fmtQty(g.q)}</td><td class="amt">${m(g.net)}</td><td></td><td class="amt">${m(g.roy)}</td></tr>`);
+    body.push(`<tr class="tot"><td class="l" colspan="2">Total ${esc(g.name)}</td><td></td>${whoCells(null, "")}<td class="amt">${fmtQty(g.q)}</td><td class="amt">${m(g.net)}</td><td></td><td class="amt">${m(g.roy)}</td></tr>`);
   }
   const names = licensors().map(l => l.name);
-  return `<div class="stack" style="max-width:1100px;margin:0 auto">
+  return `<div class="stack" style="max-width:1400px;margin:0 auto">
     <section class="panel stack">
       <div class="ent-head"><h2>Royalties</h2><span class="hint">${esc(fmtDate(D.from))} to ${esc(fmtDate(D.to))}</span>
         <div class="row"><button class="btn" data-act="roy-dl" data-kind="xlsx">Excel</button><button class="btn" data-act="roy-dl" data-kind="csv">CSV</button></div></div>
@@ -236,6 +251,7 @@ function renderRoyalty(){
         <label>From${dateBox(`data-roy="from"`, S.from)}</label><label>To${dateBox(`data-roy="to"`, S.to)}</label>
         <label>Licensor<select data-roy="licensor"><option value="">All licensors</option>${names.map(n => `<option ${keyOf(n) === keyOf(S.licensor) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
         <label class="check" style="flex-direction:row;align-items:center;align-self:center"><input type="checkbox" data-roy="detail" ${S.detail ? "checked" : ""}> Show invoice lines</label>
+        <label class="check" style="flex-direction:row;align-items:center;align-self:center"><input type="checkbox" data-roy="byItem" ${S.byItem ? "checked" : ""}> Combine customers</label>
       </div>
       ${repPresets("roy", S)}
       ${D.missing.length ? `<p class="msg bad" style="margin:0">${plural(D.missing.length, "item", "items")} ${D.missing.length === 1 ? "has" : "have"} no royalty rate, so ${D.missing.length === 1 ? "its" : "their"} royalty shows as zero: ${D.missing.slice(0, 5).map(x => esc(x.code)).join(", ")}. Open the item and enter its rates.</p>` : ""}
@@ -244,24 +260,24 @@ function renderRoyalty(){
           <div><span class="hint">Net sales</span><b>${m(D.T.net)}</b></div>
           <div><span class="hint">Royalties owed</span><b>${m(D.T.roy)}</b></div>
         </div>
-        <div class="st-wrap"><table class="ledger roy"><thead><tr><th class="l">Item</th><th class="l">Channel</th><th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Rate</th><th class="amt">Royalty</th></tr></thead>
+        <div class="st-wrap"><table class="ledger roy"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="l">Channel</th>${who ? `<th class="l">Customer</th><th class="l">Ship to</th>` : ""}<th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Rate</th><th class="amt">Royalty</th></tr></thead>
           <tbody>${body.join("")}</tbody>
-          <tfoot><tr class="tot"><td class="l">Total</td><td></td><td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.net)}</td><td></td><td class="amt">${m(D.T.roy)}</td></tr></tfoot></table></div>`
+          ${D.groups.length > 1 ? `<tfoot><tr class="tot"><td class="l" colspan="2">Total</td><td></td>${whoCells(null, "")}<td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.net)}</td><td></td><td class="amt">${m(D.T.roy)}</td></tr></tfoot>` : ""}</table></div>`
         : `<p class="hint">${items().some(x => x.lic === "lic" || (x.rh || []).some(h => h.lic === "lic")) ? "No sales of licensed items in these dates." : "No licensed items yet. Mark items as Licensed on the Inventory page and choose their licensor."}</p>`}
     </section>
     ${royBookPanel(D)}</div>`;
 }
 function royTable(){
-  const D = royData(), c = v => v / 100;
-  const rows = [["Licensor", "SKU", "Item", "Collection", "Channel", "Units", "Net sales", "Royalty rate %", "Royalty"]];
+  const D = royData(), c = v => v / 100, who = (a, b) => royState().byItem ? [] : [a, b];
+  const rows = [["Licensor", "SKU", "Item", "Collection", "Channel", ...who("Customer", "Ship to"), "Units", "Net sales", "Royalty rate %", "Royalty"]];
   for (const g of D.groups){
-    for (const r of g.list) rows.push([g.name, r.x.code, r.x.name, r.x.coll || "", ROY_CH[r.ch], r.q, c(r.net), r.rate ?? "", c(r.roy)]);
-    rows.push([`Total ${g.name}`, "", "", "", "", g.q, c(g.net), "", c(g.roy)]);
+    for (const r of g.list) rows.push([g.name, r.x.code, r.x.name, r.x.coll || "", ROY_CH[r.ch], ...who(r.cust ? r.cust.name : "", royShip(r.cust)), r.q, c(r.net), r.rate ?? "", c(r.roy)]);
+    rows.push([`Total ${g.name}`, "", "", "", "", ...who("", ""), g.q, c(g.net), "", c(g.roy)]);
   }
-  rows.push([], ["Total", "", "", "", "", D.T.q, c(D.T.net), "", c(D.T.roy)]);
-  const lines = [["Licensor", "SKU", "Item", "Channel", "Date", "Entry", "Document", "Customer", "Units", "Net sales", "Royalty rate %", "Royalty"]];
+  if (D.groups.length > 1) rows.push([], ["Total", "", "", "", "", ...who("", ""), D.T.q, c(D.T.net), "", c(D.T.roy)]);
+  const lines = [["Licensor", "SKU", "Item", "Channel", "Date", "Entry", "Document", "Customer", "Ship to", "Units", "Net sales", "Royalty rate %", "Royalty"]];
   for (const g of D.groups) for (const r of g.list) for (const k of r.lines)
-    lines.push([g.name, r.x.code, r.x.name, ROY_CH[r.ch], k.e.date, k.e.no, royDocLabel(k.e), k.cust ? k.cust.name : "", k.q, c(k.net), r.rate ?? "", r.rate == null ? "" : c(k.roy)]);
+    lines.push([g.name, r.x.code, r.x.name, ROY_CH[r.ch], k.e.date, k.e.no, royDocLabel(k.e), k.cust ? k.cust.name : "", royShip(k.cust), k.q, c(k.net), r.rate ?? "", r.rate == null ? "" : c(k.roy)]);
   const book = [["Licensor", "Owed on sales", "Already booked", "Minimum shortfall", "From advance", "Advance left", "Bill"]];
   for (const p of D.plans) book.push([p.name, c(p.earned), c(p.booked), c(p.short), c(p.rec), c(p.advLeft), c(p.bill)]);
   return {D, rows, lines, book};
@@ -269,7 +285,7 @@ function royTable(){
 function royDownload(kind){
   const {D, rows, lines, book} = royTable(), name = `royalties-${D.from}-to-${D.to}`;
   if (kind === "csv") saveFile(`${name}.csv`, csvBlob(royState().detail ? lines : rows)).then(r => { if (r === "ok") setStatus(`Saved ${name}.csv`); });
-  else xlsxSave(`${name}.xlsx`, [{name:"Royalties", rows, widths:[22, 14, 30, 18, 11, 9, 12, 12, 12]}, {name:"Invoice lines", rows:lines, widths:[22, 14, 30, 11, 11, 10, 18, 24, 9, 12, 12, 12]}, {name:"Booking", rows:book, widths:[24, 12, 14, 16, 13, 13, 12]}]);
+  else xlsxSave(`${name}.xlsx`, [{name:"Royalties", rows, widths:[22, 14, 30, 18, 11, ...(royState().byItem ? [] : [26, 44]), 9, 12, 12, 12]}, {name:"Invoice lines", rows:lines, widths:[22, 14, 30, 11, 11, 10, 18, 24, 44, 9, 12, 12, 12]}, {name:"Booking", rows:book, widths:[24, 12, 14, 16, 13, 13, 12]}]);
 }
 // Licensors, Allowances: whether credit notes with no items lower the licensor's royalties.
 X.change.push(t => { if (!t.dataset.licallow) return false; const L = licRecord(t.dataset.licallow); if (t.checked) L.allow = true; else delete L.allow; persist(); return true; });

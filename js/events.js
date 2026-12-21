@@ -647,7 +647,7 @@ document.addEventListener("change", ev => {
     if (t.dataset.ol === "t"){ ordPickItem(i); render(); } else if (t.dataset.ol === "a") render(); else if (t.dataset.ol === "q" && ordRepriced(i)) render(); else ordRefreshTotals(); return; }
   if (t.matches("[data-ordshow]")){ ordState().show = t.value; render(); return; }
   if (t.dataset.ro && t.dataset.ro !== "qty"){ const S = invState(), R = S.ro || (S.ro = {qty:{}, ven:{}, off:{}}); if (t.dataset.ro === "on"){ if (t.checked) delete R.off[t.dataset.id]; else R.off[t.dataset.id] = true; } else R.ven[t.dataset.id] = t.value; render(); return; }
-  if (t.dataset.roy){ const S = royState(); if (t.dataset.roy === "detail") S.detail = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
+  if (t.dataset.roy){ const S = royState(); if (t.type === "checkbox") S[t.dataset.roy] = t.checked; else S[t.dataset.roy] = t.value; S.msg = null; render(); return; }
   if (t.dataset.royset){ const R = roySet(); R[t.dataset.royset] = t.value; royState().msg = null; persist(); render(); return; }
   if (t.dataset.sr){ srState()[t.dataset.sr] = t.value; render(); return; }
   if (t.dataset.dsel){ const s = new Set(docSel()); if (t.checked) s.add(t.dataset.dsel); else s.delete(t.dataset.dsel); ui.docSel = [...s]; render(); return; }

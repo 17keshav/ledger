@@ -57,7 +57,7 @@ function renderInvValuation(){
   const S = ivalState(), D = ivalData(), m = v => money(Math.round(v), false), pct = v => D.T.v ? (Math.round(v / D.T.v * 1000) / 10).toFixed(1) + "%" : "–";
   const isItem = S.by === "item";
   const lic = g => { if (S.by !== "licensor" || g.label === "Not licensed" || g.label === "No licensor") return ""; const st = licStatus(royLicRec(g.label)); return st.k === "on" && !royLicRec(g.label).end ? "" : ` <span class="${st.k === "ended" ? "bad" : "hint"}">${esc(st.text)}</span>`; };
-  const body = D.rows.map(g => `<tr><td class="l">${g.x ? `<button class="acct" data-act="item-open" data-id="${g.x.id}">${esc(g.x.code)}</button> ${esc(g.label)}` : esc(g.label) + ` <span class="hint">${plural(g.n, "item", "items")}</span>`}${lic(g)}</td>
+  const body = D.rows.map(g => `<tr>${isItem ? `<td class="l" style="white-space:nowrap">${g.x ? `<button class="acct" data-act="item-open" data-id="${g.x.id}">${esc(g.x.code)}</button>` : ""}</td>` : ""}<td class="l">${g.x ? esc(g.label) : esc(g.label) + ` <span class="hint">${plural(g.n, "item", "items")}</span>`}${lic(g)}</td>
     ${isItem ? `<td class="amt">${fmtQty(g.q)}</td>` : ""}<td class="amt">${m(g.v)}</td><td class="amt">${pct(g.v)}</td>
     ${g.ages.map((a, i) => `<td class="amt ${i === 3 && Math.round(a) ? "bad" : ""}">${Math.round(a) ? m(a) : "–"}</td>`).join("")}
     <td class="amt">${g.last ? fmtDate(g.last) : "Never"}${isItem ? (g.slow ? ` <span class="bad">Slow</span>` : "") : g.slowN ? ` <span class="bad">${g.slowN} slow</span>` : ""}</td></tr>`).join("");
@@ -79,8 +79,8 @@ function renderInvValuation(){
           <div><span class="hint">Over a year old</span><b>${m(D.T.ages[3])}</b></div>
           <div class="${D.T.slowN ? "bad" : ""}"><span class="hint">Slow-moving (${plural(D.T.slowN, "item", "items")})</span><b>${m(D.T.slowV)}</b></div>
         </div>
-        <div class="st-wrap"><table class="ledger"><thead><tr><th class="l">${IVAL_BY[S.by]}</th>${isItem ? `<th class="amt">On hand</th>` : ""}<th class="amt">Value</th><th class="amt">Share</th>${IVAL_AGES.map(([, l]) => `<th class="amt">${l}</th>`).join("")}<th class="amt">Last sale</th></tr></thead>
-          <tbody>${body}</tbody><tfoot><tr class="tot"><td class="l">Total</td>${isItem ? `<td class="amt">${fmtQty(D.T.q)}</td>` : ""}<td class="amt">${m(D.T.v)}</td><td class="amt">${D.T.v ? "100.0%" : "–"}</td>${D.T.ages.map(a => `<td class="amt">${m(a)}</td>`).join("")}<td></td></tr></tfoot></table></div>`
+        <div class="st-wrap"><table class="ledger"><thead><tr>${isItem ? `<th class="l">SKU</th>` : ""}<th class="l">${IVAL_BY[S.by]}</th>${isItem ? `<th class="amt">On hand</th>` : ""}<th class="amt">Value</th><th class="amt">Share</th>${IVAL_AGES.map(([, l]) => `<th class="amt">${l}</th>`).join("")}<th class="amt">Last sale</th></tr></thead>
+          <tbody>${body}</tbody><tfoot><tr class="tot"><td class="l">Total</td>${isItem ? `<td></td><td class="amt">${fmtQty(D.T.q)}</td>` : ""}<td class="amt">${m(D.T.v)}</td><td class="amt">${D.T.v ? "100.0%" : "–"}</td>${D.T.ages.map(a => `<td class="amt">${m(a)}</td>`).join("")}<td></td></tr></tfoot></table></div>`
         : `<p class="hint">${S.only ? "No slow-moving stock." : "No stock on hand on this date."}</p>`}
     </section></div>`;
 }

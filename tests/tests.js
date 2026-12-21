@@ -2317,6 +2317,35 @@
       reportDefaults(); setPreset("lastmonth"); const st = svCapture("profit-and-loss"); eq(st.preset, "lastmonth", "a custom report keeps it as last period, so it moves on"); ok(/Last period/.test(svDescribe({view:"profit-and-loss", st})), "and says so");
     } finally { ui.crp = null; reportDefaults(); show("home"); }
   });
+  test("royalty report: SKU, customer and ship to columns, and Already booked opens its bills", () => {
+    const T = n => addDays(TODAY, n), p = partyById(state.inv.pid), S = royState(), keep = {bill:p.bill, ship:p.ship}, $ = q => document.querySelector("#main " + q);
+    const heads = () => [...$("table.roy").tHead.rows[0].cells].map(c => c.textContent), wide = () => [...$("table.roy").rows].map(r => [...r.cells].reduce((t, c) => t + c.colSpan, 0));
+    try {
+      p.bill = {street:"1 Bill St", city:"Austin", state:"TX", zip:"78701", country:"US"}; p.ship = {street:"9 Dock Rd", city:"Reno", state:"NV", zip:"89501", country:"US"};
+      Object.assign(S, {from:T(10), to:T(45), licensor:"Test Licensor", detail:false, byItem:false, bk:""}); show("royalty-report");
+      eq(heads(), ["SKU", "Item", "Channel", "Customer", "Ship to", "Units", "Net sales", "Rate", "Royalty"], "its columns");
+      const r = [...$("table.roy").tBodies[0].rows].find(x => x.cells[0].textContent === "TEST-ROY"); eq([r.cells[3].textContent, r.cells[4].textContent], [p.name, "9 Dock Rd, Reno, NV 89501, US"], "the customer and where it ships");
+      ok(wide().every(n => n === 9), "every row is as wide as the headings: " + wide());
+      const tots = () => [...document.querySelectorAll("#main table.roy tr.tot")].length; eq(tots(), 1, "one licensor: its total isn't repeated"); S.licensor = ""; show("royalty-report"); ok(royData().groups.length < 2 || tots() === royData().groups.length + 1, "several: a grand total too"); S.licensor = "Test Licensor";
+      const roy = royData().T.roy; S.detail = true; show("royalty-report"); ok(wide().every(n => n === 9), "with invoice lines too"); ok($(".roy-line").textContent.includes("9 Dock Rd"), "invoice lines say where it shipped");
+      delete p.ship; eq(royShip(p), "1 Bill St, Austin, TX 78701, US", "no ship to address means the bill to one");
+      const D = royTable(); for (const t of [D.rows, D.lines]) ok(t[0].includes("Ship to") && t[1].length === t[0].length, "the downloads have it");
+      S.detail = false; S.byItem = true; show("royalty-report"); eq(heads().length, 7, "customers combined"); ok(wide().every(n => n === 7), "still lined up"); eq(royData().T.roy, roy, "the same royalties");
+      const P = royData().plans[0]; ok(P.bookedEs.length > 1, "bills and a credit"); $('[data-act="roy-booked"]').click();
+      const box = $("#roy-booked"); eq(box.querySelectorAll("tbody tr").length, P.bookedEs.length, "each one listed"); eq(box.querySelector("tfoot tr").lastElementChild.textContent, money(P.booked, false), "adding up to what's booked");
+      eq(box.querySelector("tbody button").dataset.id, P.bookedEs[0].id, "each opens its bill"); box.querySelector(".ent-head button").click(); ok(!$("#roy-booked"), "Close closes it");
+    } finally { Object.assign(p, keep); if (!keep.ship) delete p.ship; if (!keep.bill) delete p.bill; ui.roy = null; }
+  });
+  test("item reports have a SKU column of its own", () => {
+    const wide = t => [...t.rows].map(r => [...r.cells].reduce((n, c) => n + c.colSpan, 0));
+    for (const [v, set] of [["sales-report", () => { srState().by = "item"; srState().from = "2000-01-01"; srState().to = addDays(TODAY, 60); }], ["inventory-valuation", () => { ivalState().by = "item"; ivalState().asOf = addDays(TODAY, 60); }], ["inventory-ledger", () => { invlState().from = "2000-01-01"; invlState().to = addDays(TODAY, 60); }], ["demand-plan", () => { dpState().only = false; }]]){
+      reportDefaults(); set(); show(v); const t = [...document.querySelectorAll("#main table")].find(x => x.querySelector('[data-act="item-open"]')); ok(t, v + " has items");
+      const h = [...t.tHead.rows[0].cells].map(c => c.textContent), w = wide(t); ok(h.includes("SKU"), v + ": " + h); ok(w.every(n => n === h.length), v + " rows line up: " + [...new Set(w)]);
+    }
+    srState().by = "cat"; show("sales-report"); ok(!/SKU/.test(document.querySelector("#main thead").textContent), "not when grouped by category");
+    const F = crFields("lines"), r = {e:{lines:[]}, l:{item:mug().id}}; eq(["sku", "itemn"].map(k => F.find(f => f.k === k).get(r)), [mug().code, mug().name], "the custom report has SKU and Item name");
+    reportDefaults(); show("home");
+  });
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);

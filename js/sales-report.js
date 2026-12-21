@@ -38,8 +38,8 @@ const fmtMargin = f => (Math.round(f * 1000) / 10).toFixed(1) + "%";
 const srPct = (gm, rev) => rev ? fmtMargin(gm / rev) : "–";
 function renderSalesReport(){
   const S = srState(), D = srData(), m = v => money(Math.round(v), false);
-  const gm = D.T.rev - D.T.cost;
-  const body = D.rows.map(r => { const g = r.rev - r.cost; return `<tr><td class="l">${r.x ? `<button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button> ${esc(r.label)}` : esc(r.label)}</td>
+  const gm = D.T.rev - D.T.cost, isItem = S.by === "item";
+  const body = D.rows.map(r => { const g = r.rev - r.cost; return `<tr>${isItem ? `<td class="l" style="white-space:nowrap">${r.x ? `<button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button>` : ""}</td>` : ""}<td class="l">${esc(r.label)}</td>
     <td class="amt">${fmtQty(r.q)}</td><td class="amt">${m(r.rev)}</td><td class="amt">${m(r.cost)}</td><td class="amt">${m(g)}</td><td class="amt ${g < 0 ? "bad" : ""}">${srPct(g, r.rev)}</td></tr>`; }).join("");
   return `<div class="stack" style="max-width:1100px;margin:0 auto">
     <section class="panel stack">
@@ -58,8 +58,8 @@ function renderSalesReport(){
           <div><span class="hint">Cost of sales</span><b>${m(D.T.cost)}</b></div>
           <div><span class="hint">Gross margin</span><b>${m(gm)} <span class="hint" style="font-size:.9rem">${srPct(gm, D.T.rev)}</span></b></div>
         </div>
-        <div class="st-wrap"><table class="ledger"><thead><tr><th class="l">${SR_BY[S.by]}</th><th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Cost of sales</th><th class="amt">Gross margin</th><th class="amt">Margin %</th></tr></thead>
-          <tbody>${body}</tbody><tfoot><tr class="tot"><td class="l">Total</td><td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.rev)}</td><td class="amt">${m(D.T.cost)}</td><td class="amt">${m(gm)}</td><td class="amt">${srPct(gm, D.T.rev)}</td></tr></tfoot></table></div>`
+        <div class="st-wrap"><table class="ledger"><thead><tr>${isItem ? `<th class="l">SKU</th>` : ""}<th class="l">${SR_BY[S.by]}</th><th class="amt">Units</th><th class="amt">Net sales</th><th class="amt">Cost of sales</th><th class="amt">Gross margin</th><th class="amt">Margin %</th></tr></thead>
+          <tbody>${body}</tbody><tfoot><tr class="tot"><td class="l">Total</td>${isItem ? "<td></td>" : ""}<td class="amt">${fmtQty(D.T.q)}</td><td class="amt">${m(D.T.rev)}</td><td class="amt">${m(D.T.cost)}</td><td class="amt">${m(gm)}</td><td class="amt">${srPct(gm, D.T.rev)}</td></tr></tfoot></table></div>`
         : `<p class="hint">No item sales in these dates.</p>`}
     </section></div>`;
 }

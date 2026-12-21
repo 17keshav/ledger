@@ -17,7 +17,7 @@ function svCapture(v){
     return st;
   }
   const k = SV_STATE[v], s = {...(ui[k] || {})};
-  delete s.msg; delete s.shown; delete s.week; delete s.open;
+  delete s.msg; delete s.shown; delete s.week; delete s.open; delete s.bk;
   for (const f of ["to", "asOf"]) if (s[f] === TODAY) s[f] = "today";
   return s;
 }

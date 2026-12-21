@@ -92,13 +92,13 @@ function renderDemandPlan(){
   const nx = rows[0] ? rows[0].next : dpPeriods(24, 3).next;
   const body = rows.map(r => { const open = S.open === r.x.id;
     return `<tr><td><input type="checkbox" data-dp="on" data-id="${r.x.id}" ${r.on ? "checked" : ""} aria-label="Order ${esc(r.x.code)}"></td>
-    <td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button><div class="hint">${esc(r.x.name)}</div></td>
+    <td class="l"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button></td><td class="l">${esc(r.x.name)}</td>
     <td class="l"><button class="linkish" data-act="dp-open" data-id="${r.x.id}" title="Sales by period" aria-expanded="${open}">${dpSpark(r.h.slice(0, -1))}</button></td>
     <td class="amt">${fmtQty(Math.round(r.sold12))}</td>${r.f.slice(0, 3).map(v => `<td class="amt">${fmtQty(Math.round(v * 10) / 10)}</td>`).join("")}
     <td class="amt">${fmtQty(r.have)}</td><td class="amt">${r.ord ? fmtQty(r.ord) : "–"}</td><td class="amt">${r.cm ? fmtQty(r.cm) : "–"}</td><td class="amt">${r.lead}</td>
     <td class="amt"><input class="amt" data-dp="qty" data-id="${r.x.id}" value="${esc(r.qty)}" inputmode="decimal" style="width:5.5em" aria-label="Quantity to order of ${esc(r.x.code)}"></td>
     <td><select data-dp="ven" data-id="${r.x.id}" aria-label="Vendor for ${esc(r.x.code)}"><option value="">Choose vendor</option>${vens.map(p => `<option value="${p.id}" ${p.id === r.ven ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td></tr>
-    ${open ? `<tr><td></td><td colspan="12"><div class="hint" style="margin:4px 0">${esc(r.method)} forecast. Units sold by period, oldest first:</div><div class="dp-hist">${r.past.slice(0, -1).map((p, i) => `<span><b>${fmtQty(r.h[i])}</b>${fmtDate(p.end, true)}</span>`).join("")}</div>
+    ${open ? `<tr><td></td><td colspan="13"><div class="hint" style="margin:4px 0">${esc(r.method)} forecast. Units sold by period, oldest first:</div><div class="dp-hist">${r.past.slice(0, -1).map((p, i) => `<span><b>${fmtQty(r.h[i])}</b>${fmtDate(p.end, true)}</span>`).join("")}</div>
       <div class="hint" style="margin:6px 0 8px">Needed over ${r.lead} days’ lead time and ${plural(Math.max(1, +set.review || 1), "period", "periods")} until the next order: ${fmtQty(Math.round(r.need * 10) / 10)}, plus ${fmtQty(Math.round(r.safety * 10) / 10)} safety stock, less ${fmtQty(r.have)} on hand and ${fmtQty(r.ord)} on order, plus ${fmtQty(r.cm)} committed.</div></td></tr>` : ""}`; }).join("");
   return `<div class="stack">
     ${S.msg ? `<p class="msg ${S.bad ? "bad" : "ok"}" style="margin:0">${esc(S.msg)}</p>` : ""}
@@ -114,7 +114,7 @@ function renderDemandPlan(){
       </div>
     </section>
     <section class="panel stack"><h2>Plan <span class="hint">(${rows.length})</span></h2>
-      ${rows.length ? `<div class="st-wrap"><table class="aging" style="min-width:1100px"><thead><tr><th></th><th class="l">Item</th><th class="l">Last 2 years</th><th class="amt">Sold, 12 periods</th>${nx.slice(0, 3).map(p => `<th class="amt">Forecast ${fmtDate(p.end, true)}</th>`).join("")}<th class="amt">On hand</th><th class="amt">On order</th><th class="amt">Committed</th><th class="amt">Lead days</th><th class="amt">Order</th><th class="l">Vendor</th></tr></thead><tbody>${body}</tbody></table></div>
+      ${rows.length ? `<div class="st-wrap"><table class="aging" style="min-width:1180px"><thead><tr><th></th><th class="l">SKU</th><th class="l">Item</th><th class="l">Last 2 years</th><th class="amt">Sold, 12 periods</th>${nx.slice(0, 3).map(p => `<th class="amt">Forecast ${fmtDate(p.end, true)}</th>`).join("")}<th class="amt">On hand</th><th class="amt">On order</th><th class="amt">Committed</th><th class="amt">Lead days</th><th class="amt">Order</th><th class="l">Vendor</th></tr></thead><tbody>${body}</tbody></table></div>
         <div class="form-foot" style="margin:0"><span class="hint">${tot ? `About ${cur(tot)} at standard or last cost.` : ""}</span><button class="btn primary" data-act="dp-create">Create purchase orders</button></div>`
         : `<p class="hint" style="margin:0">${S.only ? "Nothing needs ordering on the forecast. Untick “Only items to order” to see every item." : "No items match."}</p>`}
     </section>

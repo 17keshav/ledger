@@ -23,7 +23,8 @@ function crFields(src){
     f("loc", "Location", r => dimLabel(locById(r.l.loc))); f("dept", "Department", r => dimLabel(deptById(r.l.dept)));
     f("party", "Customer or vendor", r => { const p = partyById(r.l.p) || crParty(r.e); return p ? p.name : ""; });
     f("prj", "Project", r => prjLabel(prjById(r.e.prj)));
-    f("item", "Item", r => { const x = r.l.item && itemById(r.l.item); return x ? `${x.code} ${x.name}` : ""; });
+    f("sku", "SKU", r => { const x = r.l.item && itemById(r.l.item); return x ? x.code : ""; }); f("itemn", "Item name", r => { const x = r.l.item && itemById(r.l.item); return x ? x.name : ""; });
+    f("item", "SKU and item", r => { const x = r.l.item && itemById(r.l.item); return x ? `${x.code} ${x.name}` : ""; });
     f("qty", "Quantity", r => r.l.item ? Math.abs(r.l.sq || r.l.qty || 0) : null, true);
     f("debit", "Debit", r => r.l.d || 0, true); f("credit", "Credit", r => r.l.c || 0, true); f("net", "Net (debit less credit)", r => r.l.d - r.l.c, true);
     for (const c of cfList("doc")) f("cf:" + c.id, c.name, r => cfVal(r.e, c));

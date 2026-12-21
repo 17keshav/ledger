@@ -35,15 +35,16 @@ function renderInvLedger(){
   let n = 0, cut = false; const body = [];
   for (const r of D.rows){
     if (n >= S.shown){ cut = true; break; }
-    body.push(`<tr class="invl-item"><td class="l" colspan="10"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button> ${esc(r.x.name)}${r.x.cat ? ` <span class="hint">${esc(r.x.cat)}</span>` : ""}</td></tr>`,
-      `<tr class="invl-open"><td>${fmtDate(D.from)}</td><td class="l" colspan="4">Opening balance</td><td></td><td></td><td class="amt">${each(r.ov, r.oq)}</td><td class="amt">${qty(r.oq)}</td><td class="amt">${m(r.ov)}</td></tr>`);
+    const sku = `<td class="l" style="white-space:nowrap">${esc(r.x.code)}</td>`;
+    body.push(`<tr class="invl-item"><td class="l" colspan="11"><button class="acct" data-act="item-open" data-id="${r.x.id}">${esc(r.x.code)}</button> ${esc(r.x.name)}${r.x.cat ? ` <span class="hint">${esc(r.x.cat)}</span>` : ""}</td></tr>`,
+      `<tr class="invl-open">${sku}<td>${fmtDate(D.from)}</td><td class="l" colspan="4">Opening balance</td><td></td><td></td><td class="amt">${each(r.ov, r.oq)}</td><td class="amt">${qty(r.oq)}</td><td class="amt">${m(r.ov)}</td></tr>`);
     for (const mv of r.moves){
       if (n++ >= S.shown){ cut = true; break; }
-      body.push(`<tr><td>${fmtDate(mv.e.date)}</td><td><button class="acct" data-act="edit" data-id="${mv.e.id}">${esc(mv.e.no)}</button></td><td class="l">${mv.kind}</td><td class="l">${esc((locById(mv.l.loc) || {}).code || "")}</td>
+      body.push(`<tr>${sku}<td>${fmtDate(mv.e.date)}</td><td><button class="acct" data-act="edit" data-id="${mv.e.id}">${esc(mv.e.no)}</button></td><td class="l">${mv.kind}</td><td class="l">${esc((locById(mv.l.loc) || {}).code || "")}</td>
         <td class="l invl-det">${esc(mv.details)}</td><td class="amt">${mv.q > 0 ? fmtQty(mv.q) : ""}</td><td class="amt">${mv.q < 0 ? fmtQty(-mv.q) : ""}</td><td class="amt">${each(mv.v, mv.q)}</td><td class="amt">${qty(mv.bq)}</td><td class="amt">${m(mv.bv)}</td></tr>`);
     }
     if (cut) break;
-    body.push(`<tr class="tot"><td>${fmtDate(D.to)}</td><td class="l" colspan="4">Closing balance</td><td class="amt">${fmtQty(r.inQ)}</td><td class="amt">${fmtQty(r.outQ)}</td><td class="amt">${each(r.cv, r.cq)}</td><td class="amt">${qty(r.cq)}</td><td class="amt">${m(r.cv)}</td></tr>`);
+    body.push(`<tr class="tot">${sku}<td>${fmtDate(D.to)}</td><td class="l" colspan="4">Closing balance</td><td class="amt">${fmtQty(r.inQ)}</td><td class="amt">${fmtQty(r.outQ)}</td><td class="amt">${each(r.cv, r.cq)}</td><td class="amt">${qty(r.cq)}</td><td class="amt">${m(r.cv)}</td></tr>`);
   }
   const moves = D.rows.reduce((t, r) => t + r.moves.length, 0);
   return `<div class="stack" style="max-width:1280px;margin:0 auto">
@@ -64,7 +65,7 @@ function renderInvLedger(){
           <div><span class="hint">Out</span><b>${m(D.T.outV)}</b></div>
           <div><span class="hint">Closing value</span><b>${m(D.T.cv)}</b></div>
         </div>
-        <div class="st-wrap"><table class="ledger invl"><thead><tr><th>Date</th><th>Entry</th><th class="l">Type</th><th class="l">Location</th><th class="l">Details</th><th class="amt">In</th><th class="amt">Out</th><th class="amt">Unit cost</th><th class="amt">On hand</th><th class="amt">Value</th></tr></thead><tbody>${body.join("")}</tbody></table></div>
+        <div class="st-wrap"><table class="ledger invl"><thead><tr><th class="l">SKU</th><th>Date</th><th>Entry</th><th class="l">Type</th><th class="l">Location</th><th class="l">Details</th><th class="amt">In</th><th class="amt">Out</th><th class="amt">Unit cost</th><th class="amt">On hand</th><th class="amt">Value</th></tr></thead><tbody>${body.join("")}</tbody></table></div>
         ${cut ? `<div class="more"><button class="btn" data-act="invl-more">Show more</button> <span class="hint">Showing ${S.shown.toLocaleString()} of ${moves.toLocaleString()} movements. The downloads have them all.</span></div>` : ""}`
         : `<p class="hint">${items().length ? "No stock on hand or movements for these items in these dates." : "No items yet. Add items on the Inventory page."}</p>`}
     </section></div>`;
