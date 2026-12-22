@@ -969,3 +969,4 @@ input.pn-typed{font-weight:700;border-color:var(--accent)}
 table.pn-grid td:first-child{white-space:nowrap}
 table.aging td.pn-promo input{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 table.pn-ch{margin:6px 0;width:auto}
+.mr-sec table.aging td:first-child,table.nx-grid td:first-child,table.nx-grid td:nth-child(10){white-space:nowrap}

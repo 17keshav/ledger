@@ -2681,6 +2681,80 @@
     books.items = items().filter(z => z !== x && z !== N); books.licensors = books.licensors.filter(Lc => Lc.name !== "Plan Lic (test)");
     delete set.ov[x.id]; delete set.it[N.id]; set.keys = []; books.lockDate = lock; persist(); show("home");
   });
+  test("customer allowances, cost sheets, sales tax nexus, the management report and marketing return, by hand", () => {
+    const Df = invDefaults(), loc = books.locations[0].id, dept = books.departments[0].id, lock = books.lockDate; books.lockDate = "";
+    const P = monthMove(monthAt(TODAY), -1), ar = books.accounts.find(a => a.sub === "ar" && !a.header);
+    const cash = postable().find(a => baseCat(a.cat) === "asset-cash" && !a.uf);
+    const addr = {street:"1 Main St", city:"Cheyenne", state:"Wyoming", zip:"82001", country:"US"};
+    const c = {id:"pAlwT", name:"Allowance test customer", kind:"customer", terms:30, email:"t@example.com", bill:addr}; books.parties.push(c);
+    const inv = {id:"eAlwI", no:"ALWT-1", date:P.start, memo:"Test invoice", inv:{kind:"ar", no:"ALWT-1", due:addDays(P.start, 30)}, ship:{...addr}, lines:[{a:ar.id, d:10000, c:0, p:c.id, loc, dept}, {a:Df.sales, d:0, c:10000, loc, dept}]};
+    const cn = {id:"eAlwC", no:"ALWT-2", date:addDays(P.start, 1), memo:"Test credit", cn:{kind:"ar", no:"CN-ALWT"}, lines:[{a:ar.id, d:0, c:2000, p:c.id, inv:"ALWT-1", loc, dept}, {a:Df.sales, d:2000, c:0, loc, dept}]};
+    books.entries.push(inv, cn); sortEntries(books.entries); persist();
+    // 1. Allowances: 5% of 100.00 invoiced less 20.00 credited = 4.00 accrued; a 6.00 deduction uses the 4.00 and puts 2.00 to allowances.
+    alwProgs().push({id:"gAlwT", p:c.id, name:"Test markdown", kind:"markdown", pct:5, from:P.start});
+    const due = alwDue().filter(d => d.g.id === "gAlwT"); eq(due.map(d => [d.m.end, d.base, d.amt]), [[P.end, 8000, 400]], "one period: 80.00 net sales, 4.00 to accrue");
+    show("allowances"); ok(/Test markdown/.test(mainText()) && /To accrue/.test(mainText()), "listed on the page");
+    document.querySelector('[data-act="alw-post"]').click();
+    const ae = books.entries.find(e => e.alw && e.alw.prog === "gAlwT"); ok(ae && ae.date === P.end, "posted on the period end");
+    eq(ae.lines.map(l => [acctById(l.a).name, l.d, l.c, l.p]), [["Customer allowances", 400, 0, c.id], ["Accrued customer allowances", 0, 400, c.id]], "debit allowances, credit the accrual, naming the customer");
+    eq(alwHeld(c.id), 400, "4.00 held"); eq(alwDue().filter(d => d.g.id === "gAlwT").length, 0, "nothing more due");
+    X.act["alw-ded"]({dataset:{}}); Object.assign(alwSt().ded, {pid:c.id, no:"ALWT-1", amt:"6.00", date:TODAY, kind:"markdown"}); alwDedSave();
+    const de = books.entries.find(e => e.alwd && e.alwd.inv === "ALWT-1"); ok(de, alwSt().msg);
+    eq(de.lines.map(l => [acctById(l.a).name, l.d, l.c]), [["Accrued customer allowances", 400, 0], ["Customer allowances", 200, 0], [ar.name, 0, 600]], "4.00 from the accrual, 2.00 to allowances, 6.00 off receivables");
+    eq(openInvoices("ar", c.id).find(o => o.no === "ALWT-1").open, 7400, "100.00 - 20.00 - 6.00 = 74.00 still owed");
+    const B = alwBalances().find(r => r.p === c.id); eq([B.acc, B.used, B.held, B.ded], [400, 400, 0, 600], "accrued, used, held, deducted");
+    // 2. Cost sheets: FOB 5.00, duty 10%, freight 0.50, other 0.25 = 6.25 landed; at 20.00 wholesale with a 10% royalty, 11.75 margin.
+    const C = cstCalc({fob:500, duty:10, frt:50, oth:25, ws:2000, msrp:4000, lic:"Lic", wr:10, rr:12, tgt:50, q:100});
+    eq([C.duty, C.landed, C.royWs, C.royRt, C.mWs, C.mRt, Math.round(C.pWs * 10000), C.maxFob, C.meets, C.total], [50, 625, 200, 480, 1175, 2895, 5875, 659, true, 62500],
+      "duty 0.50; landed 6.25; royalty 2.00 and 4.80; margin 11.75 (58.75%) and 28.95; most FOB for 50%: (10.00 - 2.00 - 0.50 - 0.25) / 1.1 = 6.59");
+    eq(cstCalc({fob:800, ws:1000, msrp:2000, tgt:40}).meets, false, "8.00 on 10.00 is below a 40% margin");
+    X.act["cst-new"](); Object.assign(cstSt().form, {name:"Test sheet", code:"CST-T1", cat:"Cost test cat", coll:"Cost test line", v:vendor().id, fob:"5.00", duty:"10", frt:"0.50", oth:"0.25", q:"100", ws:"20.00", msrp:"40.00", tgt:"50", std:true, notes:"Made from a cost sheet"});
+    cstSave(); const sh = costSheets().find(s => s.name === "Test sheet"); ok(sh && /^CS-\d{4}$/.test(sh.no), cstSt().msg);
+    show("cost-sheets"); ok(/Test sheet/.test(mainText()) && /Meets target/.test(mainText()), "listed, meeting its target");
+    cstMakeItem(sh.id); const ix = itemById(sh.item); ok(ix && ix.code === "CST-T1" && ix.wholesale === 2000 && ix.price === 4000, cstSt().msg);
+    eq(cmOn(ix, TODAY).cm === "std" && cmOn(ix, TODAY).std, 625, "held at the landed cost as its standard cost");
+    cstMakePo(sh.id); const po = orders().find(o => o.id === sh.po); ok(po && po.party === vendor().id, cstSt().msg); eq(po.lines.map(l => [l.item, l.q, l.p]), [[ix.id, 100, 500]], "100 ordered at the factory price");
+    // 3. Nexus: the invoice and credit note shipped to Wyoming: 80.00 in the last 12 months, 1 sale.
+    eq([nxCode({state:"California"}), nxCode({state:"ny", country:"USA"}), nxCode({state:"ON", country:"Canada"}), nxCode({state:"Wy."})], ["CA", "NY", "", "WY"], "state codes from addresses");
+    const wy = () => nxData().rows.find(r => r.st === "WY");
+    eq([wy().t12.a, wy().t12.n, wy().status], [8000, 1, "under"], "80.00 and 1 sale, under 100,000.00");
+    nxSet().over.WY = {amt:5000, n:null, and:false, w:"12m"}; persist(); eq(wy().status, "over", "over a threshold of 50.00");
+    const att = []; for (const f of X.attention) f(att); ok(att.some(a => a[0] === "go:tax-nexus"), "on Home");
+    nxSet().over.WY = {amt:5000, n:1, and:true, w:"12m"}; persist(); eq([wy().status, wy().share], ["under", 0.5], "both needed: more than 1 sale isn't met; half of it");
+    nxSet().reg.push("WY"); persist(); eq(wy().status, "reg", "registered");
+    show("tax-nexus"); ok(/Wyoming/.test(mainText()) && /Registered/.test(mainText()), "the page draws");
+    delete nxSet().over.WY; nxSet().reg = nxSet().reg.filter(s => s !== "WY");
+    // 4. Management report: net income for the year to date matches the books; the budget is compared.
+    const keepB = books.budgets; books.budgets = [{id:"bMrT", name:"MR test budget", fy:P.end && fiscalYearOf(P.end).start, lines:[{a:Df.sales, loc, dept, m:fiscalYearOf(P.end).months.map(m => m.end === P.end ? 50000 : 0)}]}];
+    const D = mrData(P.end), fy = fiscalYearOf(P.end);
+    eq(D.plY.ni, netIncome(sums(d => d >= fy.start && d <= P.end, true)), "year-to-date net income as in the books");
+    eq(D.pl.gm, D.pl.rev - D.pl.cogs, "gross margin = revenue - cost of sales");
+    const bal = balancesAt(P.end); eq(D.bs.cash, postable().filter(a => baseCat(a.cat) === "asset-cash").reduce((t, a) => t + (bal[a.id] || 0), 0), "cash as in the balance sheet");
+    eq([D.bud && D.bud.name, D.bud && D.bud.pl.rev], ["MR test budget", 50000], "the period's budget revenue");
+    show("mgmt-report"); ok(/Budget/.test(mainText()) && /Balance sheet/.test(mainText()) && /Key figures/.test(mainText()), "the page draws");
+    const ta = document.querySelector('textarea[data-mr-note="pl"]'); ta.value = "Sales were up"; ta.dispatchEvent(new Event("input", {bubbles:true})); ta.dispatchEvent(new Event("change", {bubbles:true}));
+    eq(books.mgmtNotes[P.end].pl, "Sales were up", "commentary kept with the period"); ok(document.querySelector('textarea[data-mr-note="pl"]') === ta, "without redrawing");
+    books.budgets = keepB; delete books.mgmtNotes[P.end];
+    // 5. Marketing: a 200.00 sale with no customer; 300.00 of ads from a vendor mapped to it, 50.00 more mapped by account to Shopify.
+    const ad = acctEnsure("Advertising test", "exp-op"), keepM = books.mkt; books.mkt = {accts:[ad.id], vend:{[vendor().id]:"direct"}, acct:{[ad.id]:"shopify"}};
+    const sr = {id:"eMkS", no:"MKT-1", date:P.start, memo:"Test receipt", sr:{no:"SR-MKT1", a:cash.id}, lines:[{a:cash.id, d:20000, c:0, loc, dept}, {a:Df.sales, d:0, c:20000, loc, dept}]};
+    const sp = {id:"eMkA", no:"MKT-2", date:P.start, memo:"Ads", lines:[{a:ad.id, d:30000, c:0, p:vendor().id, loc, dept}, {a:cash.id, d:0, c:30000, loc, dept}]};
+    const sp2 = {id:"eMkB", no:"MKT-3", date:P.start, memo:"More ads", lines:[{a:ad.id, d:5000, c:0, loc, dept}, {a:cash.id, d:0, c:5000, loc, dept}]};
+    books.entries.push(sr, sp, sp2); sortEntries(books.entries); persist();
+    eq([mkCh({chan:{ch:"amazon"}, lines:[]}), mkCh({chan:{ch:"shopify"}, lines:[]}), mkCh(sr), mkCh(inv)], ["amazon", "shopify", "direct", "ws"], "channels");
+    let M = mkData(P.start, P.end);
+    eq([M.ch.direct.sales, M.ch.direct.spend, M.ch.direct.pct, Math.round(M.ch.direct.roas * 1000), M.ch.direct.after], [20000, 30000, 1.5, 667, -10000], "200.00 of sales on 300.00 spent: 150%, 0.67 a dollar, 100.00 short");
+    eq(M.ch.shopify.spend, 5000, "50.00 to Shopify by its account");
+    books.mkt.acct = {}; books.mkt.spread = true; M = mkData(P.start, P.end);
+    eq([M.ch.none.spend, M.keys.includes("none")], [0, false], "nothing left unassigned when spread");
+    eq(M.tot.spend, 35000, "the total spend is unchanged");
+    show("marketing-return"); ok(/Sales receipts, no customer/.test(mainText()), "the page draws");
+    ok(["allowances", "cost-sheets", "tax-nexus", "mgmt-report", "marketing-return"].every(v => TAB_MENUS.some(m => m.views.includes(v))), "every page is in a menu");
+    // Clean up.
+    books.mkt = keepM; const drop = new Set(["eAlwI", "eAlwC", "eMkS", "eMkA", "eMkB", ae.id, de.id]); books.entries = books.entries.filter(e => !drop.has(e.id));
+    books.alwProgs = alwProgs().filter(g => g.id !== "gAlwT"); books.costSheets = costSheets().filter(s => s !== sh); books.orders = orders().filter(o => o !== po);
+    books.items = items().filter(x => x !== ix); books.parties = books.parties.filter(p => p !== c); books.lockDate = lock; persist(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");
