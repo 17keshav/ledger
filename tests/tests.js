@@ -2505,6 +2505,31 @@
     const old = {...o2, id:uid(), no:"SO-OLDSHIP"}; delete old.ship; eq(ordShipLines(old), [c.name, ...(partyShipLines(c).length ? partyShipLines(c) : addrLines(c.bill))], "an older order");
     books.orders = orders().filter(z => ![po.id, o2.id, q.id, q.soId].includes(z.id)); persist(); show("home");
   });
+  test("vendor scorecard: on time, lead time, short, overdue and cost billed over the purchase order, by hand", () => {
+    const v0 = vendor(), x = itemById(state.item.id), loc = state.item.loc, S = ordState();
+    const v = {...JSON.parse(JSON.stringify(v0)), id:"p" + uid(), name:"Scorecard Test Supplies"}; books.parties.push(v); persist();
+    const lock = lockDate(), d0 = lock && addDays(lock, 1) > addDays(TODAY, -20) ? addDays(lock, 1) : addDays(TODAY, -20);
+    const po = (q, due) => { S.tab = "po"; S.form = ordNew("po", v.id); S.form.loc = loc; S.form.date = d0; S.form.due = due; S.form.lines = [{t:x.code, a:"", desc:"", q:String(q), p:"5"}]; ordSave(); eq(S.msg, "", "the purchase order"); return orders().filter(z => z.kind === "po").pop(); };
+    const bill = (o, no, date, q, p) => { ordConvert(o.id); const D = ui.doc; D.no = no; D.date = date; D.lines[0].q = String(q); D.lines[0].p = p; const r = poMatch(D); if (r && r.diffs.length) D.matchOk = r.sig; eq(docCheck(D).msg, "", `bill ${no}`); docSave(); ui.doc = null; };
+    const A = po(10, addDays(d0, 2)), B = po(5, addDays(d0, 2)), C = po(8, addDays(d0, 5));
+    bill(A, "VSC-1", addDays(d0, 1), 6, "5.00"); bill(A, "VSC-2", addDays(d0, 4), 4, "5.50"); bill(C, "VSC-3", addDays(d0, 1), 6, "5.00");
+    C.status = "closed";
+    { const D = newDoc("ap", v.id); D.no = "VSC-NOPO"; D.date = addDays(d0, 3); D.lines = [{...blankDocLine({loc, dept:D.dept}), a:books.accounts.find(a => !a.header && isCat(a, "expense") && !a.sub).id, q:"1", p:"20"}]; ui.doc = D; docSave(); ui.doc = null; }
+    persist();
+    const r = vscData(d0, TODAY).find(z => z.v.id === v.id); ok(r, "the vendor isn't on the scorecard");
+    eq(r.nPos, 3, "purchase orders");
+    eq([r.qOrd, r.qArr, r.qOnT], [23, 16, 12], "units ordered, arrived and on time (6 of A and 6 of C by their dates)");
+    eq(Math.round(r.onTime * 1000) / 10, 75, "on time %");
+    eq(r.lead, 1.75, "lead time: (6×1 + 4×4 + 6×1) / 16 days");
+    eq(r.prom, 3, "promised: (2 + 2 + 5) / 3 days");
+    eq([r.short, r.over, r.overdue], [2, 0, 5], "2 short on the closed order, 5 overdue on B");
+    eq([r.billV, r.poV, r.diff], [8200, 8000, 200], "4 units billed at 5.50 against 5.00");
+    eq([r.bills, r.noPo], [4, 1], "bills, one without a purchase order");
+    const st = vscSt(); st.from = d0; st.to = TODAY; st.v = v.id; show("vendor-scorecard");
+    ok(mainText().includes("Scorecard Test Supplies") && /75%/.test(mainText()), "the page shows the vendor and 75%");
+    ok($("#vsc-detail") && /Partly late/.test($("#vsc-detail").textContent) && /Overdue/.test($("#vsc-detail").textContent), "the vendor's lines");
+    st.v = ""; show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

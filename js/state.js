@@ -17,7 +17,7 @@ const TAB_MENUS = [
   {id:"payables", label:"Payables", views:["payables-home", "payables", "vendor-portal"]},
   {id:"bank-import", label:"Bank", views:["bank-home", "bank-import"]},
   {id:"fixed-assets", label:"Fixed assets", views:["fixed-assets-home", "fixed-assets"]},
-  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "purchase-orders", "bins", "costing", "receiving", "landed-costs"]},
+  {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "purchase-orders", "bins", "costing", "receiving", "landed-costs", "vendor-scorecard"]},
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
   {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
@@ -50,7 +50,7 @@ const HUB_GROUPS = {
   "inventory-home":[
     {label:"Items", views:["inventory:items", "inventory:assemblies", "costing"]},
     {label:"Stock", views:["inventory:stock", "inventory:opening", "inventory:count", "inventory:transfer", "bins", "receiving"]},
-    {label:"Buying & selling", views:["purchase-orders", "landed-costs", "inventory:reorder", "inventory:sales"]},
+    {label:"Buying & selling", views:["purchase-orders", "landed-costs", "vendor-scorecard", "inventory:reorder", "inventory:sales"]},
   ],
   "payroll-home":[
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
