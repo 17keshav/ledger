@@ -21,7 +21,7 @@ const TAB_MENUS = [
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
   {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
-  {id:"budgets", label:"Budgets", views:["budgets-home", "budgets", "budget-scenarios"]},
+  {id:"budgets", label:"Budgets", views:["budgets-home", "budgets", "forecasts", "budget-scenarios"]},
 ];
 // Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
@@ -56,7 +56,7 @@ const HUB_GROUPS = {
     {label:"Pay", views:["payroll:run", "payroll:runs", "payroll:year"]},
     {label:"People", views:["payroll:emps", "payroll:org", "hr"]},
   ],
-  "budgets-home":[{label:"", views:["budgets", "budget-scenarios", "profit-and-loss:budget"]}],
+  "budgets-home":[{label:"", views:["budgets", "forecasts", "budget-scenarios", "profit-and-loss:budget"]}],
   "royalties-home":[{label:"", views:["royalty-report", "licensors", "license-terms"]}],
   "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };

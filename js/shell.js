@@ -218,7 +218,7 @@ function render(){
   if (rcolCan(v)) rcolApply(main, v);
   clipHints(main, v);
   if (v === "journal") updateTotals();
-  if (v === "budgets") budRefresh();
+  if (v === "budgets" || v === "forecasts") budRefresh();
   trackForms();
   addTopScrollbars();
 }
@@ -537,7 +537,7 @@ function periodBar(asOf, noDims){
   const pre = asOf ? PRESETS.filter(p => p[0] !== "year") : PRESETS;
   const mode = ui.pcmp || "ly", opt = (v, l, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`;
   const cmp = noDims || ui.view === "trial-balance" ? "" : `<label>Compare<select data-p="cmp">${[["","None"],["per","Periods"],["loc","Locations"],["dept","Departments"], ...(ui.view === "profit-and-loss" ? [["bud","Budget"]] : [])].map(([k,l]) => opt(k, l, ui.cmp || "")).join("")}</select></label>
-    ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${sortByName(budgets()).map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`, (budForReport() || {}).id); }).join("")}</select></label>`
+    ${ui.cmp === "bud" ? (budgets().length ? `<label>Budget<select data-p="bud">${sortByName(budgets()).map(b => { const L = fiscalYearOf(b.fy).label; return opt(b.id, (b.name.includes(L) ? esc(b.name) : `${esc(b.name)}, ${esc(L)}`) + (b.fc ? " (forecast)" : ""), (budForReport() || {}).id); }).join("")}</select></label>`
       : `<button class="btn" data-act="go" data-view="budgets" style="align-self:end">Create a budget</button>`) : ""}
     ${ui.cmp === "bud" && budgets().length ? `<label>Columns<select data-p="budBy">${opt("", "Total", ui.budBy || "")}${opt("dept", "By department", ui.budBy || "")}${opt("loc", "By location", ui.budBy || "")}</select></label>` : ""}
     ${ui.cmp === "per" ? `<label>With<select data-p="pcmp">${Object.entries(PCMP).map(([k,l]) => opt(k, l, mode)).join("")}</select></label>

@@ -25,6 +25,7 @@ function bsBudget(bud, from = 0, to = 12){
   return out;
 }
 function bsData(fyStart){
+  rfSyncAll();
   const fy = fiscalYearOf(fyStart), n = fy.months.length, k = bsEnded(fy), act = bsActual(fy, k), buds = budgets().filter(b => b.fy === fyStart).sort(byName);
   const cols = buds.map(b => { const full = bsBudget(b, 0, n), rest = bsBudget(b, k, n), ref = {}; for (const id of new Set([...Object.keys(act), ...Object.keys(rest)])) ref[id] = (act[id] || 0) + (rest[id] || 0); return {b, full, ref}; });
   const ids = new Set([...Object.keys(act), ...cols.flatMap(c => [...Object.keys(c.full), ...Object.keys(c.ref)])]);
@@ -48,7 +49,7 @@ function renderBudgetScenarios(){
   if (!ys.length) return `<section class="panel">${emptyState("No budgets yet", "Make a budget for the year under Budgets first; each budget for a year is a scenario here.", `<button class="btn primary" data-act="go" data-view="budgets">Budgets</button>`)}</section>`;
   if (!ys.includes(S.fy)) S.fy = ys.find(y => fiscalYearOf(TODAY).start === y) || ys[0];
   const D = bsData(S.fy), f = S.form, m = v => v ? money(v, false) : "–";
-  const head = `<tr><th class="l">Account</th><th>Actual, ${D.k ? `${D.k} of ${D.n} periods` : "none ended"}</th>${D.cols.map(c => `<th>${esc(c.b.name)}</th><th>Reforecast</th><th>Change</th>`).join("")}</tr>`;
+  const head = `<tr><th class="l">Account</th><th>Actual, ${D.k ? `${D.k} of ${D.n} periods` : "none ended"}</th>${D.cols.map(c => `<th>${esc(c.b.name)}${c.b.fc ? " (forecast)" : ""}</th><th>Reforecast</th><th>Change</th>`).join("")}</tr>`;
   const row = (label, get, cls = "") => `<tr class="${cls}"><td class="l">${label}</td><td class="amt">${m(get(D.act))}</td>${D.cols.map(c => { const fv = get(c.full), rv = get(c.ref); return `<td class="amt">${m(fv)}</td><td class="amt">${m(rv)}</td><td class="amt">${rv - fv ? money(rv - fv, false) : "–"}</td>`; }).join("")}</tr>`;
   const body = D.secs.filter(s => s.accts.length).map(s => `<tr><td class="l" colspan="${2 + D.cols.length * 3}"><strong>${esc(s.label)}</strong></td></tr>${s.accts.map(a => row(`${esc(a.code)} ${esc(a.name)}`, o => o[a.id] || 0)).join("")}${row(`Total ${esc(s.label.toLowerCase())}`, o => D.sum(o, s.accts), "tot")}`).join("");
   const form = f ? `<section class="panel stack"><h2>Copy as scenario</h2><div class="fields hdr">

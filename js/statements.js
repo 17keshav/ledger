@@ -188,7 +188,7 @@ function filterNote(){
 function sheet(title, per, body, foot=""){
   const none = books.entries.length ? "" :
     `<p class="hint" style="text-align:center;margin:-10px 0 18px">No entries yet. <button class="linkish" data-act="j-open">Add your first journal entry</button> to fill this statement.</p>`;
-  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : ui.cmp === "bud" && budForReport() ? `Compared with the budget ${esc(budForReport().name)}${colsBy() === "dept" ? ", by department" : colsBy() === "loc" ? ", by location" : ""}` : "";
+  const fn = filterNote(), cmp = ui.cmp === "loc" ? "Compared by location" : ui.cmp === "dept" ? "Compared by department" : ui.cmp === "per" ? `Compared with ${PCMP_TEXT[ui.pcmp || "ly"]}` : ui.cmp === "bud" && budForReport() ? `Compared with the ${budForReport().fc ? "forecast" : "budget"} ${esc(budForReport().name)}${colsBy() === "dept" ? ", by department" : colsBy() === "loc" ? ", by location" : ""}` : "";
   const head = RC.cols.map(c => `<td class="amt${c.total ? " tcol" : ""}">${esc(c.label)}</td>`).join("");
   // Grouped columns (a budget comparison split by department or location) get a heading row naming each group.
   const groups = []; for (const c of RC.cols){ const g = groups[groups.length - 1]; if (g && g.name === c.group) g.n++; else groups.push({name:c.group, n:1, total:c.total}); }

@@ -206,7 +206,7 @@ document.addEventListener("click", ev => {
   else if (act === "bud-edit"){ const bd = budById(b.dataset.id); if (!bd) return; ui.budEdit = {id:bd.id, ...budStartSlice(bd)}; ui.budUp = null; ui.budMsg = null; render(); }
   else if (act === "bud-back"){ ui.budEdit = null; ui.budUp = null; render(); }
   else if (act === "bud-slice"){ if (ui.budEdit){ const bd = budById(ui.budEdit.id); ui.budEdit.loc = b.dataset.loc; ui.budEdit.dept = b.dataset.dept || (bd ? budStartSlice(bd).dept : ""); render(); } }
-  else if (act === "bud-del"){ if (!armed(b)) return; const list = budgets(), i = list.findIndex(x => x.id === b.dataset.id); if (i >= 0){ ui.budMsg = {text:`Deleted the budget ${list[i].name}.`}; list.splice(i, 1); if (ui.budId === b.dataset.id) ui.budId = ""; persist(); } render(); }
+  else if (act === "bud-del"){ if (!armed(b)) return; const list = budgets(), i = list.findIndex(x => x.id === b.dataset.id); if (i >= 0){ ui.budMsg = {text:`Deleted the ${list[i].fc ? "forecast" : "budget"} ${list[i].name}.`}; list.splice(i, 1); if (ui.budId === b.dataset.id) ui.budId = ""; persist(); } render(); }
   else if (act === "bud-xlsx" || act === "bud-csv"){ const bd = budById(b.dataset.id); if (bd) budDownload(bd, act === "bud-csv" ? "csv" : "xlsx", fiscalYearOf(bd.fy)); }
   else if (act === "bud-tpl") budDownload(null, b.dataset.kind, fiscalYearOf(ui.budNew.fy));
   else if (act === "bud-create") budCreate();

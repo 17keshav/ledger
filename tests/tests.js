@@ -2378,8 +2378,8 @@
   test("Budgets is its own section: budgets, scenarios and budget vs actual", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home"); ok(side, "no Budgets in the sidebar");
     side.click(); await until(() => ui.view === "budgets-home", 3000);
-    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["budget-scenarios", "budgets", "profit-and-loss:budget"], "its cards");
-    for (const v of ["budgets", "budget-scenarios"]){
+    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["budget-scenarios", "budgets", "forecasts", "profit-and-loss:budget"], "its cards");
+    for (const v of ["budgets", "forecasts", "budget-scenarios"]){
       show(v); ok(document.querySelector("#main .page-crumb") && document.querySelector("#main .page-crumb").dataset.view === "budgets-home", `${v}: no link back to Budgets`);
       ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "budgets-home").getAttribute("aria-current") === "page", `${v}: Budgets not marked`);
     }
@@ -2529,6 +2529,47 @@
     ok(mainText().includes("Scorecard Test Supplies") && /75%/.test(mainText()), "the page shows the vendor and 75%");
     ok($("#vsc-detail") && /Partly late/.test($("#vsc-detail").textContent) && /Overdue/.test($("#vsc-detail").textContent), "the vendor's lines");
     st.v = ""; show("home");
+  });
+  test("forecasts: ended periods hold actual results, the rest is filled from a run rate or a budget, and copies stay put", () => {
+    const fy = fiscalYearOf(TODAY), k = rfEnded(fy);
+    ok(k >= 3 && k < 12, `this test needs 3 to 11 ended periods in ${fy.label}, there are ${k}`);
+    const lock = books.lockDate; books.lockDate = "";
+    const loc = books.locations[0].id, dept = books.departments[0].id, rc = postable().find(a => CATS[a.cat].pl === "rev").cat;
+    const A = {id:"aRfT", code:"49871", name:"Forecast test income", cat:rc}; books.accounts.push(A);
+    const cash = postable().find(a => CATS[a.cat].t === "asset" && !a.sub && !a.uf && !a.pp && !a.ic && a.id !== A.id);
+    const post = (i, amt, n) => { const e = {id:"eRfT" + n, no:"RFT-" + n, date:fy.months[i].start, memo:"Forecast test", lines:[{a:cash.id, d:amt, c:0, loc, dept}, {a:A.id, d:0, c:amt, loc, dept}]}; books.entries.push(e); books.entries.sort((x, y) => x.date.localeCompare(y.date)); persist(); return e; };
+    const es = [post(k - 3, 30000, 1), post(k - 2, 60000, 2), post(k - 1, 90000, 3)];
+    const bud = {id:"bRfT", name:"Plan (forecast test)", fy:fy.start, lines:[{a:A.id, loc, dept, m:Array(12).fill(100000)}]}; budgets().push(bud); persist();
+    show("forecasts"); X.act["rf-new"](); const S = rfSt(); Object.assign(S.nw, {name:"Outlook (test)", how:"run", n:"3", pct:"10"}); rfCreate(); ok(!S.bad, S.msg);
+    const f = rfList().find(b => b.name === "Outlook (test)"); ok(f && f.fc && f.fy === fy.start, "made a forecast for the year");
+    const L = () => f.lines.find(l => l.a === A.id && l.loc === loc && l.dept === dept);
+    eq(L().m.slice(k - 3, k), [30000, 60000, 90000], "ended periods hold the actual results");
+    ok(L().m.slice(0, k - 3).every(v => !v), "earlier periods had nothing on the account");
+    ok(L().m.slice(k).every(v => v === 66000), "the rest: (300 + 600 + 900) / 3 = 600.00, plus 10% = 660.00 a period, got " + L().m.slice(k).join(", "));
+    eq(budTotal(L()), 180000 + 66000 * (12 - k), "full year = actual so far + forecast for the rest");
+    // The grid: ended periods can't be typed in, Rest of year spreads over the periods left.
+    ok(ui.budEdit && ui.budEdit.id === f.id, "opens in the grid"); ui.budEdit = {id:f.id, loc, dept}; render();
+    const ins = [...document.querySelectorAll(`#main input[data-bc="${A.id}"]`)].map(x => x.dataset.i);
+    ok(!ins.some(i => i !== "r" && +i < k) && !ins.includes("t") && ins.includes("r") && ins.includes(String(k)), "only periods still to come and Rest of year take typing: " + ins.join(","));
+    ok(/Actual/.test(document.querySelector("#main table.bud-grid thead").textContent) && /Back to forecasts/.test(mainText()), "ended periods are marked Actual");
+    const r = document.querySelector(`#main input[data-bc="${A.id}"][data-i="r"]`); r.value = "1,000.01"; budSetCell(r);
+    eq(L().m.slice(k), rfSpread(100001, 12 - k), "Rest of year 1,000.01 spread evenly, the odd cent first");
+    eq(L().m.slice(k - 3, k), [30000, 60000, 90000], "actual results untouched");
+    ui.budEdit = null;
+    // Update the rest from the budget, 5% less.
+    X.act["rf-upd"]({dataset:{id:f.id}}); Object.assign(S.upd, {how:"budget", src:bud.id, pct:"-5"}); rfRefill(); ok(!S.bad, S.msg);
+    ok(L().m.slice(k).every(v => v === 95000), "1,000.00 budget less 5% = 950.00 a period");
+    // A copy keeps it as it stands; the forecast follows new entries in ended periods.
+    rfCopy(f.id); const c = rfList().find(b => b.frozen && b.name.startsWith("Outlook (test) as of")); ok(c, "a copy was kept");
+    es.push(post(k - 1, 5000, 4));
+    eq(budSums(f, fy.months[0].start, fy.months[k - 1].end).sums[A.id], -185000, "the forecast now has 300 + 600 + 950 actual (credit side in the ledger)");
+    eq(c.lines.find(l => l.a === A.id).m[k - 1], 90000, "the copy didn't change");
+    ui.budId = ""; ui.to = TODAY; ok(!budForReport().fc, "the P&L still compares with a budget unless a forecast is chosen");
+    render(); ok(/Outlook \(test\)/.test(mainText()) && /Actual through/.test(mainText()) && /Copy kept/.test(mainText()), "the list shows the forecast and its copy");
+    // Clean up.
+    books.budgets = budgets().filter(b => b !== f && b !== c && b !== bud);
+    books.entries = books.entries.filter(e => !es.includes(e)); books.accounts = books.accounts.filter(a => a !== A);
+    books.lockDate = lock; persist(); show("home");
   });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
