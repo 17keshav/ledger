@@ -25,7 +25,7 @@ function poPaperHtml(o){
     </div>
     <table class="dp-lines"><thead><tr><th>SKU</th><th>Description</th><th class="amt">Qty</th><th class="amt">Unit cost</th><th class="amt">Amount</th></tr></thead>
       <tbody>${o.lines.map(l => { const it = l.item ? itemById(l.item) : null;
-        return `<tr><td class="dp-m">${esc(it ? it.code : "")}</td><td>${esc(l.desc || (it ? it.name : ""))}</td><td class="amt">${fmtQty(l.q)}${it && it.unit ? " " + esc(it.unit) : ""}</td><td class="amt">${NF.format(l.p / 100)}</td><td class="amt">${NF.format(Math.round(l.q * l.p) / 100)}</td></tr>`; }).join("")}</tbody></table>
+        return `<tr><td class="dp-m">${esc(it ? it.code : "")}</td><td>${esc(l.desc || (it ? it.name : ""))}</td><td class="amt">${esc(pkQtyText(l.pk, l.q, it && it.unit))}</td><td class="amt">${NF.format((l.pk ? (l.pp != null ? l.pp : l.p * pkN(l)) : l.p) / 100)}</td><td class="amt">${NF.format(Math.round(l.q * l.p) / 100)}</td></tr>`; }).join("")}</tbody></table>
     <table class="dp-tot"><tbody><tr class="b"><td>Total</td><td class="amt">${curFmt(ordTotal(o))}</td></tr></tbody></table>
   </div>`;
 }

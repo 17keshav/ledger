@@ -144,7 +144,7 @@ soConvert = function(o){
       if (q < r.left) wait.push(`${it.code} ${fmtQty(r.left - q)}${ds ? ` (drop ship, ${ds.po.no} not billed yet)` : shipped ? " (not shipped yet)" : ""}`);
       if (q <= 0) continue;
     }
-    lines.push({t:it ? itemLabel(it) : "", a:it ? "" : (r.l.a || ""), desc:it ? "" : r.l.desc, q:String(q), p:String(r.l.p / 100), loc:o.loc, dept:o.dept, sol:soKey(o, r.l)});
+    lines.push({t:it ? itemLabel(it) : "", a:it ? "" : (r.l.a || ""), desc:it ? "" : r.l.desc, ...pkOrdRow(r.l, q), loc:o.loc, dept:o.dept, sol:soKey(o, r.l)});
   }
   const S = ordState();
   if (!lines.length){ S.msg = ""; S.done = `Nothing on sales order ${o.no} is ready to invoice: ${wait.join(", ")}.`; render(); return; }

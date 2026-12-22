@@ -53,7 +53,7 @@ function ordNew(kind, pid){
 }
 function ordToForm(o){
   return {id:o.id, kind:o.kind, no:o.no, party:o.party, date:o.date, due:o.due || "", memo:o.memo || "", loc:o.loc, dept:o.dept, ...(o.rcv ? {rcv:true} : {}),
-    lines:[...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.a || "", desc:l.desc || "", q:String(l.q), p:centsToInput(l.p) || "0", ...(l.id ? {id:l.id} : {})})), blankOrdLine()]};
+    lines:[...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.a || "", desc:l.desc || "", ...pkOrdForm(l), ...(l.id ? {id:l.id} : {})})), blankOrdLine()]};
 }
 // Checks the form; returns {err} or {lines} (the saved form of the lines).
 function ordCheck(f){
@@ -71,12 +71,12 @@ function ordCheck(f){
     if (String(r.t).trim() && !it) return {err:`Line ${i + 1}: no item with SKU “${r.t}”. Choose an item from the list, or clear it and pick an account.`};
     if (!it && !r.a) return {err:`Line ${i + 1}: choose an item or an account.`};
     if (!it && !String(r.desc).trim()) return {err:`Line ${i + 1}: enter a description.`};
-    const q = parseQty(String(r.q).trim() === "" && !it ? "1" : r.q), p = parseAmt(r.p);
+    const qp = parseQty(String(r.q).trim() === "" && !it ? "1" : r.q), pp = parseAmt(r.p), n = it ? pkN(r) : 1, q = pk4(qp * n), p = n > 1 ? pp / n : pp;
     if (isNaN(q) || q <= 0) return {err:`Line ${i + 1}: enter a quantity more than zero.`};
     if (it && qtyProb(it, q)) return {err:`Line ${i + 1}: ${qtyProb(it, q)}.`};
     if (isNaN(p) || p < 0 || !String(r.p).trim()) return {err:`Line ${i + 1}: enter the ${K.price.toLowerCase()}.`};
     const sid = f.kind === "so" || f.kind === "po" ? {id:r.id || "l" + uid()} : {};
-    lines.push(it ? {item:it.id, desc:String(r.desc).trim() || it.name, q, p, ...sid} : {a:r.a, desc:String(r.desc).trim(), q, p, ...sid});
+    lines.push(it ? {item:it.id, desc:String(r.desc).trim() || it.name, q, p, ...(n > 1 ? {pk:r.pk, pp} : {}), ...sid} : {a:r.a, desc:String(r.desc).trim(), q, p, ...sid});
   }
   if (!lines.length) return {err:"Add at least one line."};
   if ((f.kind === "so" || f.kind === "po") && f.id){ const e = soEditProblem(ordById(f.id), lines); if (e) return {err:e}; }
@@ -108,7 +108,7 @@ function ordConvert(id){
   const K = ORD[o.kind], D = newDoc(K.doc, o.party), byLine = ordByLine(o);
   D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.kind === "po") D.po = o.no;
   const rows = byLine ? soProgress(o).rows.filter(r => r.left > 0) : o.lines.map(l => ({l, left:l.q}));
-  D.lines = [...rows.map(({l, left}) => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.item ? "" : (l.a || ""), desc:l.item ? "" : l.desc, q:String(left), p:String(l.p / 100), loc:o.loc, dept:o.dept, ...(byLine ? {pol:soKey(o, l)} : {})})), blankDocLine({loc:o.loc, dept:o.dept})];
+  D.lines = [...rows.map(({l, left}) => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.item ? "" : (l.a || ""), desc:l.item ? "" : l.desc, ...pkOrdRow(l, left), loc:o.loc, dept:o.dept, ...(byLine ? {pol:soKey(o, l)} : {})})), blankDocLine({loc:o.loc, dept:o.dept})];
   const part = byLine && soProgress(o).shipped;
   ui.doc = D; ui.docDone = `Filled in from ${K.label.toLowerCase()} ${o.no}${part ? " with what’s still on order" : ""}. ${o.kind === "po" ? "Change the quantities to what arrived (the rest stays on order), enter the vendor’s bill number" : "Check it"} and save.`;
   go("documents"); scrollTo(0, 0);
@@ -126,7 +126,7 @@ function ordFormHtml(){
       <td style="min-width:13em"><input list="item-dl" data-ol="t" value="${esc(r.t)}" placeholder="Optional item" style="width:100%" aria-label="Item, line ${i + 1}">${r.t && !it ? `<div class="prob">No such item</div>` : ""}</td>
       <td style="min-width:13em">${it ? `<span class="hint">Set on the item</span>` : `<select data-ol="a" style="width:100%" aria-label="Account, line ${i + 1}">${docAcctOptions(r.a, K.doc)}</select>`}</td>
       <td style="min-width:13em"><input data-ol="desc" value="${esc(r.desc || (it ? it.name : ""))}" placeholder="Description" style="width:100%" aria-label="Description, line ${i + 1}"></td>
-      <td class="amt"><input class="amt" data-ol="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i + 1}"></td>
+      <td class="amt"><input class="amt" data-ol="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i + 1}">${pkSelect(it, r, "ord", i)}</td>
       <td class="amt"><input class="amt" data-ol="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${K.price}, line ${i + 1}">${f.kind === "po" ? stdCostHint(it, f.party, f.date) : ""}</td>
       <td class="amt" data-oamt="${i}">${amt ? money(amt, false) : ""}</td>
       <td><button class="x" data-act="ord-line-del" data-i="${i}" aria-label="Remove line ${i + 1}">×</button></td></tr>`; }).join("");
@@ -168,6 +168,7 @@ function ordPickItem(i){
     // A purchase starts at the item's standard cost or latest cost; picking another item replaces a cost nobody has typed over.
     if (f.kind === "po"){ if (!String(r.p).trim() || (r.pAuto && r.p === r.pAuto)){ const c = buyCostFor(buyCost(it, f.date, (ordLastBuys().get(it.id) || {}).cost), f.party, f.date); r.p = c ? centsToInput(c) : ""; r.pAuto = r.p; } }
     else if (!String(r.p).trim()){ const p = itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (p) r.p = r.pAuto = centsToInput(p); }
+    pkPick(r, it, f.kind === "po" ? "buy" : "sell", f.party, f.date);
     if (i === f.lines.length - 1) f.lines.push(blankOrdLine()); }
 }
 function ordStatHtml(o){
@@ -225,7 +226,7 @@ function roRows(){
     const have = (by.get(x.id) || {q:0}).q, ord = on.get(x.id) || 0, cm = com.get(x.id) || 0, lb = last.get(x.id) || {};
     // Stock set aside for open sales orders isn't available, so it counts against what's on hand.
     if (have + ord - cm > x.reorder) return null;
-    const sug = x.reorderQty > 0 ? Math.max(x.reorderQty, Math.ceil(cm - have - ord)) : Math.max(1, Math.ceil(x.reorder * 2 - have - ord + cm));
+    const sug = pkRoundUp(x, x.reorderQty > 0 ? Math.max(x.reorderQty, Math.ceil(cm - have - ord)) : Math.max(1, Math.ceil(x.reorder * 2 - have - ord + cm)));
     return {x, have, ord, cm, sug, qty:R.qty[x.id] ?? String(sug), ven:R.ven[x.id] ?? (lb.vendor || ""), cost:buyCost(x, TODAY, lb.cost), on:!R.off[x.id]};
   }).filter(Boolean).sort((a, b) => byCodeStr(a.x, b.x));
 }
@@ -255,7 +256,7 @@ function roCreate(){
     if (qtyProb(r.x, q)){ S.msg = `${qtyProb(r.x, q)}.`; S.done = ""; render(); return; }
     if (!partyById(r.ven)){ S.msg = `Choose a vendor for ${r.x.code}.`; S.done = ""; render(); return; }
     if (!by.has(r.ven)) by.set(r.ven, []);
-    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:buyCostFor(r.cost, r.ven, TODAY)});
+    by.get(r.ven).push({item:r.x.id, desc:r.x.name, ...pkBuyLine(r.x, q, buyCostFor(r.cost, r.ven, TODAY))});
   }
   const d = bkDefaultDims(), made = [];
   for (const [ven, lines] of by){

@@ -43,7 +43,7 @@ async function ordPdfBlob(id){
     const h = desc.length * 12;
     if (y + h > 700){ doc.addPage(); y = 72; head(); }
     doc.setTextColor(...ink); doc.text(desc, cols[0], y);
-    T(`${fmtQty(l.q)}${it && it.unit ? " " + it.unit : ""}`, cols[1], y, {align:"right"}); T(NF.format(l.p / 100), cols[2], y, {align:"right"}); T(NF.format(amt / 100), cols[3], y, {align:"right"});
+    T(pkQtyText(l.pk, l.q, it && it.unit), cols[1], y, {align:"right"}); T(NF.format((l.pk ? (l.pp != null ? l.pp : l.p * pkN(l)) : l.p) / 100), cols[2], y, {align:"right"}); T(NF.format(amt / 100), cols[3], y, {align:"right"});
     y += h + 6; doc.setDrawColor(188, 210, 224); doc.line(M - 6, y - 12, W - M + 6, y - 12);
   }
   if (y > 660){ doc.addPage(); y = 72; }

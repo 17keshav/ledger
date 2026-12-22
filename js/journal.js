@@ -246,13 +246,13 @@ function saveDraft(){
     if (l.m) out.m = l.m;
     if (sub && l.inv && sub !== d.type) out.inv = l.inv;
     if (acctById(l.a) && acctById(l.a).ic && l.icl) out.icl = l.icl;
-    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt", "pap", "paq", "pad", "ia"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
+    for (const k of ["item", "qty", "sq", "auto", "ag", "tx", "txr", "ud", "bc", "bm", "bid", "bfrom", "tl", "bx", "lot", "lots", "sol", "pol", "sn", "bin", "pvg", "ppv", "rpol", "rq", "tq", "rg", "rt", "pap", "paq", "pad", "ia", "lcs", "lcv", "pk"]) if (l[k] !== undefined && l[k] !== "") out[k] = l[k];
     return out;
   }).filter(l => l.d || l.c || l.auto || l.item);
   const srcNo = (d.lines.find(l => subOf(l.a) === "ar" && l.inv) || {}).inv;
   const srcE = d.type === "cn" && srcNo ? books.entries.find(e => e.inv && e.inv.kind === "ar" && keyOf(e.inv.no) === keyOf(srcNo)) : null;
   for (const r of itemRowLines(d).lines){
-    const it = itemById(r.item), L = r.loc, D = r.dept, inv = it.inv || invDefaults().inv, cogs = it.cogs || invDefaults().cogs, ag = "g" + uid();
+    const it = itemById(r.item), L = r.loc, D = r.dept, inv = it.inv || invDefaults().inv, cogs = it.cogs || invDefaults().cogs, ag = "g" + uid(), st = lines.length;
     if (d.type === "ap") lines.push(...rvBillLines(d, r, it, {a:r.a, d:r.amt, c:0, loc:L, dept:D, item:r.item, qty:r.iq, m:it.name, ...(r.lot ? {lot:r.lot} : {}), ...(r.pol ? {pol:r.pol} : {}), ...(r.sn ? {sn:r.sn} : {})}));
     else if (d.type === "cn"){
       lines.push({a:r.a, d:r.amt, c:0, loc:L, dept:D, item:r.item, sq:-r.iq, m:it.name, ...(r.txr ? {txr:r.txr} : {}), ...(r.sn ? {sn:r.sn} : {})});
@@ -267,11 +267,13 @@ function saveDraft(){
         {a:it.cogs || invDefaults().cogs, d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, auto:"cogs", ag},
         {...saleInv(it, d.date), d:0, c:0, loc:r.loc, dept:r.dept, item:r.item, qty:-r.iq, auto:"out", ag});
     }
+    // Case packs (case-packs.js): the line a document row reads back from keeps the pack it was entered in.
+    if (r.pk) for (const l of lines.slice(st)) if (pkRowLine(d.type, l)) l.pk = r.pk;
   }
   const entry = {id: d.id || uid(), no:d.no.trim(), date:d.date, memo:d.memo.trim(), lines, ...(d.pay ? {pay:d.pay} : {}), ...(d.rec ? {rec:d.rec} : {}), ...(d.revOf && d.type === "je" ? {revOf:d.revOf, ...(d.revAuto ? {revAuto:true} : {})} : {}), ...(d.att && d.att.length ? {att:d.att} : {})};
   const was = d.id ? books.entries.find(e => e.id === d.id) : null;
   // Kept when an entry is changed in the Journal: royalty bills, the bank statement line it came from, deposits and write-offs.
-  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs", "chan", "cmr", "rcv", "isc"]) if (was[k]) entry[k] = was[k];
+  if (was) for (const k of ["roy", "bank", "dpst", "wo", "ppay", "mile", "pr", "prpay", "bld", "subs", "chan", "cmr", "rcv", "isc", "lc"]) if (was[k]) entry[k] = was[k];
   if (d.cf && Object.keys(d.cf).length) entry.cf = d.cf;
   if (d.prj) entry.prj = d.prj;
   if (d.po && ["ar", "ap", "cn", "dn", "sr"].includes(d.type)) entry.po = d.po;
@@ -302,7 +304,7 @@ function jOpen(){
 }
 function draftFromEntry(e){
   const d = {id:e.id, no:e.no || "", date:e.date, memo:e.memo, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], type:e.inv ? e.inv.kind : "je", invNo:e.inv ? e.inv.no : "", due:e.inv ? e.inv.due || "" : "",
-    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx","lot","lots","sol","pol","sn","bin","pvg","ppv","rpol","rq","tq","rg","rt","pap","paq","pad"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
+    lines:e.lines.map(l => ({a:l.a, p:l.p||"", inv:l.inv||"", icl:l.icl||"", loc:l.loc||"", dept:l.dept||"", m:l.m||"", d:centsToInput(l.d), c:centsToInput(l.c), ...["item","qty","sq","auto","ag","tx","txr","ud","bc","bm","bid","bfrom","tl","bx","lot","lots","sol","pol","sn","bin","pvg","ppv","rpol","rq","tq","rg","rt","pap","paq","pad","lcs","lcv","pk"].reduce((o, k) => (l[k] !== undefined ? {...o, [k]:l[k]} : o), {})}))};
   if (e.cf) d.cf = {...e.cf};
   if (e.prj) d.prj = e.prj;
   if (e.po) d.po = e.po;
@@ -316,11 +318,11 @@ function draftFromEntry(e){
   if (e.cn){ d.type = dk; d.invNo = e.cn.no; d.dmg = !!e.cn.dmg; d.due = ""; }
   if (e.sr){ d.type = "sr"; d.invNo = e.sr.no; d.srA = e.sr.a; d.srM = e.sr.m || ""; d.due = ""; }
   if (dk){
-    const isRow = l => dk === "ar" || dk === "sr" ? l.sq > 0 : dk === "ap" ? (l.item && !l.auto && (l.qty > 0 || l.rq > 0 || l.tq > 0)) : dk === "cn" ? l.sq < 0 : (l.auto === "adj" && l.fix != null);
+    const isRow = l => pkRowLine(dk, l);
     const rows = e.lines.filter(isRow).map(l => {
       const q = dk === "dn" ? -((e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 0) : Math.abs(l.sq || l.qty || l.rq || l.tq);
       const v = dk === "ar" || dk === "sr" ? l.c - l.d : dk === "dn" ? l.fix : l.d - l.c + (dk === "ap" ? cmPvOf(e, l) : 0), it = itemById(l.item);
-      return {t:itemLabel(it), q:String(q), p:q ? (Math.round(v / q) / 100).toFixed(2) : "", loc:l.loc || "", dept:l.dept || "", ...(l.txr ? {txr:l.txr} : {}), ...(l.lot ? {lot:l.lot} : {}), ...(l.sol ? {sol:l.sol} : {}), ...(l.pol ? {pol:l.pol} : {}), ...(l.sn ? {sn:l.sn} : {})}; });
+      return {t:itemLabel(it), ...pkRowBack(l, q, v), loc:l.loc || "", dept:l.dept || "", ...(l.txr ? {txr:l.txr} : {}), ...(l.lot ? {lot:l.lot} : {}), ...(l.sol ? {sol:l.sol} : {}), ...(l.pol ? {pol:l.pol} : {}), ...(l.sn ? {sn:l.sn} : {})}; });
     if (rows.length){
       // Automatic cost lines are rebuilt when the document is saved again.
       const drop = new Set(e.lines.filter(l => isRow(l) || l.ag || l.ppv).map(l => e.lines.indexOf(l)));

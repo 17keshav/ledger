@@ -29,15 +29,16 @@ function docToDraft(D){
     if (String(r.t).trim() && !it) return probs.push(`Line ${i + 1}: no item with SKU “${r.t}”`);
     const q = String(r.q).trim() === "" ? (it ? NaN : 1) : parseQty(r.q), p = parseMoney(r.p);
     if (isNaN(q) || q <= 0) return probs.push(`Line ${i + 1}: enter a quantity more than zero`);
-    if (it && qtyProb(it, q)) return probs.push(`Line ${i + 1}: ${qtyProb(it, q)}`);
+    const qb = it ? q * pkN(r) : q;
+    if (it && qtyProb(it, qb)) return probs.push(`Line ${i + 1}: ${qtyProb(it, qb)}`);
     if (isNaN(p) || !String(r.p).trim()) return probs.push(`Line ${i + 1}: enter a ${D.kind === "ap" ? "cost" : D.kind === "dn" ? "credit" : "price"}`);
     const amt = Math.round(q * p);
     if (it){
       if (amt <= 0) return probs.push(`Line ${i + 1}: an item line needs a positive amount`);
       const tid = lineTaxId(D, r); if (tid !== "none") bases.set(tid, (bases.get(tid) || 0) + amt);
       if (D.kind === "ap" && it.lots && !rvPol(r.pol) && !String(r.lot || "").trim()) return probs.push(`Line ${i + 1}: enter the lot number for ${it.code}`);
-      const snOn = it.serial && !(D.kind === "ap" && rvPol(r.pol)), sns = snOn ? snParse(r.sn) : []; if (snOn){ const sp = snLineProb(D, it, q, loc, sns, snSeen); if (sp) return probs.push(`Line ${i + 1}: ${sp}`); }
-      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...(D.kind === "ap" && it.lots && !rvPol(r.pol) ? {lot:String(r.lot).trim()} : {}), ...(sns.length ? {sn:sns} : {}), ...(r.sol && docSide(D.kind) === "ar" ? {sol:r.sol} : {}), ...(r.pol && D.kind === "ap" ? {pol:r.pol} : {})}); total += amt; return;
+      const snOn = it.serial && !(D.kind === "ap" && rvPol(r.pol)), sns = snOn ? snParse(r.sn) : []; if (snOn){ const sp = snLineProb(D, it, qb, loc, sns, snSeen); if (sp) return probs.push(`Line ${i + 1}: ${sp}`); }
+      items.push({t:itemLabel(it), q:String(q), p:String(p / 100), loc, dept, ...(taxDocKind(D.kind) && taxRates().length ? {txr:tid} : {}), ...(D.kind === "ap" && it.lots && !rvPol(r.pol) ? {lot:String(r.lot).trim()} : {}), ...(sns.length ? {sn:sns} : {}), ...(r.sol && docSide(D.kind) === "ar" ? {sol:r.sol} : {}), ...(r.pol && D.kind === "ap" ? {pol:r.pol} : {}), ...(pkN(r) > 1 ? {pk:r.pk} : {})}); total += amt; return;
     }
     if (!r.a) return probs.push(`Line ${i + 1}: choose an item or an account`);
     const debit = docDebits(D.kind) ? amt >= 0 : amt < 0, v = Math.abs(amt);
@@ -117,7 +118,7 @@ function docFromEntry(e){
     loc:ctrl ? ctrl.loc : bkDefaultDims().loc, dept:ctrl ? ctrl.dept : bkDefaultDims().dept, pay:e.pay, rec:e.rec, att:e.att ? [...e.att] : [], lines:[], msg:"", negOk:false, cf:{...(e.cf || {})}, ship:e.ship ? {...e.ship} : null, po:e.po || "", prj:e.prj || "", rcpt:e.rcpt || "", srA:d.srA || "", srM:d.srM || ""};
   // Older documents saved before sales tax keep no tax when edited.
   const tx = x => x || "none";
-  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sn && r.sn.length ? {sn:r.sn.join(", ")} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol ? {pol:r.pol} : {})});
+  for (const r of d.items || []) D.lines.push({t:r.t, a:"", desc:"", q:r.q, p:r.p, loc:r.loc, dept:r.dept, tax:tx(r.txr), ...(r.lot ? {lot:r.lot} : {}), ...(r.sn && r.sn.length ? {sn:r.sn.join(", ")} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol ? {pol:r.pol} : {}), ...(r.pk ? {pk:r.pk} : {})});
   for (const l of d.lines){
     if (l === ctrl || l.tx || !(parseAmt(l.d) || parseAmt(l.c))) continue;
     const v = (parseAmt(l.d) || 0) - (parseAmt(l.c) || 0), signed = docDebits(kind) ? v : -v;
@@ -177,7 +178,7 @@ function renderDocs(){
       <td style="min-width:12em"><input data-dl="desc" value="${esc(it && !r.desc ? it.name : r.desc)}" placeholder="Description" style="width:100%" ${it ? "disabled" : ""} aria-label="Description, line ${i+1}"></td>
       <td><select data-dl="loc" aria-label="Location, line ${i+1}">${opts(books.locations, r.loc || D.loc)}</select></td>
       <td><select data-dl="dept" aria-label="Department, line ${i+1}">${opts(books.departments, r.dept || D.dept)}</select></td>
-      <td class="amt"><input class="amt" data-dl="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i+1}"></td>
+      <td class="amt"><input class="amt" data-dl="q" value="${esc(r.q)}" inputmode="decimal" placeholder="${it ? "0" : "1"}" style="width:5.5em" aria-label="Quantity, line ${i+1}">${pkSelect(it, r, "doc", i)}</td>
       <td class="amt"><input class="amt" data-dl="p" value="${esc(r.p)}" inputmode="decimal" placeholder="0.00" style="width:7em" aria-label="${priceLabel}, line ${i+1}">${D.kind === "ap" ? stdCostHint(it, D.party, D.date) : ""}</td>
       ${showTax ? `<td><select data-dl="tax" aria-label="Sales tax, line ${i+1}">${taxOptions(lineTaxId(D, r))}</select></td><td class="amt" data-dtax>${amt != null && rateById(lineTaxId(D, r)) ? money(Math.round(amt * rateTotal(rateById(lineTaxId(D, r))) / 100)) : ""}</td>` : ""}
       ${bxBillCell(D, r, i, billed)}

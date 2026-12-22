@@ -28,7 +28,7 @@ function poMatch(D){
   }
   for (const r of D.lines){
     const it = itemFromText(r.t), amt = docLineAmount(r); if (amt == null) continue;
-    const q = String(r.q).trim() === "" ? 1 : parseQty(r.q);
+    const q = String(r.q).trim() === "" ? 1 : parseQty(r.q) * (it ? pkN(r) : 1);
     if (it) sum(bill, "i:" + it.id, q, amt); else if (r.a) sum(bill, "a:" + r.a, q, amt, String(r.desc || "").trim());
   }
   const each = r => r.q ? r.amt / r.q : 0, q = v => fmtQty(v), m = v => NF.format(v / 100), diffs = [];

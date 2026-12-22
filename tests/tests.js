@@ -2388,6 +2388,86 @@
     ok(!TAB_MENUS.find(m => m.id === "settings").views.includes("budgets"), "Budgets is still under Settings");
     ok(isReport("budget-scenarios"), "budget scenarios still open like a report"); reportDefaults(); show("home");
   });
+  /* ---------- Landed costs and case packs ---------- */
+  test("landed costs add freight to the stock still on hand and the rest to cost of sales", () => {
+    const v = vendor(), c = customer(), Df = invDefaults(), loc = state.item.loc;
+    const mk = (code, name) => { const x = {id:"i" + uid(), code, name, cat:itemCatAdd("Test goods"), desc:name, lic:"non", coll:itemCollAdd("Test line"), wholesale:2000, price:3000, unit:"", reorder:null, inv:Df.inv, sales:Df.sales, cogs:Df.cogs}; items().push(x); return x; };
+    const x1 = mk("LC-SKU-1", "Landed test lamp"), x2 = mk("LC-SKU-2", "Landed test shade"); persist();
+    const bill = (no, lines) => { const D = newDoc("ap", v.id); D.no = no; D.loc = loc; D.lines = lines.map(l => ({...blankDocLine({loc, dept:D.dept}), ...l})); eq(docCheck(D).msg, "", `bill ${no}`); ui.doc = D; docSave(); ui.doc = null; return books.entries.find(e => e.inv && e.inv.kind === "ap" && e.inv.no === no); };
+    const b1 = bill("LC-B1", [{t:x1.code, q:"10", p:"10.00"}]), b2 = bill("LC-B2", [{t:x2.code, q:"30", p:"5.00"}]);
+    const D = newDoc("ar", c.id); D.loc = loc; D.lines = [{...blankDocLine({loc, dept:D.dept}), t:x1.code, q:"4", p:"20"}]; eq(docCheck(D).msg, "", "the invoice"); ui.doc = D; docSave(); ui.doc = null;
+    const fr = acctEnsure("Freight in", "exp-cogs");
+    const fb = bill("LC-FREIGHT", [{a:fr.id, q:"1", p:"50.00", desc:"Freight"}]);
+    const val = id => { const s = stockByItem().get(id); return s ? Math.round(s.v) : 0; };
+    eq([val(x1.id), val(x2.id)], [6000, 15000], "stock before the landed costs");
+    show("landed-costs"); const S = lcSt(); S.tab = "new"; S.f = lcBlank(); render();
+    ok(lcBills().some(e => e.id === fb.id), "the freight bill isn't offered under Fill from a bill");
+    lcFill(fb.id); eq(S.f.costs.map(k => [k.a, parseMoney(k.amt)]), [[fr.id, 5000]], "the costs filled from the bill");
+    S.f.recs = {[b1.id]:true, [b2.id]:true};
+    const P = lcPlan(S.f); eq(P.err, "", "the plan's problem");
+    eq(P.rows.map(r => r.lc), [2000, 3000], "split by value: 100.00 and 150.00 of 250.00");
+    S.f.by = "qty"; eq(lcPlan(S.f).rows.map(r => r.lc), [1250, 3750], "split by quantity: 10 and 30 of 40 units"); S.f.by = "value";
+    const keep = S.f.date; S.f.date = addDays(b1.date, -1); ok(/after this/.test(lcPlan(S.f).err), "dated before a receipt: " + lcPlan(S.f).err); S.f.date = keep;
+    render(); ok(/How it’s split/.test(mainText()) && /20\.00/.test($("#lc-preview").textContent), "the preview");
+    lcSave(); eq(S.bad, false, "posting: " + S.msg);
+    const e = books.entries.find(z => z.lc && z.lc.recs.includes(b1.id)); ok(e, "the landed cost entry");
+    const ln = (item, auto) => e.lines.find(l => l.item === item && l.auto === auto);
+    eq([ln(x1.id, "lc").d, ln(x1.id, "lcc").d], [1200, 800], "6 of 10 lamps on hand take 12.00, the 4 sold 8.00 to cost of sales");
+    eq([ln(x2.id, "lc").d, ln(x2.id, "lcc").d], [3000, 0], "every shade is on hand");
+    eq([val(x1.id), val(x2.id)], [7200, 18000], "stock with the landed costs");
+    eq(sumBal(balancesAt("9999-12-31"), a => a.id === fr.id) , 0, "Freight in is back to nothing");
+    let sv = 0; for (const s of stockSums().values()) sv += s.v;
+    eq(Math.round(sv), sumBal(balancesAt("9999-12-31"), a => new Set(books.items.map(x => x.inv)).has(a.id)), "stock at cost against the inventory accounts");
+    eq(badChecks(), [], "serious problems");
+    eq(lcBillLeft(fb).length, 0, "the freight bill still has costs left");
+    const D2 = newDoc("ar", c.id); D2.loc = loc; D2.lines = [{...blankDocLine({loc, dept:D2.dept}), t:x1.code, q:"6", p:"20"}]; ui.doc = D2; docSave(); ui.doc = null;
+    const inv2 = books.entries.filter(z => z.inv && z.inv.kind === "ar" && z.lines.some(l => l.item === x1.id && l.sq === 6)).pop();
+    eq(inv2.lines.filter(l => l.auto === "cogs").reduce((t, l) => t + l.d - l.c, 0), 7200, "the last 6 lamps leave at 12.00 each");
+    S.tab = "hist"; render(); ok(mainText().includes(e.lc.no), "the posted list");
+    const b = document.createElement("button"); b.dataset.id = e.id; b.dataset.armed = "1"; lcDelete(b); if (books.entries.includes(e)) lcDelete(b);
+    ok(!books.entries.includes(e), "deleting it"); eq(val(x2.id), 15000, "the shades are back at their cost");
+    eq(badChecks(), [], "serious problems after deleting");
+    S.tab = "new"; show("home");
+  });
+  test("case packs: lines in cases save single units, and price and quantity follow the pack", () => {
+    const v = vendor(), c = customer(), Df = invDefaults(), loc = state.item.loc;
+    const x = {id:"i" + uid(), code:"PK-SKU-1", name:"Pack test mug", cat:itemCatAdd("Test goods"), desc:"Mugs sold by the case", lic:"non", coll:itemCollAdd("Test line"), wholesale:250, price:500, unit:"", reorder:null, inv:Df.inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(x);
+    ok(pkParse("Case", x).err, "a pack with no size is accepted"); ok(pkParse("Case:1", x).err, "a pack of one is accepted"); ok(pkParse("Case:24, case:12", x).err, "two packs with one name");
+    x.packs = pkParse("Case:24, Inner:6", x).packs; x.pkBuy = "Case"; x.pkSell = "Case"; persist();
+    eq(x.packs, [{u:"Case", n:24}, {u:"Inner", n:6}], "the packs");
+    // A purchase order in cases
+    const S = ordState(); S.tab = "po"; S.form = ordNew("po", v.id); S.form.loc = loc; S.form.lines = [{t:x.code, a:"", desc:"", q:"", p:""}];
+    ordPickItem(0); const r = S.form.lines[0]; eq(r.pk, {u:"Case", n:24}, "the buying pack is chosen when the item is picked");
+    r.q = "2"; r.p = "48.00"; ordSave(); eq(S.msg, "", "the purchase order");
+    const o = orders().filter(z => z.kind === "po").pop();
+    eq([o.lines[0].q, o.lines[0].pp, Math.round(o.lines[0].p * 24), ordTotal(o)], [48, 4800, 4800, 9600], "saved as 48 units at 2.00, 48.00 a case");
+    ok(/2 × Case of 24/.test(pkQtyText(o.lines[0].pk, o.lines[0].q)), "quantity on the PDF");
+    ordConvert(o.id); const B = ui.doc; B.no = "PK-BILL-1";
+    eq([B.lines[0].q, B.lines[0].p, B.lines[0].pk && B.lines[0].pk.n], ["2", "48", 24], "the bill starts in cases");
+    eq(poMatchMsg(B), "", "the bill matches the order"); eq(docCheck(B).msg, "", "the bill"); const q0 = stockQ(x.id, loc); docSave(); ui.doc = null;
+    eq(stockQ(x.id, loc) - q0, 48, "48 units into stock"); eq(ordStatus(o), "done", "the purchase order is done");
+    const be = books.entries.find(z => z.inv && z.inv.no === "PK-BILL-1"), sl = be.lines.find(l => l.item === x.id && l.qty > 0);
+    eq([sl.qty, sl.d, sl.pk && sl.pk.u], [48, 9600, "Case"], "the stock line");
+    const back = docFromEntry(be); eq([back.lines[0].q, back.lines[0].p, back.lines[0].pk.u], ["2", "48.00", "Case"], "opened again in cases");
+    eq(docViewData(be.id).lines[0].qty, "2 × Case of 24", "the bill preview's quantity"); eq(docViewData(be.id).lines[0].price, "48.00", "the bill preview's price per case");
+    // An invoice: picking the item fills the price for a case; switching to single mugs divides it
+    const D = newDoc("ar", c.id); D.loc = loc; ui.doc = D; show("documents");
+    D.lines[0].t = x.code; const ti = document.querySelector('#doc-form tr[data-di="0"] [data-dl="t"]'); ti.value = x.code; ti.dispatchEvent(new Event("change", {bubbles:true}));
+    const ir = ui.doc.lines[0]; eq([ir.pk && ir.pk.u, ir.p], ["Case", centsToInput(itemSellPrice(x, c.id, 24, D.date) * 24)], "the selling pack and its price");
+    ir.q = "1"; render();
+    const sel = document.querySelector('#doc-form tr[data-di="0"] select[data-pk="doc"]'); ok(sel, "the pack choice on the line"); sel.value = ""; sel.dispatchEvent(new Event("change", {bubbles:true}));
+    eq([ui.doc.lines[0].pk, ui.doc.lines[0].p], [undefined, centsToInput(itemSellPrice(x, c.id, 1, D.date))], "single mugs at the single price");
+    const sel2 = document.querySelector('#doc-form tr[data-di="0"] select[data-pk="doc"]'); sel2.value = "Inner"; sel2.dispatchEvent(new Event("change", {bubbles:true}));
+    ui.doc.lines[0].q = "3"; ui.doc.lines[0].p = "15.00"; eq(docCheck(ui.doc).msg, "", "the invoice"); docSave(); ui.doc = null;
+    const ie = books.entries.filter(z => z.inv && z.inv.kind === "ar" && z.lines.some(l => l.item === x.id)).pop(), il = ie.lines.find(l => l.item === x.id && l.sq > 0);
+    eq([il.sq, il.c, il.pk.u], [18, 4500, "Inner"], "3 inners of 6 sold as 18 mugs for 45.00");
+    eq(stockQ(x.id, loc) - q0, 30, "stock left"); eq(badChecks(), [], "serious problems");
+    // The reorder list rounds up to whole cases and orders in cases
+    x.reorder = 40; x.reorderQty = 30; persist();
+    const rr = roRows().find(z => z.x.id === x.id); ok(rr, "on the reorder list"); eq(rr.sug, 48, "30 rounds up to two cases");
+    x.reorder = null; delete x.reorderQty; persist(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

@@ -62,7 +62,9 @@ function revalueInventory(){
   // paBilled count what each PO line has received and billed so far, and padPend holds value for units billed before they arrive.
   const rcvSeen = new Map(), paBilled = new Map(), padPend = new Map();
   // Each cost layer can carry a lot number (lot): stock bought on a bill line with a lot, or opening stock with one.
-  const push = (k, q, v, lot, src) => {
+  // Landed costs (landed-cost.js): layers keep the entry they came in on (lk), and lkRcv counts what each entry brought in.
+  const lkRcv = new Map();
+  const push = (k, q, v, lot, src, lk) => {
     const L = layers.get(k) || (layers.set(k, []), layers.get(k));
     if (src && padPend.has(src)){ v += padPend.get(src); padPend.delete(src); }
     // Stock that went below zero is made good first. The gap between what the shortfall was costed at and what this
@@ -72,7 +74,7 @@ function revalueInventory(){
       if (Math.abs(L[0].q) < 1e-9){ v += L[0].v; L.shift(); }
     }
     if (pend.has(k)){ v += pend.get(k); pend.delete(k); }
-    if (q > 1e-9) L.push({q, v, lot:lot || "", ...(src ? {src} : {})});
+    if (q > 1e-9) L.push({q, v, lot:lot || "", ...(src ? {src} : {}), ...(lk ? {lk} : {})});
     else if (Math.abs(v) > 1e-9){ const pos = L.find(x => x.q > 0); if (pos) pos.v += v; else pend.set(k, v); }
   };
   // took, when given, collects the lots the stock came from: [{n lot number ("" for none), q}].
@@ -128,6 +130,16 @@ function revalueInventory(){
       else { const pos = L.find(x => x.q > 0); if (pos) pos.v += vNow; else pend.set(k, (pend.get(k) || 0) + vNow); }
     }
   };
+  // A landed cost (auto "lc" on the inventory account, "lcc" on cost of sales; lcs = the entry the stock came in on, lcv = the
+  // amount): the share for that entry's units still on hand at the location goes onto them, the rest to cost of sales.
+  const lcApply = (lc, lcc) => {
+    const k = key(lc.item, lc.loc), amt = lc.lcv || 0, R = lkRcv.get(lc.lcs + "|" + k) || 0;
+    const L = layers.get(k) || [], tagged = L.filter(x => x.q > 0 && x.lk === lc.lcs), onH = tagged.reduce((t, x) => t + x.q, 0);
+    const vInv = R > 1e-9 ? Math.round(amt * Math.min(1, onH / R)) : 0, vCost = amt - vInv;
+    setV(lc, vInv > 0 ? vInv : 0, vInv < 0 ? -vInv : 0);
+    if (lcc) setV(lcc, vCost > 0 ? vCost : 0, vCost < 0 ? -vCost : 0);
+    if (vInv && onH > 1e-9) for (const x of tagged) x.v += vInv * x.q / onH;
+  };
   for (const {e} of order){
     curDate = e.date;
     const groups = new Map(); let auto = false;
@@ -136,7 +148,7 @@ function revalueInventory(){
       if (!l.item) continue;
       if (l.pol && l.rq && !l.ag) billed.push(l);
       if (l.ag){ auto = true; if (!groups.has(l.ag)) groups.set(l.ag, []); groups.get(l.ag).push(l); continue; }
-      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v, l.lot, l.rpol); if (l.rpol) rcvSeen.set(l.rpol, (rcvSeen.get(l.rpol) || 0) + l.qty); last.set(l.item, unitCost(v, l.qty)); }
+      if (l.qty > 0){ const v = l.d - l.c; push(key(l.item, l.loc), l.qty, v, l.lot, l.rpol, e.id); lkRcv.set(e.id + "|" + key(l.item, l.loc), (lkRcv.get(e.id + "|" + key(l.item, l.loc)) || 0) + l.qty); if (l.rpol) rcvSeen.set(l.rpol, (rcvSeen.get(l.rpol) || 0) + l.qty); last.set(l.item, unitCost(v, l.qty)); }
       else if (l.qty < 0){ const took = []; consume(key(l.item, l.loc), l.item, -l.qty, took); setLots(l, took); }
     }
     const addBilled = () => { for (const l of billed) paBilled.set(l.pol, (paBilled.get(l.pol) || 0) + l.rq); };
@@ -144,6 +156,8 @@ function revalueInventory(){
     for (const g of groups.values()){
       const pa = g.find(l => l.auto === "pa");
       if (pa){ paApply(pa, g.find(l => l.auto === "pac")); continue; }
+      const lc = g.find(l => l.auto === "lc");
+      if (lc){ lcApply(lc, g.find(l => l.auto === "lcc")); continue; }
       // A build: every component leaves at FIFO cost and the finished item comes in at their total, plus labour and overhead.
       const bin = g.find(l => l.auto === "bin");
       if (bin){
@@ -184,7 +198,7 @@ function revalueInventory(){
 }
 
 // Lines that change stock: a quantity in or out, or a price adjustment (auto "pa", value only).
-const stkLine = l => l.item && (l.qty || l.auto === "pa");
+const stkLine = l => l.item && (l.qty || l.auto === "pa" || l.auto === "lc");
 // Quantity and value on hand by item and location, as of a date, straight from the journal lines.
 function stockSums(asOf = "9999-12-31", locFilter = "", exceptId = ""){
   const m = new Map();
@@ -479,13 +493,13 @@ function invSalesView(){
   </section>`;
 }
 // What kind of movement an item line is (item history and the inventory ledger).
-const invKind = (e, l) => l.auto === "pa" ? "Price adjustment" : e.rcv ? "Received" : e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
+const invKind = (e, l) => l.auto === "pa" ? "Price adjustment" : l.auto === "lc" ? "Landed cost" : e.rcv ? "Received" : e.cmr ? "Revalued" : e.bld ? (l.auto === "bin" ? "Assembled" : "Used in assembly") : e.cn ? (e.cn.kind === "ar" ? "Customer return" : "Vendor return") : /linked to items/.test(e.memo) ? "Linked balance" : l.sq ? "Sale" : e.lines.some(k => k.ag === l.ag && k.auto === "cogs") ? "Cost of sale" : e.lines.some(k => k.ag === l.ag && k.auto === "adj") ? "Count" : l.auto === "out" ? "Transfer out" : l.auto === "in" ? "Transfer in" : /opening/i.test(e.memo) ? "Opening stock" : "Purchase";
 function openItem(id){
   const x = itemById(id); if (!x) return;
   ui.itemOpen = id;
   const by = stockByItem(), s = by.get(id) || {q:0, v:0, locs:[]};
   const hist = [];
-  for (const e of books.entries) for (const l of e.lines) if (l.item === id && (l.qty || l.sq || l.auto === "pa")) hist.push({e, l});
+  for (const e of books.entries) for (const l of e.lines) if (l.item === id && (l.qty || l.sq || l.auto === "pa" || l.auto === "lc")) hist.push({e, l});
   const used = hist.length > 0;
   const kindOf = invKind;
   const D = invDefaults();
@@ -503,7 +517,7 @@ function openItem(id){
       ${vf("Unit", x.unit || "")}${vf("Barcode", x.barcode || "")}
       ${cfList("item").map(f => vf(f.name, cfVal(x, f))).join("")}
       ${vf("Wholesale price", amt(x.wholesale))}${vf("MSRP", amt(x.price))}${vf("Taxable", x.notTaxable ? "No" : "Yes")}${vf("Track lots", x.lots ? "Yes" : "No")}${vf("Track serial numbers", x.serial ? "Yes" : "No")}
-      ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}${vf("Lead time", x.lead > 0 ? plural(x.lead, "day", "days") : "")}
+      ${vf("Reorder at", x.reorder != null ? fmtQty(x.reorder) : "")}${vf("Reorder quantity", x.reorderQty > 0 ? fmtQty(x.reorderQty) : "")}${vf("Lead time", x.lead > 0 ? plural(x.lead, "day", "days") : "")}${vf("Case packs", pkViewText(x))}
       ${vf("Cost method", cmText(x))}${vf("Inventory account", acctLabel(acctById(x.inv || D.inv)))}${soldOn(TODAY) ? vf("Inventory sold account", acctLabel(acctById(soldAcctFor(x)))) : ""}${vf("Sales account", acctLabel(acctById(x.sales || D.sales)))}${vf("Cost of sales account", acctLabel(acctById(x.cogs || D.cogs)))}
     </dl>
     ${missing ? `<p class="msg bad" style="margin:0">${esc(missing)} Select Edit to fill it in.</p>` : ""}
@@ -531,6 +545,7 @@ function openItem(id){
         <label>Reorder at<input data-item="reorder" inputmode="decimal" value="${x.reorder != null ? x.reorder : ""}"></label>
         <label>Reorder quantity<input data-item="reorderQty" inputmode="decimal" value="${x.reorderQty > 0 ? x.reorderQty : ""}"></label>
         <label>Lead time (days)<input data-item="lead" inputmode="numeric" value="${x.lead > 0 ? x.lead : ""}" placeholder="Default"></label>
+        ${pkFieldsHtml(x)}
         <label>Amazon ASIN<input data-item="asin" value="${esc(x.asin || "")}" placeholder="Optional, for Vendor Central" autocomplete="off"></label>
         <label>Inventory account${acctPick('data-item="inv"', x.inv || D.inv, isStockAcct)}</label>${soldOn(TODAY) ? isdPick(x) : ""}
         <label>Sales account${acctPick('data-item="sales"', x.sales || D.sales, isSalesAcct)}</label>
@@ -554,7 +569,7 @@ function openItem(id){
 }
 /* Copy (Items table and item window): opens Add an item filled in from the item ui.itemCopy names. SKU, barcode and ASIN belong
    to one item, so they start blank; what the form doesn't show (ITEM_COPY) comes along when the item is added. */
-const ITEM_COPY = ["sold", "notTaxable", "lots", "serial", "lead", "prices", "qb", "cf"];
+const ITEM_COPY = ["sold", "notTaxable", "lots", "serial", "lead", "prices", "qb", "cf", "packs", "pkBuy", "pkSell"];
 const itemCopySrc = () => (ui.itemCopy && itemById(ui.itemCopy)) || null;
 function itemCopyExtra(x){
   const o = {}; if (x) for (const k of ITEM_COPY) if (x[k] !== undefined) o[k] = JSON.parse(JSON.stringify(x[k]));
@@ -855,17 +870,17 @@ function itemRowLines(d){
   if (!d || d.type === "je" || !d.items) return {lines:out, probs};
   d.items.forEach((r, i) => {
     if (!String(r.t).trim() && !String(r.q).trim() && !String(r.p).trim()) return;
-    const it = itemFromText(r.t), q = parseQty(r.q), p = parseAmt(r.p);
+    const it = itemFromText(r.t), q0 = parseQty(r.q), p = parseAmt(r.p), q = q0 * pkN(r);
     if (!it) return probs.push(`Item row ${i + 1}: choose an item`);
     if (!(q > 0)) return probs.push(`Item row ${i + 1}: quantity must be more than zero`);
     if (qtyProb(it, q)) return probs.push(`Item row ${i + 1}: ${qtyProb(it, q)}`);
     if (isNaN(p)) return probs.push(`Item row ${i + 1}: ${d.type === "ar" ? "price" : "cost"} must be a number`);
     if (!locById(r.loc) || !deptById(r.dept)) return probs.push(`Item row ${i + 1}: choose a location and department`);
-    const sales = docSide(d.type) === "ar", amt = Math.round(q * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
+    const sales = docSide(d.type) === "ar", amt = Math.round(q0 * p), acct = sales ? (it.sales || invDefaults().sales) : (it.inv || invDefaults().inv);
     if (!acctById(acct)) return probs.push(`${it.code} has no ${sales ? "sales" : "inventory"} account`);
     const debit = d.type === "ap" || d.type === "cn";
     if (d.type === "ap" && it.lots && !rvPol(r.pol) && !String(r.lot || "").trim()) return probs.push(`Item row ${i + 1}: enter the lot number for ${it.code}`);
-    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sn && r.sn.length ? {sn:r.sn} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {})});
+    out.push({a:acct, d: debit ? centsToInput(amt) : "", c: debit ? "" : centsToInput(amt), loc:r.loc, dept:r.dept, p:"", item:it.id, iq:q, amt, ...(r.txr ? {txr:r.txr} : {}), ...(d.type === "ap" && String(r.lot || "").trim() ? {lot:String(r.lot).trim()} : {}), ...(r.sn && r.sn.length ? {sn:r.sn} : {}), ...(r.sol ? {sol:r.sol} : {}), ...(r.pol && d.type === "ap" ? {pol:r.pol} : {}), ...(pkN(r) > 1 ? {pk:r.pk} : {})});
   });
   return {lines:out, probs};
 }

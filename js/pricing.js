@@ -36,7 +36,7 @@ function itemSellPrice(it, pid, q = 1, date = TODAY){
 // Reprices an order line when its quantity changes, while the price is still the one filled in. Returns whether it changed.
 function ordRepriced(i){
   const f = ordState().form, r = f && f.lines[i]; if (!r || f.kind === "po" || !r.pAuto || r.p !== r.pAuto) return false;
-  const it = itemFromText(r.t), np = it && itemSellPrice(it, f.party, parseQty(r.q) || 1, f.date); if (!np || centsToInput(np) === r.p) return false;
+  const it = itemFromText(r.t), np = it && pkSellPrice(it, f.party, r, f.date); if (!np || centsToInput(np) === r.p) return false;
   r.p = r.pAuto = centsToInput(np); return true;
 }
 // "10:5, 50:10" (at least 10, 5% off; at least 50, 10% off) to and from x.qb.

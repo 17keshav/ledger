@@ -743,13 +743,14 @@ document.addEventListener("change", ev => {
       const it = itemFromText(t.value);
       if (it){ r.t = itemLabel(it); r.a = ""; delete r.tax;
         if (docSub(D.kind) === "ap"){ if (!String(r.p).trim() || (r.pAuto && r.p === r.pAuto)){ const st = stockByItem().get(it.id), c = buyCostFor(buyCost(it, D.date, st && st.q > 0 ? Math.round(st.v / st.q) : 0), D.party, D.date); r.p = c ? centsToInput(c) : ""; r.pAuto = r.p; } }
-        else if (!String(r.p).trim()){ const p = itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date); if (p) r.p = r.pAuto = centsToInput(p); } }
+        else if (!String(r.p).trim()){ const p = itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date); if (p) r.p = r.pAuto = centsToInput(p); }
+        pkPick(r, it, docSub(D.kind) === "ap" || D.kind === "dn" ? "buy" : "sell", D.party, D.date); }
       if (it && D.lines[D.lines.length - 1] === r) D.lines.push(blankDocLine(r));
       render(); const n = document.querySelector(`#doc-form tr[data-di="${D.lines.indexOf(r)}"] [data-dl="${it ? "q" : "a"}"]`); if (n) n.focus();
       return;
     }
     if (k === "a" && D.lines[D.lines.length - 1] === r && t.value){ D.lines.push(blankDocLine(r)); render(); return; }
-    if (k === "q" && docSide(D.kind) === "ar" && r.pAuto && r.p === r.pAuto){ const it = itemFromText(r.t), np = it && itemSellPrice(it, D.party, parseQty(r.q) || 1, D.date); if (np && centsToInput(np) !== r.p){ r.p = r.pAuto = centsToInput(np); render(); return; } }
+    if (k === "q" && docSide(D.kind) === "ar" && r.pAuto && r.p === r.pAuto){ const it = itemFromText(r.t), np = it && pkSellPrice(it, D.party, r, D.date); if (np && centsToInput(np) !== r.p){ r.p = r.pAuto = centsToInput(np); render(); return; } }
     docRefresh(); return;
   }
   if (t.dataset.taxr){

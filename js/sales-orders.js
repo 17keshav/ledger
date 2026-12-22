@@ -65,7 +65,7 @@ function soConvert(o){
       if (q <= 0) continue;
       used.set(it.id, (used.get(it.id) || 0) + q);
     }
-    lines.push({t:it ? itemLabel(it) : "", a:it ? "" : (r.l.a || ""), desc:it ? "" : r.l.desc, q:String(q), p:String(r.l.p / 100), loc:o.loc, dept:o.dept, sol:soKey(o, r.l)});
+    lines.push({t:it ? itemLabel(it) : "", a:it ? "" : (r.l.a || ""), desc:it ? "" : r.l.desc, ...pkOrdRow(r.l, q), loc:o.loc, dept:o.dept, sol:soKey(o, r.l)});
   }
   const S = ordState();
   if (!lines.length){ S.msg = ""; S.done = `Nothing on sales order ${o.no} can be invoiced yet: none of what’s left is in stock at ${dimLabel(locById(o.loc))}. It stays on backorder (${back.join(", ")}).`; render(); return; }
@@ -84,7 +84,7 @@ function soDoneText(o){
 // An invoice line can't take more than what's left on its sales order line.
 function soDocMsg(D){
   const want = new Map();
-  D.lines.forEach((r, i) => { if (r.sol && String(r.t).trim()) { const q = parseQty(r.q); if (q > 0) want.set(r.sol, {q:(want.get(r.sol) || {q:0}).q + q, i}); } });
+  D.lines.forEach((r, i) => { if (r.sol && String(r.t).trim()) { const q = parseQty(r.q) * pkN(r); if (q > 0) want.set(r.sol, {q:(want.get(r.sol) || {q:0}).q + q, i}); } });
   if (!want.size) return "";
   const ship = soShipped(D.id);
   for (const [sol, w] of want){

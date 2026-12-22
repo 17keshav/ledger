@@ -78,7 +78,7 @@ function licBuyWarning(x, q, onHand, onOrder){
 function licOrdHtml(f){
   if (!f || f.kind !== "po") return "";
   const stock = stockByItem(TODAY), on = ordOnOrder(), own = f.id ? ordById(f.id) : null, qs = new Map();
-  for (const r of f.lines){ const it = itemFromText(r.t), q = parseQty(r.q); if (it && q > 0) qs.set(it.id, (qs.get(it.id) || 0) + q); }
+  for (const r of f.lines){ const it = itemFromText(r.t), q = parseQty(r.q) * (it ? pkN(r) : 1); if (it && q > 0) qs.set(it.id, (qs.get(it.id) || 0) + q); }
   const warns = [];
   for (const [id, q] of qs){
     const mine = own && ordStatus(own) === "open" ? own.lines.filter(l => l.item === id).reduce((t, l) => t + l.q, 0) : 0;

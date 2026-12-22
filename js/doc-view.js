@@ -26,7 +26,7 @@ function docViewData(id){
     const it = l.item ? itemById(l.item) : null, iq = Math.abs(l.sq || l.qty || l.rq || l.tq || (e.lines.find(k => k.ag === l.ag && k.auto === "out") || {}).qty || 1);
     // Invoices and bills show the item's SKU, quantity and unit price; accounts, locations and departments stay off them.
     const lt = it ? lotText(e, it.id) : "";
-    return it ? {desc:it.name + (lt ? ` (${lt})` : ""), sku:it.code, qty:`${fmtQty(iq)}${it.unit ? " " + it.unit : ""}`, price:NF.format(amt / iq / 100), amt}
+    return it ? {desc:it.name + (lt ? ` (${lt})` : ""), sku:it.code, qty:pkQtyText(l.pk, iq, it.unit), price:NF.format(amt / pkPer(l.pk, iq) / 100), amt}
       : {desc:l.m || e.memo || (a ? a.name : ""), sku:"", qty:"", price:"", amt};
   });
   const items = lines.some(l => l.sku);

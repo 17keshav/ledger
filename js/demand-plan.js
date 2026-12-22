@@ -64,6 +64,7 @@ function dpRows(){
     let sug = Math.ceil(Math.max(0, need + safety - have - ord + cm) - 1e-9);
     if (sug > 0 && x.reorderQty > 0) sug = Math.ceil(sug / x.reorderQty) * x.reorderQty;
     if (sug > 0 && !unitDec(x.unit)) sug = Math.ceil(sug);
+    if (sug > 0) sug = pkRoundUp(x, sug);
     const sold12 = h.slice(-13, -1).reduce((t, v) => t + v, 0);
     return {x, h, f, method, lead, need, safety, have, ord, cm, sug, sold12, next, past, ven:S.ven[x.id] ?? (lb.vendor || ""), cost:buyCost(x, TODAY, lb.cost), qty:S.qty[x.id] ?? (sug ? String(sug) : ""), on:!S.off[x.id] && (sug > 0 || !!(S.pick || {})[x.id] || parseQty(S.qty[x.id]) > 0)};
   }).filter(r => !S.only || r.sug > 0).sort((a, b) => b.sug * (b.cost || 1) - a.sug * (a.cost || 1) || byCodeStr(a.x, b.x));
@@ -77,7 +78,7 @@ function dpCreate(){
     if (qtyProb(r.x, q)){ S.msg = `${r.x.code}: ${qtyProb(r.x, q)}.`; S.bad = true; render(); return; }
     if (!partyById(r.ven)){ S.msg = `Choose a vendor for ${r.x.code}.`; S.bad = true; render(); return; }
     if (!by.has(r.ven)) by.set(r.ven, []);
-    by.get(r.ven).push({item:r.x.id, desc:r.x.name, q, p:buyCostFor(r.cost, r.ven, TODAY), id:"l" + uid()});
+    by.get(r.ven).push({item:r.x.id, desc:r.x.name, ...pkBuyLine(r.x, q, buyCostFor(r.cost, r.ven, TODAY)), id:"l" + uid()});
   }
   const d = bkDefaultDims(), made = [];
   for (const [ven, lines] of by){
