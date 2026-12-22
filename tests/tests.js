@@ -2639,9 +2639,42 @@
     pnMakeForecast(); const fcB = rfList().find(b => b.plan); ok(fcB && fcB.fc, pnSt().msg);
     const fy = fiscalYearOf(TODAY), i0 = fy.months.findIndex(m => m.end === M2.P[0].end);
     if (i0 >= 0) eq(fcB.lines.filter(l => l.a === x.sales).reduce((t, l) => t + l.m[i0], 0), [...M2.acct].filter(([k]) => k.startsWith(x.sales + "|") && k.endsWith("|" + M2.P[0].end)).reduce((t, [, v]) => t + v, 0), "the forecast's sales for that period come from the plan");
+    // 8. Channels forecast apart: last period 3 wholesale and 1 retail, so 3-period averages of 1 and 1/3.
+    delete set.ov[x.id]; persist();
+    const P8 = pnCtx("").P.next, d0 = pnDays(P8[0]); let f8 = pnFc(x, pnCtx(""));
+    eq([f8.ws[0], Math.round(f8.rt[0] * 3000), f8.method], [1, 1000, "3-period average"], "wholesale 1 a period, retail and online 1/3");
+    // A 50% lift on retail and online for the first 10 days of the first period and all of the second.
+    const pm = {id:"pmPnT", name:"Plan lift (test)", pct:0, lift:50, from:P8[0].start, to:addDays(P8[0].start, 9), items:[x.id], ch:"rt"}, pm2 = {...pm, id:"pmPnT2", from:P8[1].start, to:P8[1].end};
+    const M8a = pnMoney(); promos().push(pm, pm2); persist(); f8 = pnFc(x, pnCtx("")); const M8b = pnMoney();
+    eq(f8.ws.slice(0, 3), [1, 1, 1], "wholesale isn't lifted by a retail promotion");
+    eq([Math.round(f8.rt[0] * 1e6), Math.round(f8.rt[1] * 1e6), Math.round(f8.rt[2] * 1e6)], [Math.round((1 + 0.5 * 10 / d0) / 3 * 1e6), 500000, 333333], "1/3 x (1 + 50% x 10 days of " + d0 + "), 1/3 x 1.5, then 1/3");
+    eq(f8.promo[1], ["Plan lift (test) (+50%)"], "the promotion is named on the period");
+    eq(M8b.per[1].rev - M8a.per[1].rev, 333, "1/6 more units at 20.00 MSRP: 1,000 + 1,000 - (1,000 + 666.67) = 3.33");
+    show("plan-forecasts"); ok(document.querySelector(`input[data-pnov="${x.id}"]`).closest("td").classList.contains("pn-promo"), "marked on the forecast box");
+    // Typed over: 8 split as the worked-out forecast was.
+    set.ov[x.id] = {[P8[1].end]:8}; persist(); f8 = pnFc(x, pnCtx(""));
+    eq([Math.round(f8.ws[1] * 1000), Math.round(f8.rt[1] * 1000)], [5333, 2667], "8 split 1 : 0.5");
+    // Turned off: the total (4/3) forecast and split by the 1-in-4 share.
+    delete set.ov[x.id]; set.byCh = false; persist(); f8 = pnFc(x, pnCtx(""));
+    eq([Math.round(f8.ws[2] * 1000), Math.round(f8.rt[2] * 1000)], [1000, 333], "4/3 split 3 : 1"); delete set.byCh; persist();
+    // 9. Versions: keep one with the promotions, take them away, and compare.
+    const v1 = pnVerKeep("Plan test v1"); eq(pnVers()[0], v1, "kept, newest first");
+    books.promos = promos().filter(p => p !== pm && p !== pm2); persist();
+    const cmp = pnVerCompare(v1, pnVerGet("now")), cr = cmp.items.find(z => z.id === x.id), mr = cmp.money.find(z => z.end === P8[1].end);
+    ok(cr && Math.abs(cr.d + 1/6 + 0.5 * 10 / d0 / 3) < 0.02, "units: the lift taken away " + JSON.stringify(cr && cr.d));
+    eq(mr.b.rev - mr.a.rev, -333, "revenue for the second period down 3.33");
+    eq(cmp.items[0].id, x.id, "the biggest change first");
+    set.ov[x.id] = {[P8[0].end]:8}; set.it[x.id] = {eol:P8[5].end}; persist(); const v2 = pnVerKeep(""); delete set.ov[x.id]; delete set.it[x.id]; persist();
+    ok(/^Plan of /.test(v2.name), "a name when none is typed");
+    show("plan-versions"); ok(/Plan test v1/.test(mainText()), "versions listed");
+    const ub = document.querySelector(`[data-act="pn-ver-use"][data-id="${v2.id}"]`); ub.click(); ok(!set.ov[x.id], "asks before using it"); ub.click();
+    eq([set.ov[x.id] && set.ov[x.id][P8[0].end], set.it[x.id] && set.it[x.id].eol], [8, P8[5].end], "its typed forecasts and item settings put back");
+    document.querySelector(`[data-act="pn-ver-cmp"][data-id="${v1.id}"]`).click(); ok(/compared with The plan now/.test(mainText()) && /Units by item/.test(mainText()), "the comparison shows");
+    const db = document.querySelector(`[data-act="pn-ver-del"][data-id="${v1.id}"]`); db.click(); db.click(); ok(!pnVers().includes(v1), "deleted");
+    books.planVers = pnVers().filter(v => v !== v2); delete set.ov[x.id]; delete set.it[x.id]; persist();
     show("plan-money"); ok(/Gross margin/.test(mainText()), "the page draws");
     ok(TAB_MENUS.find(m => m.id === "planning").views.includes("demand-plan") && !TAB_MENUS.find(m => m.id === "reports").views.includes("demand-plan"), "Demand planning moved under Planning");
-    show("planning-home"); eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["demand-plan", "open-to-buy", "plan-customers", "plan-forecasts", "plan-licensing", "plan-money", "stock-projection"], "Planning lists its pages");
+    show("planning-home"); eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["demand-plan", "open-to-buy", "plan-customers", "plan-forecasts", "plan-licensing", "plan-money", "plan-versions", "stock-projection"], "Planning lists its pages");
     // Clean up.
     books.budgets = budgets().filter(b => b !== fcB); books.orders = orders().filter(o => o !== so && o !== po);
     books.entries = books.entries.filter(z => z !== e && z !== s1 && z !== s2); if (ch0) c0.channel = ch0; persist();

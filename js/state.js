@@ -22,7 +22,7 @@ const TAB_MENUS = [
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
   {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
   {id:"budgets", label:"Budgets", views:["budgets-home", "budgets", "forecasts", "budget-scenarios"]},
-  {id:"planning", label:"Planning", views:["planning-home", "demand-plan", "stock-projection", "plan-forecasts", "open-to-buy", "plan-customers", "plan-licensing", "plan-money"]},
+  {id:"planning", label:"Planning", views:["planning-home", "demand-plan", "stock-projection", "plan-forecasts", "open-to-buy", "plan-customers", "plan-licensing", "plan-money", "plan-versions"]},
 ];
 // Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
@@ -58,7 +58,7 @@ const HUB_GROUPS = {
     {label:"People", views:["payroll:emps", "payroll:org", "hr"]},
   ],
   "budgets-home":[{label:"", views:["budgets", "forecasts", "budget-scenarios", "profit-and-loss:budget"]}],
-  "planning-home":[{label:"Demand and supply", views:["demand-plan", "stock-projection", "plan-forecasts", "plan-customers"]}, {label:"Buying and money", views:["open-to-buy", "plan-licensing", "plan-money"]}],
+  "planning-home":[{label:"Demand and supply", views:["demand-plan", "stock-projection", "plan-forecasts", "plan-customers"]}, {label:"Buying and money", views:["open-to-buy", "plan-licensing", "plan-money", "plan-versions"]}],
   "royalties-home":[{label:"", views:["royalty-report", "licensors", "license-terms"]}],
   "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };

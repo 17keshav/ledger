@@ -21,11 +21,27 @@ const PN_N = 12;
 let pnCache = {k:"", v:null};
 // History and periods, computed once per save and location.
 function pnCtx(loc = ""){
-  const k = `${coId}|${books.savedAt}|${books.entries.length}|${TODAY}|${loc}|${JSON.stringify(books.plan || {})}`;
+  const k = `${coId}|${books.savedAt}|${books.entries.length}|${TODAY}|${loc}|${JSON.stringify(books.plan || {})}|${JSON.stringify((books.promos || []).filter(p => p.lift))}`;
   if (pnCache.k === k) return pnCache.v;
   const P = dpPeriods(24, PN_N), hist = dpHistory(P.past, loc);
-  pnCache = {k, v:{P, hist, loc, fc:new Map(), mix:pnMixAll(P.past.slice(-13, -1), loc)}};
+  pnCache = {k, v:{P, hist, histCh:pnHistCh(P.past, loc), loc, fc:new Map(), mix:pnMixAll(P.past.slice(-13, -1), loc)}};
   return pnCache.v;
+}
+// Units sold per item per past period, by channel: Map item -> {ws:[], rt:[]}.
+function pnHistCh(past, loc){
+  const m = new Map(), from = past[0].start, to = past[past.length - 1].end;
+  for (const e of books.entries){
+    if (e.date < from) continue; if (e.date > to) break;
+    let ch;
+    for (const l of e.lines){
+      if (!l.item || !l.sq || (loc && l.loc !== loc)) continue;
+      const i = past.findIndex(p => e.date >= p.start && e.date <= p.end); if (i < 0) continue;
+      if (ch === undefined){ const pid = pnCustOf(e); ch = saleCh(e, pid ? partyById(pid) : null); }
+      const o = m.get(l.item) || (m.set(l.item, {ws:new Array(past.length).fill(0), rt:new Array(past.length).fill(0)}), m.get(l.item));
+      o[ch][i] += l.sq;
+    }
+  }
+  return m;
 }
 // Units sold over the last 12 ended periods by channel (saleCh: wholesale, or retail and online), per item and in total.
 function pnMixAll(past, loc){
@@ -66,33 +82,64 @@ function pnSplit(v, shares){
   for (let j = 0; left !== 0 && j < order.length * 2; j++){ out[order[j % order.length][1]] += step; left -= step; }
   return out;
 }
-// Revenue per unit: the wholesale price for wholesale sales and the MSRP for retail and online sales, by that share.
-function pnUnitRev(x, C){ const ws = x.wholesale || x.price || 0, rt = x.price || x.wholesale || 0, s = pnRtShare(x, C); return (1 - s) * ws + s * rt; }
-// Royalty per unit: wholesale price at the wholesale rate, and the MSRP at the retail rate, by that share.
-function pnUnitRoy(x, C, T){ const ws = x.wholesale || x.price || 0, rt = x.price || x.wholesale || 0, s = pnRtShare(x, C), wr = +T.wr || 0, rr = T.rr == null || T.rr === "" ? wr : +T.rr || 0; return ((1 - s) * ws * wr + s * rt * rr) / 100; }
+// Prices a unit: the wholesale price for wholesale sales, the MSRP for retail and online sales.
+const pnPrices = x => ({ws:x.wholesale || x.price || 0, rt:x.price || x.wholesale || 0});
+// Royalty rates: wholesale, and retail (the wholesale one when no retail rate is set).
+const pnRates = T => { const wr = +T.wr || 0; return {ws:wr, rt:T.rr == null || T.rr === "" ? wr : +T.rr || 0}; };
+// Promotions with an expected sales lift that cover an item, and the lift each gives a period for one channel: the lift times
+// the share of the period's days it runs.
+function pnPromoLift(x, p, ch){
+  let f = 0; const names = [];
+  for (const pm of promos()){
+    if (!(+pm.lift > 0) || (pm.ch && pm.ch !== ch) || (pm.cat && keyOf(pm.cat) !== keyOf(x.cat)) || ((pm.items || []).length && !pm.items.includes(x.id))) continue;
+    const a = pm.from && pm.from > p.start ? pm.from : p.start, b = pm.to && pm.to < p.end ? pm.to : p.end; if (a > b) continue;
+    f += (+pm.lift / 100) * (daysBetween(a, b) + 1) / pnDays(p); names.push(`${pm.name} (+${+pm.lift}%)`);
+  }
+  return {f:1 + f, names};
+}
 const pnDays = p => daysBetween(p.start, p.end) + 1;
 const pnDone = h => h.slice(0, -1);
-// The forecast for the next PN_N periods: {f, base, method, like}.
+// The forecast for the next PN_N periods: {f total, ws wholesale, rt retail and online, base (before typing over), method,
+// like, typed, promo [names per period]}. Each channel is forecast from its own history (books.plan.byCh, on unless turned
+// off; off, the total is forecast and split by pnRtShare), then raised by promotions' expected lift for that channel; a total
+// typed over is split between the channels as the worked-out forecast was.
 function pnFc(x, C = pnCtx(pnSt().loc)){
   if (C.fc.has(x.id)) return C.fc.get(x.id);
-  const S = pnSet(), it = S.it[x.id] || {}, zero = new Array(C.P.past.length).fill(0);
-  let h = C.hist.get(x.id) || zero, like = null;
-  if (it.like && itemById(it.like) && pnDone(h).filter(v => v).length < 3){
+  const S = pnSet(), it = S.it[x.id] || {}, zero = new Array(C.P.past.length).fill(0), byCh = S.byCh !== false;
+  let src = x.id, scale = 1, like = null;
+  if (it.like && itemById(it.like) && pnDone(C.hist.get(x.id) || zero).filter(v => v).length < 3){
     const pct = it.likePct === "" || it.likePct == null ? 100 : +it.likePct;
-    like = itemById(it.like); h = (C.hist.get(like.id) || zero).map(v => v * (isFinite(pct) ? pct : 100) / 100);
+    like = itemById(it.like); src = like.id; scale = (isFinite(pct) ? pct : 100) / 100;
   }
-  const r = dpForecast(h, PN_N), base = r.f.map((v, i) => it.eol && C.P.next[i].start > it.eol ? 0 : v), ov = S.ov[x.id] || {};
+  const sc = a => a.map(v => v * scale), methods = [];
+  let ws, rt;
+  if (byCh){
+    const hc = C.histCh.get(src) || {ws:zero, rt:zero}, a = dpForecast(sc(hc.ws), PN_N), b = dpForecast(sc(hc.rt), PN_N);
+    ws = a.f; rt = b.f; for (const r of [a, b]) if (r.method !== "No sales yet" && !methods.includes(r.method)) methods.push(r.method);
+  } else {
+    const r = dpForecast(sc(C.hist.get(src) || zero), PN_N), s = pnRtShare(x, C);
+    ws = r.f.map(v => v * (1 - s)); rt = r.f.map(v => v * s); methods.push(r.method);
+  }
+  const promo = C.P.next.map(() => []);
+  C.P.next.forEach((p, i) => {
+    if (it.eol && p.start > it.eol){ ws[i] = 0; rt[i] = 0; return; }
+    const lw = pnPromoLift(x, p, "ws"), lr = pnPromoLift(x, p, "rt");
+    ws[i] *= lw.f; rt[i] *= lr.f; for (const n of [...lw.names, ...lr.names]) if (!promo[i].includes(n)) promo[i].push(n);
+  });
+  const base = ws.map((v, i) => v + rt[i]), ov = S.ov[x.id] || {}, share = pnRtShare(x, C);
   const f = base.map((v, i) => ov[C.P.next[i].end] != null ? +ov[C.P.next[i].end] : v);
-  const out = {f, base, method:like ? `From ${like.code}` : r.method, like, typed:C.P.next.map(p => ov[p.end] != null)};
+  f.forEach((v, i) => { if (v === base[i]) return; const s = base[i] > 0 ? rt[i] / base[i] : share; rt[i] = v * s; ws[i] = v - rt[i]; });
+  const method = like ? `From ${like.code}` : methods.length ? methods.join(" and ") : "No sales yet";
+  const out = {f, ws, rt, base, method, like, typed:C.P.next.map(p => ov[p.end] != null), promo};
   C.fc.set(x.id, out); return out;
 }
-// Units a day on a date: the period it falls in (the current one uses the first forecast period's rate).
-function pnRate(fc, P, date){
-  for (let i = 0; i < P.next.length; i++) if (date <= P.next[i].end) return fc.f[i] / pnDays(P.next[i]);
-  const l = P.next.length - 1; return fc.f[l] / pnDays(P.next[l]);
+// Units a day on a date (k: "f" total, "ws" or "rt"): the period it falls in (the current one uses the first forecast period's rate).
+function pnRate(fc, P, date, k = "f"){
+  for (let i = 0; i < P.next.length; i++) if (date <= P.next[i].end) return fc[k][i] / pnDays(P.next[i]);
+  const l = P.next.length - 1; return fc[k][l] / pnDays(P.next[l]);
 }
 // Units forecast from one date to another (both included).
-function pnUnits(fc, P, from, to){ let t = 0; for (let d = from; d <= to; d = addDays(d, 1)) t += pnRate(fc, P, d); return t; }
+function pnUnits(fc, P, from, to, k = "f"){ let t = 0; for (let d = from; d <= to; d = addDays(d, 1)) t += pnRate(fc, P, d, k); return t; }
 const pnItems = () => items().filter(x => !x.inactive);
 // Open purchase orders by item: [{date, q, no, id, late}] by the date expected (else ordered + lead time; past ones today).
 function pnIncoming(loc){
@@ -202,28 +249,33 @@ function renderPlanForecasts(){
   const body = list.map(x => {
     const fc = pnFc(x, C), h = C.hist.get(x.id) || [], acc = pnAcc(h), A = pnAccSum(acc); all.push(...acc);
     const it = set.it[x.id] || {}, open = S.open === "f:" + x.id;
-    const cells = C.P.next.slice(0, N).map((p, i) => `<td class="amt"><input class="amt${fc.typed[i] ? " pn-typed" : ""}" data-pnov="${x.id}" data-end="${p.end}" value="${fc.typed[i] ? esc(fmtQty(fc.f[i])) : ""}" placeholder="${esc(pnQ(fc.base[i]))}" inputmode="decimal" style="width:5.5em" aria-label="Forecast for ${esc(x.code)}, ${esc(p.label)}"></td>`).join("");
+    const cells = C.P.next.slice(0, N).map((p, i) => `<td class="amt${fc.promo[i].length ? " pn-promo" : ""}"${fc.promo[i].length ? ` title="${esc(`Promotions: ${fc.promo[i].join(", ")}`)}"` : ""}><input class="amt${fc.typed[i] ? " pn-typed" : ""}" data-pnov="${x.id}" data-end="${p.end}" value="${fc.typed[i] ? esc(fmtQty(fc.f[i])) : ""}" placeholder="${esc(pnQ(fc.base[i]))}" inputmode="decimal" style="width:5.5em" aria-label="Forecast for ${esc(x.code)}, ${esc(p.label)}"></td>`).join("");
     return `<tr><td class="l"><button class="acct" data-act="item-open" data-id="${x.id}">${esc(x.code)}</button></td>
       <td class="l"><button class="linkish" data-act="pn-open" data-id="f:${x.id}" aria-expanded="${open}">${esc(x.name)}</button>${it.eol ? ` ${stPill(`Ends ${fmtDate(it.eol)}`, "muted")}` : ""}</td>
       <td class="l">${esc(fc.method)}</td><td class="amt">${dpSpark(pnDone(h))}</td>${cells}
       <td class="amt" title="${A ? `Forecast against actual over ${acc.length} periods` : ""}">${A ? pnPct(A.err) : "–"}</td><td class="amt">${A ? (A.bias > 0 ? "+" : "") + pnPct(A.bias) : "–"}</td></tr>
-      ${open ? `<tr><td></td><td colspan="${5 + N + 1}">${pnItemSettings(x, it, acc, C)}</td></tr>` : ""}`; }).join("");
+      ${open ? `<tr><td></td><td colspan="${5 + N + 1}">${pnItemSettings(x, it, acc, C, fc)}</td></tr>` : ""}`; }).join("");
   const T = pnAccSum(all);
   return `<div class="stack">${pnMsg()}
     <section class="panel stack">
-      <p class="hint" style="margin:0">The forecast for each item, by period. The grey number is the forecast worked out from sales; type over it for a promotion or a big order you expect, and clear the box to go back. Select an item to forecast it from a similar item while it has little history, or to set the date it ends. Error is how far each of the last 6 periods’ forecast, worked out from the sales before it, was from what sold (total difference over units sold); bias is whether it ran high (+) or low (−).</p>
+      <p class="hint" style="margin:0">The forecast for each item, by period. The grey number is the forecast worked out from sales, wholesale and retail and online each from their own sales, raised by any promotion with an expected sales lift (marked, with its name on the box); type over it for a promotion or a big order you expect, and clear the box to go back. Select an item to forecast it from a similar item while it has little history, or to set the date it ends. Error is how far each of the last 6 periods’ forecast, worked out from the sales before it, was from what sold (total difference over units sold); bias is whether it ran high (+) or low (−).</p>
       ${pnFilters(false)}
+      <label class="check"><input type="checkbox" data-pn="bych" ${set.byCh !== false ? "checked" : ""}> Forecast wholesale and retail and online separately</label>
       ${T ? `<p style="margin:0"><strong>All items, last 6 periods:</strong> error ${pnPct(T.err)}, bias ${T.bias > 0 ? "+" : ""}${pnPct(T.bias)}, on ${pnQ(T.a)} units sold.</p>` : ""}
       ${list.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="l">Method</th><th class="amt">Last 2 years</th>${C.P.next.slice(0, N).map(p => `<th class="amt">${esc(fmtDate(p.end, true))}</th>`).join("")}<th class="amt">Error</th><th class="amt">Bias</th></tr></thead><tbody>${body}</tbody></table></div>`
         : `<p class="hint" style="margin:0">No items match.</p>`}
     </section></div>`;
 }
-function pnItemSettings(x, it, acc, C){
-  const others = pnItems().filter(y => y.id !== x.id).sort(byCodeStr);
+function pnItemSettings(x, it, acc, C, fc){
+  const N = 6, nx = C.P.next.slice(0, N), others = pnItems().filter(y => y.id !== x.id).sort(byCodeStr);
   return `<div class="row" style="margin:6px 0">
       <label>Forecast from a similar item<select data-pnit="like" data-id="${x.id}"><option value="">No, its own sales</option>${others.map(y => `<option value="${y.id}" ${it.like === y.id ? "selected" : ""}>${esc(y.code)} ${esc(y.name)}</option>`).join("")}</select></label>
       <label>At this percentage of its sales<input data-pnit="likePct" data-id="${x.id}" value="${esc(it.likePct ?? "")}" placeholder="100" inputmode="decimal" style="max-width:7em"></label>
       <label>Ends on (no forecast after)${dateBox(`data-pnit="eol" data-id="${x.id}"`, it.eol || "")}</label></div>
+    <table class="aging pn-ch"><thead><tr><th class="l">By channel</th>${nx.map(p => `<th class="amt">${esc(fmtDate(p.end, true))}</th>`).join("")}</tr></thead><tbody>
+      <tr><td class="l">Wholesale</td>${nx.map((p, i) => `<td class="amt">${pnQ(fc.ws[i])}</td>`).join("")}</tr>
+      <tr><td class="l">Retail and online</td>${nx.map((p, i) => `<td class="amt">${pnQ(fc.rt[i])}</td>`).join("")}</tr>
+      <tr><td class="l">Promotions</td>${nx.map((p, i) => `<td class="amt">${fc.promo[i].length ? esc(fc.promo[i].join(", ")) : "–"}</td>`).join("")}</tr></tbody></table>
     <p class="hint" style="margin:0">A similar item’s sales are used while this one has sold in fewer than 3 periods. ${acc.length ? `Last ${acc.length} periods, forecast against sold: ${acc.map(r => `${pnQ(r.f)} / ${pnQ(r.a)}`).join(", ")}.` : "No ended periods to check the forecast against yet."}</p>`;
 }
 /* ----- Open-to-buy ----- */
@@ -324,9 +376,9 @@ function pnLicData(){
     const y = royYear(L, TODAY), earned = royEarned(L.name, y.start, TODAY), se = licSellEnd(L);
     let rest = 0; const left = [];
     for (const x of its){
-      const fc = pnFc(x, C), T = licTermsOn(x, TODAY), perUnit = pnUnitRoy(x, C, T);
+      const fc = pnFc(x, C), T = licTermsOn(x, TODAY), pr = pnPrices(x), rt = pnRates(T);
       const end = L.end && licSellEnd(L) < y.end ? licSellEnd(L) : y.end;
-      if (end > TODAY) rest += pnUnits(fc, C.P, addDays(TODAY, 1), end) * perUnit;
+      if (end > TODAY) rest += (pnUnits(fc, C.P, addDays(TODAY, 1), end, "ws") * pr.ws * rt.ws + pnUnits(fc, C.P, addDays(TODAY, 1), end, "rt") * pr.rt * rt.rt) / 100;
       if (se && se >= TODAY){
         const have = (stock.get(x.id) || {q:0}).q + (on.get(x.id) || 0), sell = pnUnits(fc, C.P, TODAY, se);
         if (have - sell > 0.5) left.push({x, have, sell, left:have - sell});
@@ -357,15 +409,15 @@ function renderPlanLicensing(){
     </section></div>`;
 }
 /* ----- Plan to budget ----- */
-// By the next n periods: revenue (forecast at pnUnitRev), cost of sales, purchases (on order plus open to
+// By the next n periods: revenue (wholesale units at the wholesale price, the rest at the MSRP), cost of sales, purchases (on order plus open to
 // buy above zero) and the stock planned at each period end; plus revenue and cost by account for making a forecast.
 function pnMoney(n = 6){
   const S = pnSt(), C = pnCtx(S.loc), stock = stockByItem(TODAY, S.loc), last = ordLastBuys(), O = pnOtb(n), P = C.P.next.slice(0, n);
   const per = P.map(p => ({p, rev:0, cogs:0})), acct = new Map();
   for (const x of pnItems()){
-    const fc = pnFc(x, C), price = pnUnitRev(x, C), cost = pnCost(x, stock, last), sh = pnDimShares(x, C);
+    const fc = pnFc(x, C), pr = pnPrices(x), cost = pnCost(x, stock, last), sh = pnDimShares(x, C);
     P.forEach((p, i) => {
-      const rv = Math.round(fc.f[i] * price), cg = Math.round(fc.f[i] * cost); per[i].rev += rv; per[i].cogs += cg;
+      const rv = Math.round(fc.ws[i] * pr.ws + fc.rt[i] * pr.rt), cg = Math.round(fc.f[i] * cost); per[i].rev += rv; per[i].cogs += cg;
       for (const [a, v] of [[x.sales, rv], [x.cogs, cg]]) if (a && v) pnSplit(v, sh).forEach((part, j) => { if (!part) return; const k = `${a}|${sh[j].loc}|${sh[j].dept}|${p.end}`; acct.set(k, (acct.get(k) || 0) + part); });
     });
   }
@@ -401,21 +453,104 @@ function renderPlanMoney(){
       <div class="form-foot" style="margin:0"><span class="hint">Each item’s amounts are split by location and department the way its sales were over the last 12 periods (an item with none follows its category, then all items).</span><button class="btn primary" data-act="pn-forecast">Make a forecast from the plan</button></div>
     </section></div>`;
 }
+/* ----- Plan versions: books.planVers [{id, name, at, ends, f {item: [units by period]}, money [{end, rev, cogs, buy, stock}],
+   otb [{end, sales, otb}], ov, it}], the whole company's plan as it stood, newest first, at most PN_VER_MAX. ----- */
+const PN_VER_MAX = 24;
+const pnVers = () => books.planVers || (books.planVers = []);
+function pnVerCapture(){
+  const S = pnSt(), loc = S.loc; S.loc = "";
+  try {
+    const C = pnCtx(""), M = pnMoney(6), O = pnOtb(6), set = pnSet(), f = {};
+    for (const x of pnItems()){ const fc = pnFc(x, C); if (fc.f.some(v => v)) f[x.id] = fc.f.map(v => Math.round(v * 100) / 100); }
+    return {ends:C.P.next.map(p => p.end), f,
+      money:M.per.map(r => ({end:r.p.end, rev:r.rev, cogs:r.cogs, buy:r.buy, stock:r.end})),
+      otb:O.P.map((p, i) => ({end:p.end, sales:Math.round(O.tot[i].sales), otb:Math.round(O.tot[i].otb)})),
+      ov:JSON.parse(JSON.stringify(set.ov || {})), it:JSON.parse(JSON.stringify(set.it || {}))};
+  } finally { S.loc = loc; }
+}
+function pnVerKeep(name){
+  const v = {id:uid(), name:String(name || "").trim() || `Plan of ${fmtDate(TODAY)}`, at:TODAY, ...pnVerCapture()};
+  const L = pnVers(); L.unshift(v); if (L.length > PN_VER_MAX) L.length = PN_VER_MAX;
+  return v;
+}
+const pnVerGet = id => id === "now" ? {id:"now", name:"The plan now", at:TODAY, ...pnVerCapture()} : pnVers().find(v => v.id === id) || null;
+// Compares two plans over the period ends both cover: money and open-to-buy by period, and each item's units with the change.
+function pnVerCompare(A, B){
+  const ends = A.ends.filter(e => B.ends.includes(e)), mA = new Map(A.money.map(r => [r.end, r])), mB = new Map(B.money.map(r => [r.end, r]));
+  const oA = new Map(A.otb.map(r => [r.end, r])), oB = new Map(B.otb.map(r => [r.end, r]));
+  const money = ends.filter(e => mA.has(e) && mB.has(e)).map(e => ({end:e, a:mA.get(e), b:mB.get(e), oa:oA.get(e), ob:oB.get(e)}));
+  const ix = (P, e) => P.ends.indexOf(e), items = [];
+  for (const id of new Set([...Object.keys(A.f), ...Object.keys(B.f)])){
+    const sum = P => ends.reduce((t, e) => t + ((P.f[id] || [])[ix(P, e)] || 0), 0), a = sum(A), b = sum(B);
+    if (Math.round(a * 100) || Math.round(b * 100)) items.push({id, x:itemById(id), a, b, d:b - a});
+  }
+  items.sort((p, q) => Math.abs(q.d) - Math.abs(p.d) || (p.x ? p.x.code : "").localeCompare(q.x ? q.x.code : ""));
+  return {ends, money, items};
+}
+function renderPlanVersions(){
+  if (!pnItems().length) return `<section class="panel">${pnNoItems()}</section>`;
+  const S = pnSt(), L = pnVers(), V = S.ver || (S.ver = {a:"", b:"now", name:""});
+  if (V.a && !L.some(v => v.id === V.a)) V.a = "";
+  if (V.b !== "now" && !L.some(v => v.id === V.b)) V.b = "now";
+  const tot = (v, k) => v.money.reduce((t, r) => t + r[k], 0), units = v => Object.values(v.f).reduce((t, a) => t + a.reduce((s, n) => s + n, 0), 0);
+  const list = L.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l">Version</th><th class="l">Kept</th><th class="l">Periods</th><th class="amt">Revenue, 6 periods</th><th class="amt">Units, 12 periods</th><th class="amt">Typed over</th><th></th></tr></thead><tbody>
+      ${L.map(v => `<tr><td class="l">${esc(v.name)}</td><td class="l">${esc(fmtDate(v.at))}</td><td class="l">${esc(fmtDate(v.ends[0], true))} to ${esc(fmtDate(v.ends[v.ends.length - 1], true))}</td>
+        <td class="amt">${money(tot(v, "rev"), false)}</td><td class="amt">${pnQ(units(v))}</td><td class="amt">${Object.keys(v.ov || {}).length}</td>
+        <td class="amt">${rowMenu(`<button class="btn mini-btn" data-act="pn-ver-cmp" data-id="${v.id}">Compare</button>`, [rmItem("pn-ver-use", v.id, "Use its typed forecasts and item settings"), rmItem("pn-ver-del", v.id, "Delete", "", "danger")], `More actions for ${esc(v.name)}`)}</td></tr>`).join("")}</tbody></table></div>`
+    : emptyState("No versions kept yet", "Keep a version before you change the plan, then compare the plan with it later.", "");
+  let cmp = "";
+  const A = V.a && pnVerGet(V.a), B = A && pnVerGet(V.b);
+  if (A && B){
+    const C = pnVerCompare(A, B), m = v => money(v, false), dl = (a, b) => { const d = b - a; return `<td class="amt${d < 0 ? " pn-neg" : ""}">${d > 0 ? "+" : ""}${m(d)}</td>`; };
+    const dq = d => `<td class="amt${d < -0.005 ? " pn-neg" : ""}">${d > 0.005 ? "+" : ""}${pnQ(d)}</td>`;
+    const opts = sel => `<option value="now" ${sel === "now" ? "selected" : ""}>The plan now</option>${L.filter(v => v.id !== V.a).map(v => `<option value="${v.id}" ${sel === v.id ? "selected" : ""}>${esc(v.name)} (${esc(fmtDate(v.at))})</option>`).join("")}`;
+    const T = k => C.money.reduce((t, r) => [t[0] + r.a[k], t[1] + r.b[k]], [0, 0]), shown = C.items.slice(0, 50);
+    const mrow = (label, k) => { const t = T(k); return `<tr><td class="l">${label}</td><td class="amt">${m(t[0])}</td><td class="amt">${m(t[1])}</td>${dl(t[0], t[1])}</tr>`; };
+    cmp = `<section class="panel stack">
+      <h2>${esc(A.name)} compared with ${esc(B.name)}</h2>
+      <div class="row"><label>Compare with<select data-pn="vercmp">${opts(V.b)}</select></label></div>
+      ${C.ends.length ? `<p class="hint" style="margin:0">Over the periods both cover: ${esc(fmtDate(C.ends[0], true))} to ${esc(fmtDate(C.ends[C.ends.length - 1], true))}. Periods that have ended since the version was kept aren’t compared.</p>
+      ${C.money.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l"></th><th class="amt">${esc(A.name)}</th><th class="amt">${esc(B.name)}</th><th class="amt">Change</th></tr></thead><tbody>
+        ${mrow("Revenue", "rev")}${mrow("Cost of sales", "cogs")}${mrow("Purchases", "buy")}</tbody></table></div>
+      <div class="st-wrap"><table class="aging"><thead><tr><th class="l">Period</th><th class="amt">Revenue</th><th class="amt">Now</th><th class="amt">Change</th><th class="amt">Gross margin</th><th class="amt">Now</th><th class="amt">Change</th><th class="amt">Open-to-buy</th><th class="amt">Now</th><th class="amt">Change</th></tr></thead><tbody>
+        ${C.money.map(r => { const ga = r.a.rev - r.a.cogs, gb = r.b.rev - r.b.cogs, oa = r.oa ? r.oa.otb : 0, ob = r.ob ? r.ob.otb : 0;
+          return `<tr><td class="l">${esc(fmtDate(r.end, true))}</td><td class="amt">${m(r.a.rev)}</td><td class="amt">${m(r.b.rev)}</td>${dl(r.a.rev, r.b.rev)}<td class="amt">${m(ga)}</td><td class="amt">${m(gb)}</td>${dl(ga, gb)}<td class="amt">${m(oa)}</td><td class="amt">${m(ob)}</td>${dl(oa, ob)}</tr>`; }).join("")}</tbody></table></div>` : ""}
+      <h3>Units by item, biggest changes first</h3>
+      ${shown.length ? `<div class="st-wrap"><table class="aging"><thead><tr><th class="l">SKU</th><th class="l">Item</th><th class="amt">${esc(A.name)}</th><th class="amt">${esc(B.name)}</th><th class="amt">Change</th></tr></thead><tbody>
+        ${shown.map(r => `<tr><td class="l">${r.x ? `<button class="acct" data-act="item-open" data-id="${r.id}">${esc(r.x.code)}</button>` : "–"}</td><td class="l">${r.x ? esc(r.x.name) : "An item since deleted"}</td><td class="amt">${pnQ(r.a)}</td><td class="amt">${pnQ(r.b)}</td>${dq(r.d)}</tr>`).join("")}</tbody></table></div>
+        ${C.items.length > shown.length ? `<p class="hint" style="margin:0">The 50 biggest changes of ${C.items.length} items.</p>` : ""}` : `<p class="hint" style="margin:0">Neither plan forecasts any units in these periods.</p>`}`
+      : `<p class="hint" style="margin:0">These plans have no periods in common.</p>`}
+      <div class="form-foot" style="margin:0"><span></span><button class="btn" data-act="pn-ver-close">Close</button></div></section>`;
+  }
+  return `<div class="stack">${pnMsg()}
+    <section class="panel stack">
+      <p class="hint" style="margin:0">Keep a copy of the whole company’s plan (every item’s forecast for 12 periods, the money and open-to-buy for 6, and what you typed over) before you change it, then compare the plan now, or another version, with it. Using a version puts back its typed forecasts and item settings; the forecasts worked out from sales follow the books as they are now.</p>
+      <div class="row"><label>Name<input data-pnvname value="${esc(V.name)}" placeholder="Plan of ${esc(fmtDate(TODAY))}" style="max-width:18em"></label><button class="btn primary" data-act="pn-ver-keep" style="align-self:end">Keep a version</button></div>
+      ${list}</section>${cmp}</div>`;
+}
 /* ----- Wiring ----- */
 const PN_VIEWS = {"stock-projection":["Stock projection", "Each item’s stock week by week from purchase orders, sales orders and the forecast: when it runs out, and orders that arrive too late.", renderStockProjection],
   "plan-forecasts":["Forecasts and accuracy", "Type over each item’s forecast, forecast new items from similar ones, set end dates, and see how close past forecasts came.", renderPlanForecasts],
   "open-to-buy":["Open-to-buy", "How much you can still buy by item category and period, at cost, from planned sales, stock to hold and what’s on order.", renderOpenToBuy],
   "plan-customers":["Key customers", "Your biggest customers planned on their own: their history, forecast and open orders by item.", renderPlanCustomers],
   "plan-licensing":["Licensing outlook", "Royalties projected against each licensor’s yearly minimum, and licensed stock the forecast won’t sell before a license ends.", renderPlanLicensing],
-  "plan-money":["Plan to budget", "Revenue, cost of sales, purchases and stock from the plan by period, made into a forecast to compare with your budget.", renderPlanMoney]};
+  "plan-money":["Plan to budget", "Revenue, cost of sales, purchases and stock from the plan by period, made into a forecast to compare with your budget.", renderPlanMoney],
+  "plan-versions":["Plan versions", "Keep copies of the plan and compare the plan now, or another copy, with one: money, open-to-buy and units by item.", renderPlanVersions]};
 for (const [v, [name, desc, fn]] of Object.entries(PN_VIEWS)){ VIEWS[v] = name; REPORT_DESC[v] = desc; X.view[v] = fn; }
 VIEWS["planning-home"] = "Planning";
 X.act["pn-open"] = b => { const S = pnSt(); S.open = S.open === b.dataset.id ? "" : b.dataset.id; render(); };
 X.act["pn-key-del"] = b => { const s = pnSet(); s.keys = s.keys.filter(id => id !== b.dataset.id); persist(); render(); };
 X.act["pn-forecast"] = () => pnMakeForecast();
+X.act["pn-ver-keep"] = () => { const S = pnSt(), V = S.ver || (S.ver = {a:"", b:"now", name:""}), v = pnVerKeep(V.name); V.name = ""; S.msg = `Kept the version “${v.name}”.`; S.bad = false; persist(); render(); };
+X.act["pn-ver-cmp"] = b => { const S = pnSt(), V = S.ver || (S.ver = {a:"", b:"now", name:""}); V.a = b.dataset.id; if (V.b === V.a) V.b = "now"; render(); };
+X.act["pn-ver-close"] = () => { const V = pnSt().ver; if (V) V.a = ""; render(); };
+X.act["pn-ver-use"] = b => { if (!armed(b)) return; const v = pnVers().find(x => x.id === b.dataset.id); if (!v) return; const s = pnSet();
+  s.ov = JSON.parse(JSON.stringify(v.ov || {})); s.it = JSON.parse(JSON.stringify(v.it || {})); const S = pnSt(); S.msg = `Put back the typed forecasts and item settings of “${v.name}”.`; S.bad = false; persist(); render(); };
+X.act["pn-ver-del"] = b => { if (!armed(b)) return; books.planVers = pnVers().filter(v => v.id !== b.dataset.id); persist(); render(); };
 let pnTimer = null;
 X.input.push(t => {
   if (t.dataset.pn === "q"){ pnSt().q = t.value; clearTimeout(pnTimer); pnTimer = setTimeout(() => { const pos = t.selectionStart; render(); refocus('[data-pn="q"]', pos); }, 250); return true; }
+  if (t.hasAttribute("data-pnvname")){ (pnSt().ver ||= {a:"", b:"now", name:""}).name = t.value; return true; }
   return !!(t.dataset.pnov || t.dataset.pnc || (t.dataset.pnit && t.dataset.pnit === "likePct"));
 });
 X.change.push(t => {
@@ -424,6 +559,8 @@ X.change.push(t => {
     const k = t.dataset.pn;
     if (k === "loc"){ S.loc = t.value; render(); return true; }
     if (k === "probs"){ S.probs = t.checked; render(); return true; }
+    if (k === "vercmp"){ const V = S.ver; if (V) V.b = t.value; render(); return true; }
+    if (k === "bych"){ if (t.checked) delete set().byCh; else set().byCh = false; persist(); render(); return true; }
     if (k === "weeks"){ set().weeks = +t.value === 26 ? 26 : 13; persist(); render(); return true; }
     if (k === "addkey"){ if (t.value && !set().keys.includes(t.value)){ set().keys.push(t.value); persist(); } render(); return true; }
     if (k === "q") return true;

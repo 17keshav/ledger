@@ -967,3 +967,5 @@ table.aging td.pn-neg{color:var(--red)}
 table.aging tr.pn-sub td{color:var(--muted);font-size:.85rem}
 input.pn-typed{font-weight:700;border-color:var(--accent)}
 table.pn-grid td:first-child{white-space:nowrap}
+table.aging td.pn-promo input{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+table.pn-ch{margin:6px 0;width:auto}

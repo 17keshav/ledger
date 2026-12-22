@@ -5,7 +5,7 @@
    1. The customer's price level (p.pl, a books.priceLevels id {id, name, base "wholesale"|"msrp", pct off}) or, with none,
       the wholesale price (the MSRP when there's no wholesale price). An item can set its own price for a level (x.prices {level id: cents}).
    2. Less the best quantity break the quantity reaches (x.qb [{min, pct}]).
-   3. Less the best promotion running on the date (books.promos [{id, name, pct, from, to, cat?, items? [ids], ch? "ws"|"rt"}])
+   3. Less the best promotion running on the date (books.promos [{id, name, pct, from, to, cat?, items? [ids], ch? "ws"|"rt", lift? (% more sales expected, for planning only: pnFc)}])
       that covers the item and the customer's channel.
    Prices are rounded to the cent after each step. Typing a price by hand always wins. */
 const priceLevels = () => books.priceLevels || (books.priceLevels = []);
@@ -83,17 +83,18 @@ function prPromosHtml(){
     <div class="fields hdr"><label><span class="lbl">Name${REQ}</span><input data-pr-p="name" value="${esc(f.name)}" placeholder="Holiday sale"></label>
       <label><span class="lbl">Discount %${REQ}</span><input inputmode="decimal" data-pr-p="pct" value="${esc(f.pct)}"></label>
       <label><span class="lbl">From${REQ}</span><input type="date" data-pr-p="from" value="${esc(f.from)}"></label>
-      <label><span class="lbl">To${REQ}</span><input type="date" data-pr-p="to" value="${esc(f.to)}"></label></div>
+      <label><span class="lbl">To${REQ}</span><input type="date" data-pr-p="to" value="${esc(f.to)}"></label>
+      <label><span class="lbl">Expected sales lift %</span><input inputmode="decimal" data-pr-p="lift" value="${esc(f.lift ?? "")}" placeholder="For planning, such as 30"></label></div>
     <div class="fields hdr"><label><span class="lbl">Item category</span><select data-pr-p="cat"><option value="">Every category</option>${cats.map(c => `<option ${keyOf(c) === keyOf(f.cat) ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
       <label style="flex:2"><span class="lbl">Only these SKUs</span><input data-pr-p="skus" value="${esc(f.skus)}" placeholder="Leave blank for every item, or list SKUs separated by commas"></label>
       <label><span class="lbl">Customers</span><select data-pr-p="ch"><option value="">Wholesale and retail</option><option value="ws" ${f.ch === "ws" ? "selected" : ""}>Wholesale only</option><option value="rt" ${f.ch === "rt" ? "selected" : ""}>Retail only</option></select></label></div>
     <div class="form-foot"><button class="btn" data-act="pr-cancel">Cancel</button><button class="btn primary" data-act="pr-p-save">Save promotion</button></div></section>` : "";
   const st = x => x.to && x.to < TODAY ? stPill("Ended", "muted") : x.from && x.from > TODAY ? stPill("Starts " + fmtDate(x.from, true), "warn") : stPill("Running", "ok");
-  const rows = promos().slice().sort((a, b) => (b.from || "").localeCompare(a.from || "")).map(x => `<tr><td class="l"><strong>${esc(x.name)}</strong></td><td class="amt">${+x.pct}%</td><td>${fmtDate(x.from, true)} to ${fmtDate(x.to, true)}</td>
+  const rows = promos().slice().sort((a, b) => (b.from || "").localeCompare(a.from || "")).map(x => `<tr><td class="l"><strong>${esc(x.name)}</strong></td><td class="amt">${+x.pct}%${x.lift ? `<div class="hint">+${+x.lift}% sales</div>` : ""}</td><td>${fmtDate(x.from, true)} to ${fmtDate(x.to, true)}</td>
     <td class="l">${[x.cat ? esc(x.cat) : "", (x.items || []).length ? x.items.map(id => esc((itemById(id) || {}).code || "")).join(", ") : "", x.ch === "ws" ? "wholesale" : x.ch === "rt" ? "retail" : ""].filter(Boolean).join("; ") || "Everything"}</td><td>${st(x)}</td>
     <td class="amt" style="white-space:nowrap">${rowMenu(`<button class="btn mini-btn" data-act="pr-p-edit" data-id="${x.id}">Edit</button>`, [rmItem("pr-p-del", x.id, "Delete", "", "danger")], `More actions for ${x.name}`)}</td></tr>`).join("");
   return `${form}<section class="panel stack"><h2>Promotions</h2>
-    <p class="hint" style="margin:0">A promotion takes its percentage off the price of the items it covers, on invoices, quotes and sales orders dated while it runs. When two cover the same item, the bigger discount is used.</p>
+    <p class="hint" style="margin:0">A promotion takes its percentage off the price of the items it covers, on invoices, quotes and sales orders dated while it runs. When two cover the same item, the bigger discount is used. An expected sales lift raises the forecast under Planning for those items and dates.</p>
     ${rows ? `<div class="st-wrap"><table class="ledger"><thead><tr><th class="l">Promotion</th><th>Off</th><th>Dates</th><th class="l">Covers</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : emptyState("No promotions yet", "Add one for a sale, such as 15% off a collection for December.", `<button class="btn primary" data-act="pr-p-new">New promotion</button>`)}</section>`;
 }
 function renderPricing(){
@@ -114,11 +115,13 @@ function prPromoSave(){
   const S = prState(), f = S.promo, name = String(f.name).trim(), pct = +String(f.pct).replace("%", "").trim();
   if (!name){ S.msg = "Name the promotion."; S.bad = true; render(); return; }
   if (!(pct > 0 && pct < 100)){ S.msg = "Type the discount as a percentage between 0 and 100."; S.bad = true; render(); return; }
+  const liftS = String(f.lift ?? "").replace("%", "").trim(), lift = liftS === "" ? 0 : +liftS;
+  if (!(lift >= 0 && lift <= 1000)){ S.msg = "Type the expected sales lift as a percentage, such as 30, or leave it blank."; S.bad = true; render(); return; }
   if (!f.from || !f.to || f.to < f.from){ S.msg = "Choose the dates it runs, with To on or after From."; S.bad = true; render(); return; }
   const ids = [];
   for (const s of String(f.skus || "").split(/[,;]/).map(x => x.trim()).filter(Boolean)){ const it = itemFromText(s); if (!it){ S.msg = `There’s no item with SKU ${s}.`; S.bad = true; render(); return; } ids.push(it.id); }
   const x = f.id ? promos().find(p => p.id === f.id) : (promos().push({id:"pm" + uid()}), promos()[promos().length - 1]);
-  Object.assign(x, {name, pct, from:f.from, to:f.to, cat:f.cat || "", items:ids, ch:f.ch || ""}); S.promo = null; S.msg = `Saved promotion ${name}.`; S.bad = false; persist(); render();
+  Object.assign(x, {name, pct, from:f.from, to:f.to, cat:f.cat || "", items:ids, ch:f.ch || ""}); if (lift) x.lift = lift; else delete x.lift; S.promo = null; S.msg = `Saved promotion ${name}.`; S.bad = false; persist(); render();
 }
 function prCsv(){
   const L = priceLevels(), rows = [["SKU", "Item", "Wholesale", "MSRP", ...L.map(l => l.name), "Quantity breaks"]];
@@ -137,8 +140,8 @@ X.act["pr-l-edit"] = b => { const S = prState(), l = prLevel(b.dataset.id); if (
 X.act["pr-l-save"] = () => prLevelSave();
 X.act["pr-l-del"] = b => { if (!armed(b)) return; const l = prLevel(b.dataset.id); if (!l) return; books.priceLevels = priceLevels().filter(x => x !== l); for (const p of books.parties) if (p.pl === l.id) delete p.pl; for (const x of items()) if (x.prices) delete x.prices[l.id]; const S = prState(); S.msg = `Deleted price level ${l.name}; its customers are back on the wholesale price.`; S.bad = false; persist(); render(); };
 X.act["pr-unassign"] = b => { const p = partyById(b.dataset.id); if (!p) return; delete p.pl; persist(); render(); };
-X.act["pr-p-new"] = () => { const S = prState(); S.tab = "promos"; S.promo = {id:"", name:"", pct:"", from:TODAY, to:"", cat:"", skus:"", ch:""}; S.msg = ""; render(); };
-X.act["pr-p-edit"] = b => { const S = prState(), x = promos().find(p => p.id === b.dataset.id); if (!x) return; S.promo = {...x, pct:String(x.pct), skus:(x.items || []).map(id => (itemById(id) || {}).code).filter(Boolean).join(", ")}; S.msg = ""; render(); };
+X.act["pr-p-new"] = () => { const S = prState(); S.tab = "promos"; S.promo = {id:"", name:"", pct:"", from:TODAY, to:"", cat:"", skus:"", ch:"", lift:""}; S.msg = ""; render(); };
+X.act["pr-p-edit"] = b => { const S = prState(), x = promos().find(p => p.id === b.dataset.id); if (!x) return; S.promo = {...x, pct:String(x.pct), lift:x.lift ? String(x.lift) : "", skus:(x.items || []).map(id => (itemById(id) || {}).code).filter(Boolean).join(", ")}; S.msg = ""; render(); };
 X.act["pr-p-save"] = () => prPromoSave();
 X.act["pr-p-del"] = b => { if (!armed(b)) return; const x = promos().find(p => p.id === b.dataset.id); if (!x) return; books.promos = promos().filter(p => p !== x); const S = prState(); S.msg = `Deleted promotion ${x.name}.`; S.bad = false; persist(); render(); };
 X.act["pr-csv"] = () => prCsv();
