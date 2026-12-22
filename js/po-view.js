@@ -13,7 +13,7 @@ X.pageActs["purchase-orders"] = b => { const f = ordState().form; return f && f.
 function poPaperHtml(o){
   const p = partyById(o.party), loc = locById(o.loc), B = brand();
   const so = o.ds ? ordById(o.ds) : null, c = so ? partyById(so.party) : null;
-  const to = c ? [c.name, ...(partyShipLines(c).length ? partyShipLines(c) : addrLines(c.bill))] : loc ? [`${books.company}, ${loc.name}`] : [];
+  const to = c ? ordShipLines(so) : loc ? [`${books.company}, ${loc.name}`] : [];
   const meta = [["PO number", o.no], ["Date", fmtDate(o.date)], ...(o.due ? [[ORD.po.due, fmtDate(o.due)]] : []), ...(p ? [["Terms", termsText(p)]] : [])];
   return `<div class="doc-paper" style="--dp-acc:rgb(${brandAcc().join(",")})">
     <div class="dp-top"><div class="dp-co">${B.logo ? `<img src="${esc(B.logo)}" alt="" style="max-width:${Math.round((B.lw || 200) / 2)}px">` : ""}<b>${esc(books.company)}</b></div><div class="dp-title">PURCHASE ORDER</div></div>

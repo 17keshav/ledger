@@ -65,3 +65,57 @@ X.change.push(t => {
   document.querySelectorAll("#doc-form tr[data-di]").forEach(tr => { const r = D.lines[+tr.dataset.di], s = tr.querySelector('[data-dl="tax"]'); if (r && s) s.innerHTML = taxOptions(lineTaxId(D, r)); });
   docRefresh(); return true;
 });
+
+/* ---------- Ship to on quotes and sales orders ----------
+   Orders of kind "qt" and "so" keep o.ship like documents do: the customer's address when saved, or one typed for that order (own).
+   The invoice made from a sales order starts with it (soConvert), and packing slips, drop-ship purchase orders (their PDF, preview and
+   the vendor portal) and the quote or order PDF use it. Older orders without one use the customer's address now. The order form's
+   f.ship is null for "the customer's address"; f.shipEd while another one is being typed. */
+const ordHasShip = o => !!o && (o.kind === "qt" || o.kind === "so");
+const ordShipTo = o => (o && o.ship) || shipOfParty(o && partyById(o.party));
+// The name and address goods for an order go to, for packing slips and drop-ship purchase orders.
+function ordShipLines(o){
+  const c = o && partyById(o.party); if (!c) return [];
+  const a = o.ship || null;
+  return [c.name, ...(a ? addrLines(a) : partyShipLines(c).length ? partyShipLines(c) : addrLines(c.bill))];
+}
+// The lines printed under Ship to on a quote or sales order: only when it isn't the bill to address.
+function ordShipPrint(o, p){
+  if (!o.ship) return partyShipLines(p);
+  return p && shipText(o.ship) === shipText(p.bill) ? [] : addrLines(o.ship);
+}
+function ordShipStamp(rec, f, was){
+  if (!ordHasShip(rec)) return;
+  const same = !!was && was.party === rec.party;
+  if (f.ship && !addrEmpty(f.ship) && (f.ship.own || same)){ rec.ship = {...f.ship}; return; }
+  const a = shipOfParty(partyById(rec.party)); if (a) rec.ship = a; else delete rec.ship;
+}
+// Other addresses this customer's orders and documents shipped to, latest first.
+function ordShipUsed(f){
+  const now = shipText(shipOfParty(partyById(f.party))), out = new Map();
+  for (const o of [...orders()].reverse()){ if (o.party !== f.party || !o.ship || !o.ship.own) continue; const t = shipText(o.ship); if (t && t !== now && !out.has(t)) out.set(t, o.ship); }
+  for (const [t, a] of shipUsed({party:f.party})) if (!out.has(t)) out.set(t, a);
+  return new Map([...out].slice(0, 20));
+}
+function ordShipHtml(f){
+  const p = partyById(f.party); if (!ordHasShip(f) || !p) return "";
+  const own = shipOfParty(p), now = f.ship || own, moved = f.ship && shipText(f.ship) !== shipText(own), what = f.kind === "qt" ? "quote" : "sales order";
+  if (!f.shipEd) return `<div class="wide doc-ship" style="grid-column:1 / -1"><span class="lbl">Ship to</span><span>${now ? esc(shipText(now)) : `<span class="hint">No address on this customer yet</span>`}</span>
+    <button class="btn mini-btn" data-act="ord-ship-edit">Use another address</button>${moved && own ? `<button class="btn mini-btn" data-act="ord-ship-cust">Use the customer’s address</button>` : ""}</div>`;
+  const used = [...ordShipUsed(f).keys()];
+  return `<div class="wide doc-ship" style="grid-column:1 / -1"><span class="lbl">Ship to</span><span class="hint">For this ${what} and the invoices made from it. The customer’s own address stays as it is.</span>
+      <button class="btn mini-btn" data-act="ord-ship-cust">Use the customer’s address</button></div>
+    ${used.length ? `<label class="wide">Used before<select data-oship-used><option value="">Choose an address</option>${used.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label>` : ""}
+    ${addrFields(k => `data-oship="${k}"`, f.ship || {}, true)}`;
+}
+const ordShipMsg = f => { const m = ordHasShip(f) && f.shipEd && addrMissing(f.ship || {}); return m ? `Fill in the ship to address: the ${m} ${m.includes(" and ") ? "are" : "is"} missing. Or choose Use the customer’s address.` : ""; };
+X.act["ord-ship-edit"] = () => { const f = ordState().form; if (!f) return; f.shipEd = true; f.ship = {own:true}; render(); const i = document.querySelector('[data-oship="street"]'); if (i) i.focus(); };
+X.act["ord-ship-cust"] = () => { const f = ordState().form; if (!f) return; f.shipEd = false; f.ship = null; render(); };
+X.input.push(t => { const f = ordState().form; if (!t.dataset.oship || !f) return false; (f.ship ||= {own:true})[t.dataset.oship] = t.value; return true; });
+X.change.push(t => {
+  const f = ordState().form; if (!f) return false;
+  if (t.dataset.of === "party"){ f.ship = null; f.shipEd = false; return false; }
+  if (t.hasAttribute("data-oship-used")){ const a = ordShipUsed(f).get(t.value); if (a){ f.ship = {...a, own:true}; render(); } return true; }
+  if (!t.dataset.oship) return false;
+  (f.ship ||= {own:true})[t.dataset.oship] = t.value.trim(); return true;
+});

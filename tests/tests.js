@@ -2468,6 +2468,43 @@
     const rr = roRows().find(z => z.x.id === x.id); ok(rr, "on the reorder list"); eq(rr.sug, 48, "30 rounds up to two cases");
     x.reorder = null; delete x.reorderQty; persist(); show("home");
   });
+  test("sales orders keep a ship to address: typed for the order, carried to its invoice, packing slip and drop ship", () => {
+    const c = customer(), v = vendor(), S = ordState(), loc = state.item.loc, x = itemById(state.item.id);
+    S.tab = "so"; S.form = ordNew("so", c.id); S.form.loc = loc; S.form.lines = [{t:x.code, a:"", desc:"", q:"1", p:"12"}];
+    show("orders"); ok(/Ship to/.test($("#ord-form").textContent) && $("#ord-form").textContent.includes(shipText(shipOfParty(c))), "the form shows the customer's address");
+    document.querySelector('#ord-form [data-act="ord-ship-edit"]').click();
+    ok(document.querySelector('#ord-form [data-oship="street"]'), "the address boxes");
+    ordSave(); ok(/street|ZIP|city/i.test(S.msg), "an empty typed address is accepted: " + S.msg);
+    Object.assign(S.form.ship, {street:"9 Harbour Road", city:"Portland", state:"OR", zip:"97201", country:"United States"}); S.msg = "";
+    ordSave(); eq(S.msg, "", "saving the sales order");
+    const o = orders().filter(z => z.kind === "so").pop();
+    eq([o.ship.street, o.ship.zip, !!o.ship.own], ["9 Harbour Road", "97201", true], "the order keeps the typed address");
+    S.form = ordToForm(o); render(); ok($("#ord-form").textContent.includes("9 Harbour Road"), "opened again with it"); S.form = null;
+    eq(ordShipLines(o), [c.name, ...addrLines(o.ship)], "the name and address goods go to");
+    // A packing slip and a drop-ship purchase order go to it
+    fulOpen(o.id); const F = fulState(); F.form.rows.forEach(r => r.q = "1");
+    X.act["ful-save"] ? X.act["ful-save"]() : null;
+    const sh = ships().filter(s => s.so === o.id).pop(); ok(sh, "the shipment"); ok(fulSlipHtml(sh).includes("9 Harbour Road"), "the packing slip's address");
+    // The invoice made from it starts with the address
+    ordConvert(o.id); const D = ui.doc; eq(D.ship && D.ship.street, "9 Harbour Road", "the invoice's ship to");
+    eq(docCheck(D).msg, "", "the invoice"); docSave(); ui.doc = null;
+    const e = books.entries.filter(z => z.inv && z.inv.kind === "ar" && z.lines.some(l => l.sol && l.sol.startsWith(o.id))).pop();
+    eq(e && e.ship && e.ship.street, "9 Harbour Road", "the invoice keeps it");
+    // Drop ship: a second order with the customer's address, shipped by a vendor to a typed one
+    S.form = ordNew("so", c.id); S.form.loc = loc; S.form.lines = [{t:x.code, a:"", desc:"", q:"2", p:"12"}]; ordSave();
+    const o2 = orders().filter(z => z.kind === "so").pop(); eq(shipText(o2.ship), shipText(shipOfParty(c)), "a new order keeps the customer's address");
+    o2.ship = {street:"1 Pier Lane", city:"Salem", zip:"97301", country:"United States", own:true}; persist();
+    const po = {id:uid(), kind:"po", no:"PO-SHIPTEST", party:v.id, date:TODAY, due:"", memo:"", loc, dept:o2.dept, status:"open", ds:o2.id, lines:[{item:x.id, desc:x.name, q:2, p:500, id:"l" + uid(), dsl:o2.id + ":" + o2.lines[0].id}]};
+    orders().push(po); persist();
+    ok(poPaperHtml(po).includes("1 Pier Lane"), "the drop-ship purchase order's address");
+    ok(vpHtml(v.id).includes("1 Pier Lane"), "the vendor portal's drop-ship address");
+    // A quote made into a sales order keeps its address
+    S.form = ordNew("qt", c.id); S.form.loc = loc; S.form.lines = [{t:x.code, a:"", desc:"", q:"1", p:"12"}]; S.form.shipEd = true; S.form.ship = {own:true, street:"5 Quote St", city:"Bend", zip:"97701", country:"United States"}; ordSave(); eq(S.msg, "", "the quote");
+    const q = orders().filter(z => z.kind === "qt").pop(); soFromQuote(q.id); eq(ordById(q.soId).ship.street, "5 Quote St", "the sales order from the quote");
+    // An order from before this was kept uses the customer's address
+    const old = {...o2, id:uid(), no:"SO-OLDSHIP"}; delete old.ship; eq(ordShipLines(old), [c.name, ...(partyShipLines(c).length ? partyShipLines(c) : addrLines(c.bill))], "an older order");
+    books.orders = orders().filter(z => ![po.id, o2.id, q.id, q.soId].includes(z.id)); persist(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

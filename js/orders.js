@@ -52,7 +52,7 @@ function ordNew(kind, pid){
   return {id:"", kind, no:ordNextNo(kind), party:pid || "", date:TODAY, due:"", memo:"", loc:onlyId(books.locations) || d.loc, dept:onlyId(books.departments) || d.dept, lines:[blankOrdLine(), blankOrdLine()]};
 }
 function ordToForm(o){
-  return {id:o.id, kind:o.kind, no:o.no, party:o.party, date:o.date, due:o.due || "", memo:o.memo || "", loc:o.loc, dept:o.dept, ...(o.rcv ? {rcv:true} : {}),
+  return {id:o.id, kind:o.kind, no:o.no, party:o.party, date:o.date, due:o.due || "", memo:o.memo || "", loc:o.loc, dept:o.dept, ...(o.rcv ? {rcv:true} : {}), ...(o.ship ? {ship:{...o.ship}} : {}),
     lines:[...o.lines.map(l => ({t:l.item && itemById(l.item) ? itemLabel(itemById(l.item)) : "", a:l.a || "", desc:l.desc || "", ...pkOrdForm(l), ...(l.id ? {id:l.id} : {})})), blankOrdLine()]};
 }
 // Checks the form; returns {err} or {lines} (the saved form of the lines).
@@ -79,6 +79,7 @@ function ordCheck(f){
     lines.push(it ? {item:it.id, desc:String(r.desc).trim() || it.name, q, p, ...(n > 1 ? {pk:r.pk, pp} : {}), ...sid} : {a:r.a, desc:String(r.desc).trim(), q, p, ...sid});
   }
   if (!lines.length) return {err:"Add at least one line."};
+  if (ordShipMsg(f)) return {err:ordShipMsg(f)};
   if ((f.kind === "so" || f.kind === "po") && f.id){ const e = soEditProblem(ordById(f.id), lines); if (e) return {err:e}; }
   return {lines, no};
 }
@@ -93,6 +94,7 @@ function ordSave(){
   if (f.kind === "po" && f.rcv) rec.rcv = true; else if (o) delete o.rcv;
   if (o && o.wait) rec.wait = true;
   if (f.opp || (o && o.opp)) rec.opp = f.opp || o.opp;
+  ordShipStamp(rec, f, o); if (o && !rec.ship) delete o.ship;
   wfOrderMark(rec); if (o && !rec.wait) delete o.wait;
   if (o) Object.assign(o, rec); else orders().push(rec);
   S.form = null; S.msg = ""; S.done = `${o ? "Saved" : "Added"} ${ORD[f.kind].label.toLowerCase()} ${rec.no} for ${partyById(rec.party).name}, total ${NF.format(ordTotal(rec)/100)}.${rec.wait ? " It needs approval before a bill can be made from it or it’s emailed." : ""}`;
@@ -142,7 +144,7 @@ function ordFormHtml(){
       <label>${K.due}${dateBox(`data-of="due"`, f.due)}</label>
       <label><span class="lbl">Location${REQ}</span><select data-of="loc">${dimOptions(books.locations, f.loc, "location")}</select></label>
       <label><span class="lbl">Department${REQ}</span><select data-of="dept">${dimOptions(books.departments, f.dept, "department")}</select></label>
-      <label class="wide" style="grid-column:span 2">Memo<input data-of="memo" value="${esc(f.memo)}" placeholder="Optional"></label>${f.kind === "po" ? rvFormField(f) : ""}
+      <label class="wide" style="grid-column:span 2">Memo<input data-of="memo" value="${esc(f.memo)}" placeholder="Optional"></label>${f.kind === "po" ? rvFormField(f) : ordShipHtml(f)}
     </div>
     <div class="st-wrap"><table class="ledger doc-lines"><thead><tr><th>Item</th><th>Account</th><th>Description</th><th class="amt">Quantity</th><th class="amt">${K.price}</th><th class="amt">Amount</th><th></th></tr></thead>
       <tbody>${rows}</tbody><tfoot><tr><td colspan="5" class="l"><button class="btn" data-act="ord-line-add">Add line</button></td><td class="amt"><strong data-ord-total>${money(tot, false)}</strong></td><td></td></tr></tfoot></table></div>

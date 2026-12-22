@@ -90,8 +90,8 @@ async function invoicePdf(id){
 }
 // Draws an invoice, bill or credit note as a PDF: {name, blob}, or null after saying what went wrong.
 // A customer's ship to address under the bill to details, when it differs (invoices, sales receipts and quotes).
-function pdfShipTo(doc, p, M, cy, muted, ink, e){
-  const ls = e ? docShipLines(e, p) : partyShipLines(p); if (!ls.length) return cy;
+function pdfShipTo(doc, p, M, cy, muted, ink, e, given){
+  const ls = given || (e ? docShipLines(e, p) : partyShipLines(p)); if (!ls.length) return cy;
   cy += 6; doc.setTextColor(...muted); doc.text("Ship to", M, cy); cy += 13; doc.setTextColor(...ink);
   for (const ln of ls){ const t = doc.splitTextToSize(pdfText(ln), 260); doc.text(t, M, cy); cy += 13 * t.length; }
   return cy;

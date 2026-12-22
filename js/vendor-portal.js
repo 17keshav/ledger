@@ -26,7 +26,7 @@ function vpHtml(vid){
   const mail = no => S.email ? `mailto:${encodeURIComponent(S.email)}?subject=${encodeURIComponent(`Invoice from ${p.name}${no ? ` for ${no}` : ""}`)}` : "";
   const po = D.pos.map(({o, rows}) => { const loc = locById(o.loc);
     return `<details class="inv" open><summary><span class="no">${esc(o.no)}</span><span>${esc(fmtDate(o.date))}</span><span>${o.due ? `Needed by ${esc(fmtDate(o.due))}` : ""}</span><span class="amt">${m(rows.reduce((t, r) => t + Math.round(r.left * r.p), 0))} to deliver</span></summary>
-      <div class="body">${o.ds && ordById(o.ds) ? `<p><b>Ship directly to our customer:</b> ${esc([partyById(ordById(o.ds).party) || {}].map(c => [c.name, ...(partyShipLines(c).length ? partyShipLines(c) : addrLines(c.bill))].filter(Boolean).join(", "))[0])}</p>` : loc ? `<p>Deliver to ${esc(books.company)}, ${esc(loc.name)}</p>` : ""}
+      <div class="body">${o.ds && ordById(o.ds) ? `<p><b>Ship directly to our customer:</b> ${esc(ordShipLines(ordById(o.ds)).filter(Boolean).join(", "))}</p>` : loc ? `<p>Deliver to ${esc(books.company)}, ${esc(loc.name)}</p>` : ""}
         <table class="lines"><thead><tr><th>SKU</th><th>Description</th><th class="r">Ordered</th><th class="r">Still to deliver</th><th class="r">Price</th></tr></thead><tbody>
         ${rows.map(r => `<tr><td>${esc(r.sku)}</td><td>${esc(r.desc)}</td><td class="r">${esc(fmtQty(r.q))}</td><td class="r"><b>${esc(fmtQty(r.left))}</b></td><td class="r">${NF.format(r.p / 100)}</td></tr>`).join("")}</tbody></table>
         ${mail(o.no) ? `<p style="margin-top:12px"><a class="pay" href="${mail(o.no)}">Send your invoice for ${esc(o.no)}</a></p>` : ""}</div></details>`; }).join("");

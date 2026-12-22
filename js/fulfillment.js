@@ -81,7 +81,7 @@ function fulSave(){
 function fulSlipHtml(s){
   const o = ordById(s.so), p = o && partyById(o.party), B = books.brand || {}; if (!o) return "";
   const sh = fulShipped(o), lineOf = id => o.lines.find(l => l.id === id);
-  const to = p ? [p.name, ...(partyShipLines(p).length ? partyShipLines(p) : addrLines(p.bill))] : [];
+  const to = ordShipLines(o);
   const rows = s.lines.map(r => { const l = lineOf(r.l) || {}, it = itemById(l.item) || {}; return `<tr><td>${esc(it.code || "")}</td><td>${esc(l.desc || it.name || "")}</td><td class="n">${fmtQty(l.q || 0)}</td><td class="n"><b>${fmtQty(r.q)}</b></td><td class="n">${fmtQty(Math.max(0, (l.q || 0) - (sh.get(r.l) || 0)))}</td></tr>`; }).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Packing slip ${esc(s.no)}</title><style>
     body{font:13px/1.45 Helvetica,Arial,sans-serif;color:#1c2321;margin:36px}h1{font-size:22px;margin:0 0 4px;color:${esc(B.color || "#1f6f54")}}
@@ -149,7 +149,7 @@ soConvert = function(o){
   const S = ordState();
   if (!lines.length){ S.msg = ""; S.done = `Nothing on sales order ${o.no} is ready to invoice: ${wait.join(", ")}.`; render(); return; }
   const D = newDoc("ar", o.party);
-  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.vc) D.po = o.vc;
+  D.memo = o.memo || ""; D.loc = o.loc; D.dept = o.dept; D.fromOrd = o.id; if (o.vc) D.po = o.vc; if (o.ship) D.ship = {...o.ship};
   D.lines = [...lines, blankDocLine({loc:o.loc, dept:o.dept})];
   ui.doc = D; ui.docDone = `Filled in from sales order ${o.no} with what’s ${shipped ? "shipped" : "ready"}${wait.length ? `. Still to come: ${wait.join(", ")}` : ""}. Check it and save.`;
   go("documents"); scrollTo(0, 0);
