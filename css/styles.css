@@ -970,3 +970,25 @@ table.pn-grid td:first-child{white-space:nowrap}
 table.aging td.pn-promo input{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 table.pn-ch{margin:6px 0;width:auto}
 .mr-sec table.aging td:first-child,table.nx-grid td:first-child,table.nx-grid td:nth-child(10){white-space:nowrap}
+/* Help: the ? beside the page title, the dialog and the Help page */
+.page-title{display:flex;align-items:center;gap:10px;min-width:0}
+.help-btn{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--rule);background:var(--sheet);color:var(--muted);font:inherit;font-weight:800;font-size:.85rem;line-height:1;cursor:pointer;padding:0}
+.help-btn:hover,.help-btn:focus-visible{color:var(--accent);border-color:var(--accent)}
+.hp-dlg{max-width:680px}
+.hp-art h3{margin:4px 0 6px}
+.hp-art p,.hp-art li{line-height:1.55}
+.hp-art ul{margin:4px 0 8px;padding-left:20px}
+.hp-list{margin:0;padding-left:18px;columns:2;column-gap:28px}
+.hp-list li{margin:2px 0;break-inside:avoid}
+/* Getting started */
+.su-bar{height:8px;border-radius:4px;background:color-mix(in srgb,var(--muted) 20%,transparent);overflow:hidden}
+.su-bar span{display:block;height:100%;background:var(--accent);border-radius:4px}
+.su-list{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px}
+.su-step{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+.su-step::marker{font-weight:700}
+.su-txt{display:flex;flex-direction:column;gap:2px;flex:1 1 320px}
+.su-done .su-txt strong{color:var(--muted)}
+.su-acts{display:flex;gap:6px;flex-wrap:wrap}
+.su-next{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.su-next li{display:flex;justify-content:space-between;gap:12px;align-items:center}
+@media (max-width:640px){.hp-list{columns:1}}

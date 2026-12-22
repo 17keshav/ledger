@@ -2755,6 +2755,34 @@
     books.alwProgs = alwProgs().filter(g => g.id !== "gAlwT"); books.costSheets = costSheets().filter(s => s !== sh); books.orders = orders().filter(o => o !== po);
     books.items = items().filter(x => x !== ix); books.parties = books.parties.filter(p => p !== c); books.lockDate = lock; persist(); show("home");
   });
+  test("getting started ticks steps from the books and by hand, and every page's ? opens its help", () => {
+    const keep = books.setup ? JSON.parse(JSON.stringify(books.setup)) : null; delete books.setup; persist();
+    const R = () => suRows(), st = id => R().find(r => r.id === id).st;
+    eq(st("cust"), partiesOf("customer").length ? "auto" : "", "customers tick themselves when there are some");
+    eq(st("inv"), books.entries.some(e => e.inv && e.inv.kind === "ar") ? "auto" : "", "so does the first invoice");
+    eq(st("cal"), "", "the calendar waits to be ticked");
+    show("getting-started"); ok(/of 13 done/.test(mainText()), "progress shows");
+    document.querySelector('[data-act="su-done"][data-id="cal"]').click(); eq([st("cal"), books.setup.done.cal], ["done", TODAY], "ticked by hand");
+    document.querySelector('[data-act="su-skip"][data-id="co"]').click(); eq(st("co"), "skip", "marked not needed");
+    document.querySelector('[data-act="su-undo"][data-id="co"]').click(); eq(st("co"), "", "and put back");
+    const left = suLeft(R()).length; show("home"); ok(left ? /Getting started/.test(mainText()) : true, "the card on Home");
+    const nx = document.querySelector('.su-home [data-act="go"]'); ok(!left || (nx && SU_STEPS.some(s => s.go === nx.dataset.view)), "with a step to open");
+    document.querySelector('.su-home [data-act="su-hide"]') && document.querySelector('.su-home [data-act="su-hide"]').click(); ok(!/Getting started/.test(mainText()), "hidden");
+    // Help: the ? opens the page's article; search finds articles; every article's pages exist.
+    show("landed-costs"); const q = document.querySelector('#main .help-btn'); ok(q, "a ? beside the title"); q.click();
+    ok(/Landed costs/.test(document.getElementById("ledger").textContent) && /Purchase price variance/.test(document.getElementById("ledger").textContent), "its article opens");
+    const box = document.querySelector("[data-hp-q]"); box.value = "closing date"; box.dispatchEvent(new Event("input", {bubbles:true}));
+    ok(/Journal entries|Month-end close/.test(document.getElementById("hp-res").textContent), "search finds articles");
+    document.querySelector('#hp-res [data-act="help-art"]').click(); ok(document.getElementById("ledger").open, "an article from the results opens"); closeDlg("#ledger");
+    eq(hpSearch("royalt").map(h => h.k)[0], "royalties", "the best match first");
+    const bad = HELP.flatMap(h => [...h.v.filter(v => !VIEWS[v]).map(v => `${h.k}: page ${v}`), ...(h.see || []).filter(k => !hpByKey(k)).map(k => `${h.k}: see ${k}`)]);
+    eq(bad, [], "every article names real pages and articles");
+    const none = Object.keys(VIEWS).filter(v => !["home"].includes(v) && !hpFor(v) && !TAB_MENUS.some(m => m.views[0] === v));
+    eq(none, [], "every page has a help article");
+    show("help"); ok(/Royalties and license terms/.test(mainText()), "the Help page lists them");
+    document.querySelector('#main [data-act="help-art"][data-k="bank"]').click(); ok(/Reconcile ticks/.test(mainText()), "and opens one");
+    if (keep) books.setup = keep; else delete books.setup; persist(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

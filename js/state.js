@@ -10,7 +10,7 @@ const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions", "rev-contracts"]},
   {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "cash-forecast", "ratios", "mgmt-report", "tax-nexus", "marketing-return", "custom-report", "saved-reports", "report-schedules"]},
-  {id:"settings", label:"Settings", views:["settings", "tax-zip", "approvals", "accounting-books", "currencies", "accounts", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
+  {id:"settings", label:"Settings", views:["settings", "getting-started", "help", "tax-zip", "approvals", "accounting-books", "currencies", "accounts", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
   {id:"receivables", label:"Receivables", views:["receivables-home", "receivables", "customer-portal", "allowances"]},
@@ -34,7 +34,7 @@ const HUB_GROUPS = {
     {label:"Projects & time", views:["projects", "time"]},
   ],
   settings:[
-    {label:"Company", views:["setup", "roles", "approvals", "audit-log", "versions"]},
+    {label:"Company", views:["getting-started", "help", "setup", "roles", "approvals", "audit-log", "versions"]},
     {label:"Accounts & structure", views:["accounts", "accounting-books", "currencies", "locations", "departments", "calendar", "sales-tax", "tax-zip"]},
     {label:"Clean-up & checks", views:["health-check", "reclassify", "merge"]},
   ],
