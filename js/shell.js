@@ -105,6 +105,7 @@ const SIDE_ICONS = {
   inventory:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
   "payroll":'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M18.5 7v10M20.5 9.2c-.3-.8-1.1-1.2-2-1.2-1.1 0-2 .6-2 1.5s.9 1.3 2 1.5 2 .6 2 1.5-.9 1.5-2 1.5c-.9 0-1.7-.4-2-1.2"/>',
   budgets:'<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/><path d="M12 12l6.4 6.4"/>',
+  planning:'<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/><path d="M16 7h4v4"/>',
   royalties:'<circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4L7 21l5-2.8 5 2.8-1.6-7.6"/>',
   "sales-channels":'<path d="M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5"/><path d="M7 7h.01M7 17h.01"/>',
   "fixed-assets":'<rect x="4" y="3" width="11" height="18" rx="1"/><path d="M15 9h4a1 1 0 0 1 1 1v11M2 21h20M8 7h3M8 11h3M8 15h3M17.5 13h0M17.5 17h0"/>',
@@ -409,7 +410,7 @@ const cur = c => { const s = (books && books.curSym ? curSymbol() : "") + NF.for
 function foFocus(sel){ setTimeout(() => { const f = $(sel); if (!f) return; f.scrollIntoView({block:"start", behavior:"smooth"}); const i = f.querySelector("input:not([type=hidden]):not([type=checkbox]), select, textarea"); if (i) i.focus({preventScroll:true}); }, 30); }
 // Opening a report starts from the defaults: this period, all locations and departments, no comparison, detail view.
 // The royalty report lives under Royalties but behaves like the other reports (defaults, saved views).
-const isReport = v => v === "royalty-report" || v === "budget-scenarios" || (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
+const isReport = v => v === "royalty-report" || v === "budget-scenarios" || v === "demand-plan" || (TAB_MENUS.find(m => m.id === "reports") || {views:[]}).views.includes(v);
 // Every report's default view. The other reports' filters (forecast, inventory, sales, royalties) go back to theirs too;
 // the custom report builder keeps what's being built.
 function reportDefaults(){ ui.loc = ""; ui.nzOnly = false; ui.dept = ""; ui.cmp = ""; ui.plView = "detail"; ui.budBy = ""; ui.basis = ""; ui.book = ""; ui.gl = null; ui.svCur = null; for (const k of ["fc", "invl", "ival", "sr", "roy", "lots"]) ui[k] = null; setPreset("month"); }

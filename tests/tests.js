@@ -2571,6 +2571,83 @@
     books.entries = books.entries.filter(e => !es.includes(e)); books.accounts = books.accounts.filter(a => a !== A);
     books.lockDate = lock; persist(); show("home");
   });
+  test("planning: stock week by week, forecasts typed over and checked, open-to-buy, key customers, licensing and plan to budget, by hand", () => {
+    const Df = invDefaults(), loc = books.locations[0].id, dept = books.departments[0].id, lock = books.lockDate; books.lockDate = "";
+    const x = {id:"iPnT", code:"PLAN-T1", name:"Plan test item", cat:itemCatAdd("Plan test cat"), desc:"For the planning test", lic:"lic", licensor:"Plan Lic (test)", wr:10, rr:20, coll:itemCollAdd("Test line"), wholesale:1000, price:2000, unit:"", inv:mug().inv, sales:Df.sales, cogs:Df.cogs};
+    items().push(x); (books.licensors ||= []).push({name:"Plan Lic (test)", wr:10, rr:10, mg:100000, end:addDays(TODAY, 40), selloff:0});
+    const cash = postable().find(a => CATS[a.cat].t === "asset" && !a.sub && !a.uf && !a.pp && !a.ic && a.id !== x.inv);
+    // 14 in at 1.00 each before last period; last period 3 sold to a wholesale customer and 1 on a sales receipt with no customer.
+    const Pp = dpPeriods(24, PN_N).past, lastEnded = Pp[Pp.length - 2], c0 = customer(), ch0 = c0.channel; delete c0.channel;
+    const ar = books.accounts.find(a => a.sub === "ar" && !a.header), dept2 = (books.departments[1] || books.departments[0]).id;
+    const e = {id:"ePnT", no:"PNT-1", date:addDays(lastEnded.start, -1), memo:"Plan test stock", lines:[{a:x.inv, d:1400, c:0, item:x.id, qty:14, loc, dept}, {a:cash.id, d:0, c:1400, loc, dept}]};
+    const s1 = {id:"ePnS1", no:"PNT-2", date:lastEnded.start, memo:"Plan test sale", lines:[{a:ar.id, d:3000, c:0, p:c0.id, loc, dept}, {a:Df.sales, d:0, c:3000, item:x.id, sq:3, loc, dept}, {a:x.inv, d:0, c:0, item:x.id, qty:-3, auto:"out", ag:"gPn1", loc, dept}, {a:Df.cogs, d:0, c:0, auto:"cogs", ag:"gPn1", loc, dept}]};
+    const s2 = {id:"ePnS2", no:"PNT-3", date:lastEnded.start, memo:"Plan test receipt", sr:{no:"SR-PNT1", a:cash.id}, lines:[{a:cash.id, d:2000, c:0, loc, dept:dept2}, {a:Df.sales, d:0, c:2000, item:x.id, sq:1, loc, dept:dept2}, {a:x.inv, d:0, c:0, item:x.id, qty:-1, auto:"out", ag:"gPn2", loc, dept:dept2}, {a:Df.cogs, d:0, c:0, auto:"cogs", ag:"gPn2", loc, dept:dept2}]};
+    books.entries.push(e, s1, s2); books.entries.sort((a, b) => a.date.localeCompare(b.date));
+    eq([saleCh({sr:{}}, null), saleCh({chan:{ch:"shopify"}}, {}), saleCh({chan:{ch:"amazon"}}, {}), saleCh({}, {channel:"retail"}), saleCh({}, {}), saleCh({chan:{ch:"vendor"}}, {})], ["rt", "rt", "rt", "rt", "ws", "ws"], "sales channels: retail and online, or wholesale");
+    const so = {id:"oPnS", kind:"so", no:"SO-PNT1", party:customer().id, date:TODAY, due:addDays(TODAY, 8), memo:"", loc, dept, lines:[{id:"l1", item:x.id, desc:x.name, q:15, p:1000}], status:"open"};
+    const po = {id:"oPnP", kind:"po", no:"PO-PNT1", party:vendor().id, date:TODAY, due:addDays(TODAY, 16), memo:"", loc, dept, lines:[{id:"l1", item:x.id, desc:x.name, q:20, p:50}], status:"open"};
+    orders().push(so, po);
+    const C0 = pnCtx(""), set = pnSet(), ovAll = q => { set.ov[x.id] = {}; for (const p of C0.P.next) set.ov[x.id][p.end] = q; persist(); };
+    pnSt().loc = ""; ovAll(0); eq(stockQ(x.id, loc), 10, "10 on hand");
+    // 1. Week by week: 10 on hand; week 2 the sales order takes 15 (more than the forecast of 0): -5; week 3 the PO brings 20: 15.
+    const r = pnProjRows().find(z => z.x.id === x.id); ok(r, "the item is projected");
+    eq(r.W.slice(0, 3).map(w => w.end), [10, -5, 15], "end of each week");
+    eq(r.out, 1, "runs out in the second week"); eq(r.late.length, 1, "the purchase order arrives after it runs out");
+    eq(Math.round(r.wos * 100) / 100, 8.67, "weeks of supply: 10 / (15 / 13) = 8.67");
+    show("stock-projection"); ok(/Runs out week of/.test(mainText()) && /too late/.test(mainText()), "the page says so");
+    // 2. Typed over, from a similar item, an end date, and accuracy.
+    let fc = pnFc(x, pnCtx("")); ok(fc.typed.every(Boolean) && fc.f.every(v => v === 0), "typed-over forecast used");
+    const N = {...x, id:"iPnN", code:"PLAN-N1", name:"Plan new item", lic:"non", licensor:undefined}; items().push(N);
+    set.it[N.id] = {like:mug().id, likePct:"50", eol:pnCtx("").P.next[1].end}; persist();
+    const C = pnCtx(""), fm = pnFc(mug(), C), fn = pnFc(N, C);
+    eq(fn.method, `From ${mug().code}`, "forecast from the similar item");
+    eq(fn.base.slice(0, 2).map(v => Math.round(v * 1000)), fm.base.slice(0, 2).map(v => Math.round(v * 500)), "at 50% of its forecast");
+    ok(fn.base.slice(2).every(v => v === 0), "nothing after the end date");
+    const h = [...Array(18).fill(0), 10, 10, 10, 20, 20, 20, 0], A = pnAccSum(pnAcc(h));
+    eq([Math.round(A.err * 1000), Math.round(A.bias * 1000)], [444, -444], "forecasts 0, 3.33, 6.67, 10, 13.33, 16.67 against 10, 10, 10, 20, 20, 20: 40 off on 90 sold, 50 forecast");
+    show("plan-forecasts"); ok(document.querySelector(`input[data-pnov="${x.id}"]`), "forecast boxes to type over");
+    const box = document.querySelector(`input[data-pnov="${x.id}"]`); box.value = "7"; box.dispatchEvent(new Event("change", {bubbles:true}));
+    eq(pnSet().ov[x.id][box.dataset.end], 7, "typing saves it"); ok(document.querySelector(`input[data-pnov="${x.id}"]`) === box, "without redrawing the page");
+    // 3. Open-to-buy at a cost of 1.00 a unit (10 units cost 10.00), forecast 10 a period, hold 1 period of sales.
+    ovAll(10); set.cover = 1; persist();
+    const O = pnOtb(), g = O.cats.find(c => c.name === "Plan test cat"); ok(g, "the category is planned");
+    const rest = pnUnits(pnFc(x, pnCtx("")), pnCtx("").P, TODAY, addDays(O.P[0].start, -1)) * 100;
+    eq(Math.round(g.per[0].otb), Math.round(1000 + 1000 - (1000 - rest) - 1000), "first period: 10.00 sales + 10.00 to hold - (10.00 on hand less the rest of this period) - 10.00 on order (20 at 0.50): " + JSON.stringify({p:g.per[0], rest, start:O.P[0].start}));
+    eq(g.per[1].otb, 1000, "next period: 10.00 + 10.00 - 10.00 held from before");
+    // 5. Key customers.
+    set.keys = [customer().id]; persist();
+    const kc = pnCustData()[0], kr = kc.rows.find(z => z.x.id === x.id); ok(kr && kr.ord === 15 && kr.over && kr.sold12 === 3, "3 bought, 15 on the customer's open order, over their forecast of 1 a period");
+    show("plan-customers"); ok(/Orders over forecast/.test(mainText()), "flagged on the page");
+    // 6. Licensing: 30 on hand and on order, the forecast sells 10 a period until the license ends in 40 days.
+    const L = pnLicData().find(d => d.L.name === "Plan Lic (test)"), lr = L.left.find(z => z.x.id === x.id); ok(lr, "stock left when the license ends");
+    eq(lr.have, 30, "10 on hand + 20 on order");
+    eq(Math.round(lr.sell * 1000), Math.round(pnUnits(pnFc(x, pnCtx("")), pnCtx("").P, TODAY, addDays(TODAY, 40)) * 1000), "what the forecast sells by then");
+    eq(L.short, Math.max(0, 100000 - L.proj), "shortfall = minimum - projected");
+    eq(pnRtShare(x, pnCtx("")), 0.25, "1 of 4 units sold retail or online");
+    const yEnd = royYear(L.L, TODAY).end, endD = licSellEnd(L.L) < yEnd ? licSellEnd(L.L) : yEnd;
+    eq(L.rest, Math.round(pnUnits(pnFc(x, pnCtx("")), pnCtx("").P, addDays(TODAY, 1), endD) * 175), "royalty a unit: 3/4 x 10.00 x 10% + 1/4 x 20.00 x 20% = 1.75");
+    // 7. Plan to budget: 10 more units a period adds 100.00 revenue (at 10.00 wholesale) and 10.00 cost (at 1.00).
+    const M1 = pnMoney(); ovAll(20); const M2 = pnMoney();
+    eq(M2.per.map((p, i) => [p.rev - M1.per[i].rev, p.cogs - M1.per[i].cogs])[1], [12500, 1000], "10 more units: 10 x (3/4 x 10.00 wholesale + 1/4 x 20.00 MSRP) = 125.00 revenue, 10 x 1.00 = 10.00 cost");
+    // Split by where it sold: 3 units at the first department, 1 at the second.
+    if (dept2 !== dept){
+      eq(pnDimShares(x, pnCtx("")).map(z => [z.dept, z.s]), [[dept, 0.75], [dept2, 0.25]], "3 of 4 units at the first department");
+      const at = (M, dp) => M.acct.get(`${x.sales}|${loc}|${dp}|${M2.P[1].end}`) || 0;
+      eq([at(M2, dept) - at(M1, dept), at(M2, dept2) - at(M1, dept2)], [9375, 3125], "125.00 more revenue split 93.75 and 31.25");
+    }
+    eq(pnSplit(1001, [{s:0.5}, {s:0.5}]), [501, 500], "whole cents, the odd one to the first"); eq(pnSplit(100, [{s:1/3}, {s:1/3}, {s:1/3}]).reduce((t, v) => t + v, 0), 100, "adds back up");
+    pnMakeForecast(); const fcB = rfList().find(b => b.plan); ok(fcB && fcB.fc, pnSt().msg);
+    const fy = fiscalYearOf(TODAY), i0 = fy.months.findIndex(m => m.end === M2.P[0].end);
+    if (i0 >= 0) eq(fcB.lines.filter(l => l.a === x.sales).reduce((t, l) => t + l.m[i0], 0), [...M2.acct].filter(([k]) => k.startsWith(x.sales + "|") && k.endsWith("|" + M2.P[0].end)).reduce((t, [, v]) => t + v, 0), "the forecast's sales for that period come from the plan");
+    show("plan-money"); ok(/Gross margin/.test(mainText()), "the page draws");
+    ok(TAB_MENUS.find(m => m.id === "planning").views.includes("demand-plan") && !TAB_MENUS.find(m => m.id === "reports").views.includes("demand-plan"), "Demand planning moved under Planning");
+    show("planning-home"); eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["demand-plan", "open-to-buy", "plan-customers", "plan-forecasts", "plan-licensing", "plan-money", "stock-projection"], "Planning lists its pages");
+    // Clean up.
+    books.budgets = budgets().filter(b => b !== fcB); books.orders = orders().filter(o => o !== so && o !== po);
+    books.entries = books.entries.filter(z => z !== e && z !== s1 && z !== s2); if (ch0) c0.channel = ch0; persist();
+    books.items = items().filter(z => z !== x && z !== N); books.licensors = books.licensors.filter(Lc => Lc.name !== "Plan Lic (test)");
+    delete set.ov[x.id]; delete set.it[N.id]; set.keys = []; books.lockDate = lock; persist(); show("home");
+  });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
     eq(badChecks(), [], "serious problems");

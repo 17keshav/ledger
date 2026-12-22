@@ -9,7 +9,7 @@ const X = {act:{}, input:[], change:[], view:{}, forms:[], attention:[], persist
 // Tab bar menus. Each shows as one tab, in the place of its first view, and opens a list of its views, A to Z.
 const TAB_MENUS = [
   {id:"create", label:"Create", views:["create", "journal", "documents", "orders", "recurring", "time", "projects", "receipts", "batch-entry", "expense-reports", "amortization", "allocations", "crm", "subscriptions", "pricing", "requisitions", "rev-contracts"]},
-  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "demand-plan", "cash-forecast", "ratios", "custom-report", "saved-reports", "report-schedules"]},
+  {id:"reports", label:"Reports", views:["reports", "profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation", "sales-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "cash-forecast", "ratios", "custom-report", "saved-reports", "report-schedules"]},
   {id:"settings", label:"Settings", views:["settings", "tax-zip", "approvals", "accounting-books", "currencies", "accounts", "sales-tax", "locations", "departments", "calendar", "setup", "audit-log", "versions", "reclassify", "merge", "roles", "health-check"]},
   // Each module opens a page listing its parts too (its first view); the module's own page keeps its tabs. The ids match
   // the module views, for their sidebar icons.
@@ -22,6 +22,7 @@ const TAB_MENUS = [
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
   {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
   {id:"budgets", label:"Budgets", views:["budgets-home", "budgets", "forecasts", "budget-scenarios"]},
+  {id:"planning", label:"Planning", views:["planning-home", "demand-plan", "stock-projection", "plan-forecasts", "open-to-buy", "plan-customers", "plan-licensing", "plan-money"]},
 ];
 // Create, Reports and Settings each open a page listing their pages (view = the menu's first view), grouped by subject;
 // groups and the pages in them show A to Z (renderHub sorts them). Favourites opens a page of the starred ones.
@@ -57,12 +58,13 @@ const HUB_GROUPS = {
     {label:"People", views:["payroll:emps", "payroll:org", "hr"]},
   ],
   "budgets-home":[{label:"", views:["budgets", "forecasts", "budget-scenarios", "profit-and-loss:budget"]}],
+  "planning-home":[{label:"Demand and supply", views:["demand-plan", "stock-projection", "plan-forecasts", "plan-customers"]}, {label:"Buying and money", views:["open-to-buy", "plan-licensing", "plan-money"]}],
   "royalties-home":[{label:"", views:["royalty-report", "licensors", "license-terms"]}],
   "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };
 const REPORT_GROUPS = [
   {label:"Financial statements", views:["profit-and-loss", "balance-sheet", "cash-flow", "trial-balance", "general-ledger", "consolidation"]},
-  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers", "demand-plan"]},
+  {label:"Sales & inventory", views:["sales-report", "royalty-report", "inventory-valuation", "inventory-ledger", "lot-tracking", "serial-numbers"]},
   {label:"Analysis", views:["cash-forecast", "ratios", "budget-scenarios"]},
   {label:"Your reports", views:["custom-report", "saved-reports", "report-schedules"]},
 ];

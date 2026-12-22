@@ -24,11 +24,15 @@ function roySrc(e, byNo){
 // Every licensed sale in the dates: [{e, x, cust, ch, lic, rate, q, net, src?, allow?}]. Returns (credit note lines with items)
 // count as negative sales; credit notes with only account lines (allowances, discounts) count too for licensors with allow,
 // spread over the licensed lines of the invoice they're applied to by each line's share of its revenue.
+// A sale's channel: "rt" (retail and online: a Retail customer, Shopify or Amazon Seller Central, or a sales receipt with no
+// customer) or "ws" (wholesale: everyone else). A return takes the channel of the sale it undoes.
+const ECOM_CH = ["shopify", "amazon"];
+const saleCh = (e, cust) => (cust && cust.channel === "retail") || (e && e.chan && ECOM_CH.includes(e.chan.ch)) || (e && e.sr && !cust) ? "rt" : "ws";
 function roySales(from, to){
   const out = [], byNo = new Map();
   for (const e of books.entries) if (e.inv && e.inv.kind === "ar") byNo.set(keyOf(e.inv.no), e);
   const custOf = e => { const ctl = e.lines.find(k => k.p && subOf(k.a) === "ar") || e.lines.find(k => k.p); return ctl ? partyById(ctl.p) || null : null; };
-  const row = (e, x, cust, T, q, net, extra) => { const ch = cust && cust.channel === "retail" ? "rt" : "ws", rate = ch === "rt" ? T.rr : T.wr; out.push({e, x, cust, ch, lic:T.licensor || "No licensor", rate:rate == null || isNaN(rate) ? null : rate, q, net, ...extra}); };
+  const row = (e, x, cust, T, q, net, extra) => { const ch = saleCh((extra && extra.src) || e, cust), rate = ch === "rt" ? T.rr : T.wr; out.push({e, x, cust, ch, lic:T.licensor || "No licensor", rate:rate == null || isNaN(rate) ? null : rate, q, net, ...extra}); };
   for (const e of books.entries){
     if (e.date < from) continue;
     if (e.date > to) break;

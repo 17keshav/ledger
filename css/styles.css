@@ -333,7 +333,7 @@ textarea{width:100%;min-height:110px;background:var(--field);border:1px solid va
 .st-pill{display:inline-block;font-size:.76rem;font-weight:700;line-height:1.45;padding:1px 9px;border-radius:999px;white-space:nowrap;border:1px solid var(--rule);color:var(--ink);background:transparent;vertical-align:middle}
 .batch-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;margin:0 0 10px;border:1px solid var(--accent, var(--rule));border-radius:10px;background:var(--panel2, transparent)}
 .batch-bar strong{margin-right:6px}
-tr.row-bad td{background:color-mix(in srgb, var(--bad, #c0392b) 9%, transparent)}
+tr.row-bad td{background:color-mix(in srgb, var(--red) 9%, transparent)}
 .st-pill.ok{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .st-pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .st-pill.bad{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 10%,transparent)}
@@ -959,3 +959,11 @@ table.aging .act-col{position:sticky;right:0;background:var(--sheet);z-index:1}
 .col-list button:hover:not(:disabled){color:var(--ink)}
 .col-list button:disabled{opacity:.3;cursor:default}
 .pk-sel{display:block;width:100%;margin-top:4px;font-size:.85rem}
+/* Planning */
+table.pn-grid td.pn-c{min-width:4.2em}
+table.aging td.pn-low{background:color-mix(in srgb,var(--warn) 18%,transparent)}
+table.aging td.pn-out{background:color-mix(in srgb,var(--red) 18%,transparent);font-weight:600}
+table.aging td.pn-neg{color:var(--red)}
+table.aging tr.pn-sub td{color:var(--muted);font-size:.85rem}
+input.pn-typed{font-weight:700;border-color:var(--accent)}
+table.pn-grid td:first-child{white-space:nowrap}
