@@ -20,7 +20,7 @@ const TAB_MENUS = [
   {id:"inventory", label:"Inventory", views:["inventory-home", "inventory", "purchase-orders", "bins", "costing", "receiving", "landed-costs", "vendor-scorecard", "cost-sheets"]},
   {id:"payroll", label:"Payroll", views:["payroll-home", "payroll", "hr"]},
   {id:"sales-channels", label:"Integrations", views:["integrations-home", "sales-channels", "ramp"]},
-  {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms"]},
+  {id:"royalties", label:"Royalties", views:["royalties-home", "royalty-report", "licensors", "license-terms", "product-approvals"]},
   {id:"budgets", label:"Budgets", views:["budgets-home", "budgets", "forecasts", "budget-scenarios"]},
   {id:"planning", label:"Planning", views:["planning-home", "demand-plan", "stock-projection", "plan-forecasts", "open-to-buy", "plan-customers", "plan-licensing", "plan-money", "plan-versions"]},
 ];
@@ -59,7 +59,7 @@ const HUB_GROUPS = {
   ],
   "budgets-home":[{label:"", views:["budgets", "forecasts", "budget-scenarios", "profit-and-loss:budget"]}],
   "planning-home":[{label:"Demand and supply", views:["demand-plan", "stock-projection", "plan-forecasts", "plan-customers"]}, {label:"Buying and money", views:["open-to-buy", "plan-licensing", "plan-money", "plan-versions"]}],
-  "royalties-home":[{label:"", views:["royalty-report", "licensors", "license-terms"]}],
+  "royalties-home":[{label:"", views:["royalty-report", "licensors", "license-terms", "product-approvals"]}],
   "integrations-home":[{label:"Online stores", views:["sales-channels:shopify", "sales-channels:amazon", "sales-channels:vendor"]}, {label:"Payments", views:["sales-channels:stripe"]}, {label:"Spend management", views:["ramp"]}],
 };
 const REPORT_GROUPS = [

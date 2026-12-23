@@ -992,3 +992,8 @@ table.pn-ch{margin:6px 0;width:auto}
 .su-next{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .su-next li{display:flex;justify-content:space-between;gap:12px;align-items:center}
 @media (max-width:640px){.hp-list{columns:1}}
+/* Licensor product approvals */
+table.la-grid td, table.la-grid th{white-space:nowrap;vertical-align:top}
+table.la-grid td .hint{font-size:.8em}
+ul.la-item{margin:4px 0 8px;padding-left:18px}
+ul.la-item li{margin:2px 0}

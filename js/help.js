@@ -99,10 +99,16 @@ const HELP = [
     "- Open-to-buy: what you can still buy by category and period, at cost.",
     "- Key customers, Licensing outlook and Plan to budget show the plan by customer, against licensors’ minimums, and in money, which can be made into a forecast.",
     "- Plan versions keep a copy of the plan to compare with later."]},
-  {k:"royalties", t:"Royalties and license terms", v:["royalties-home", "royalty-report", "licensors", "license-terms"], see:["items", "planning"], b:[
+  {k:"royalties", t:"Royalties and license terms", v:["royalties-home", "royalty-report", "licensors", "license-terms"], see:["items", "planning", "approvals-lic"], b:[
     "Royalties are owed on net sales of licensed items: the wholesale rate on wholesale sales, and the retail rate for Retail customers, Shopify, Amazon Seller Central and sales receipts with no customer. The rates in force on each sale’s date are used, and returns are priced at the terms of the invoice they undo.",
     "Booking royalties makes a bill to the licensor, using up any advance first and adding a shortfall against the yearly minimum. When less is owed than was booked, it makes a vendor credit.",
     "License terms set start and end dates, sell-off days, territory and channels; invoices outside them warn before saving."]},
+  {k:"approvals-lic", t:"Licensor product approvals", v:["product-approvals"], see:["royalties", "items", "po"], b:[
+    "Licensors approve each licensed product in stages, such as concept, pre-production sample and production sample. Record each submission when you send it, then the licensor’s decision: approved, approved with changes, or rejected with their comments. Attach the artwork, photos or the licensor’s approval form.",
+    "Approving a later stage covers the earlier ones. If a stage is rejected, record the next submission of the same stage.",
+    "Settings choose the stage needed before a purchase order and before an invoice, and whether a missing approval warns or stops them. Invoices can still go through with Sell anyway. Checks start once the first submission is recorded, so mark items already on sale as approved first.",
+    "- Licensors that don’t need approvals can be ticked off under Settings.",
+    "- Home mentions submissions waiting longer than the days you set, and items on open sales orders that aren’t approved for sale."]},
   {k:"tax", t:"Sales tax and nexus", v:["sales-tax", "tax-zip", "tax-nexus"], see:["docs", "parties"], b:[
     "Tax rates can have several parts (state, county, city), each owed to its account. A customer can have their own rate or be exempt, and items can be marked not taxable. Rates by ZIP code can be uploaded.",
     "Sales tax nexus measures sales shipped to each state against its economic nexus threshold, so you know where to register. Thresholds were set from published guides in December 2026 and change; confirm the states you’re near and type their figures with Edit test.",

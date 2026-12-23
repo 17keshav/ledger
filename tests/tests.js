@@ -1658,7 +1658,7 @@
   test("Royalties is its own section: report, licensors and license terms", async () => {
     show("home"); const side = [...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "royalties-home"); ok(side, "no Royalties in the sidebar");
     side.click(); await until(() => ui.view === "royalties-home", 3000);
-    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["license-terms", "licensors", "royalty-report"], "its cards");
+    eq([...document.querySelectorAll("#main .rep-open")].map(c => c.dataset.view).sort(), ["license-terms", "licensors", "product-approvals", "royalty-report"], "its cards");
     for (const v of ["licensors", "license-terms", "royalty-report"]){
       show(v); ok(document.querySelector("#main .page-crumb") && document.querySelector("#main .page-crumb").dataset.view === "royalties-home", `${v}: no link back to Royalties`);
       ok([...document.querySelectorAll("#tabs .side-item")].find(b => b.dataset.view === "royalties-home").getAttribute("aria-current") === "page", `${v}: Royalties not marked`);
@@ -2782,6 +2782,54 @@
     show("help"); ok(/Royalties and license terms/.test(mainText()), "the Help page lists them");
     document.querySelector('#main [data-act="help-art"][data-k="bank"]').click(); ok(/Reconcile ticks/.test(mainText()), "and opens one");
     if (keep) books.setup = keep; else delete books.setup; persist(); show("home");
+  });
+  test("licensor product approvals: stages, checks on invoices and purchase orders, and the page", async () => {
+    books.licAppr = []; delete books.laSet; const Df = invDefaults();
+    const mk = code => { const x = {id:"i" + uid(), code, name:code + " tee", cat:"Test goods", coll:"Test line", desc:"Licensed", lic:"lic", licensor:"Appr Licensor", wr:10, rr:15, wholesale:1000, price:2000, inv:mug().inv, sales:Df.sales, cogs:Df.cogs}; items().push(x); return x; };
+    const x = mk("APPR-1"), y = mk("APPR-2"), cust = customer(), loc = state.item.loc;
+    const has = (arr, re) => arr.some(m => re.test(m));
+    ok(!laActive(), "not checking before any submission");
+    eq(has(licSaleProblems(x, TODAY, loc, cust).info, /not approved/), false, "no note before tracking starts");
+    laOpen(x.id); const f = laSt().form; eq(f.stage, "concept", "the first stage is suggested");
+    f.st = "apd"; eq(laFormProblem(f), "Pick the date the licensor decided.", "a decision needs its date");
+    f.dec = TODAY; f.sub = addDays(TODAY, -20); f.dec = addDays(TODAY, -15); laSave();
+    ok(laActive(), "checking once a submission is recorded"); eq(laRecs()[0].no, "LA-0001", "numbered");
+    eq(laState(x).reached, 0, "concept approved"); ok(!laApproved(x, "pps"), "not yet approved for ordering");
+    const p1 = licSaleProblems(x, TODAY, loc, cust); ok(has(p1.info, /APPR-1 \(Appr Licensor\): not approved by the licensor for sale/) && !p1.bad.length, "a note on invoices when warning");
+    ok(/not approved by the licensor for ordering yet\. It needs Pre-production sample approval, and Concept approved/.test(licBuyWarning(x, 10, 0, 0)), "a warning on purchase orders");
+    const po = ordNew("po", vendor().id); po.lines = [{...blankOrdLine(), t:itemLabel(x), q:"10", p:"5.00"}];
+    eq(ordCheck(po).err, undefined, "a warning doesn't stop the order");
+    laSet().mode = "block";
+    ok(/Line 1: APPR-1 isn’t approved by Appr Licensor for ordering yet/.test(ordCheck(po).err || ""), "block stops the order");
+    ok(has(licSaleProblems(x, TODAY, loc, cust).bad, /not approved/), "block needs Sell anyway on invoices");
+    // A rejection needs a reason; the next submission of that stage replaces it.
+    laOpen(x.id); eq(laSt().form.stage, "pps", "the next stage is suggested");
+    Object.assign(laSt().form, {sub:addDays(TODAY, -10), st:"rej", dec:addDays(TODAY, -8)}); ok(/Say why/.test(laFormProblem(laSt().form)), "a rejection needs comments");
+    laSt().form.note = "Colour is off"; laSave(); eq(laWhere(x), `Pre-production sample rejected ${fmtDate(addDays(TODAY, -8))}`, "where it stands");
+    laOpen(x.id); eq(laSt().form.stage, "pps", "resubmit the rejected stage");
+    Object.assign(laSt().form, {sub:addDays(TODAY, -6), st:"chg", dec:addDays(TODAY, -4)}); laSave();
+    ok(laApproved(x, "pps") && !laApproved(x, "prod"), "approved with changes counts; not yet for sale");
+    eq(ordCheck(po).err, undefined, "the order saves once approved for ordering");
+    laOpen(x.id); Object.assign(laSt().form, {sub:addDays(TODAY, -3), st:"apd", dec:TODAY}); laSave();
+    ok(laApproved(x, "prod") && !laApproved(x, "prod", addDays(TODAY, -1)), "approved for sale from the decision date only");
+    eq(licSaleProblems(x, TODAY, loc, cust).bad.filter(m => /approved/.test(m)), [], "no problem once approved");
+    // A later stage covers the earlier ones; licensors can be left out.
+    laRecs().push({id:uid(), no:laNextNo(), item:y.id, lic:"Appr Licensor", stage:"prod", sub:addDays(TODAY, -2), st:"apd", dec:addDays(TODAY, -1)}); ok(laApproved(y, "pps"), "production approval covers earlier stages");
+    laRecs().pop(); ok(!laApproved(y, "pps"), "y not approved"); laSet().skip = [keyOf("Appr Licensor")]; ok(laApproved(y, "prod"), "a licensor that doesn't need approvals"); laSet().skip = [];
+    // A submission to the item's earlier licensor doesn't count.
+    const z = mk("APPR-3"); z.licensor = "Other Appr Licensor"; laRecs().push({id:uid(), no:laNextNo(), item:z.id, lic:"Appr Licensor", stage:"prod", sub:TODAY, st:"apd", dec:TODAY}); ok(!laApproved(z, "prod"), "approval to another licensor");
+    eq(laMarkApproved([y, z, x]), 2, "mark approved skips items with records for their licensor"); ok(laApproved(y, "prod") && laApproved(z, "prod"), "marked approved");
+    // Waiting too long shows on Home.
+    const w = mk("APPR-4"); laRecs().unshift({id:uid(), no:laNextNo(), item:w.id, lic:"Appr Licensor", stage:"concept", sub:addDays(TODAY, -45), st:"sub"});
+    eq(laLate().map(r => r.item), [w.id], "waiting over 30 days"); const att = []; for (const fn of X.attention) try { fn(att, new Map()); } catch(e){} ok(att.some(a => /waited on licensors over 30 days/.test(a[1])), "on Home");
+    persist();
+    show("product-approvals"); ok(/APPR-1/.test(mainText()) && document.querySelector("table.la-grid"), "the items tab");
+    laSt().tab = "items"; laSt().show = "wait"; show("product-approvals"); eq([...document.querySelectorAll("tr[data-la-row]")].length, 1, "filter: waiting");
+    laSt().show = ""; laSt().item = x.id; show("product-approvals"); ok(/Colour is off/.test(document.querySelector("#la-detail").textContent), "the item's history");
+    laSt().tab = "subs"; show("product-approvals"); ok(/Waiting long/.test(mainText()), "submissions tab");
+    laSt().tab = "set"; show("product-approvals"); ok(document.querySelector("[data-la-s=mode]") && document.querySelector("[data-la-stage=pps]"), "settings tab");
+    eq(hpFor("product-approvals").k, "approvals-lic", "its help article");
+    laSt().tab = "items"; laSt().item = ""; books.licAppr = []; delete books.laSet; persist(); show("home");
   });
   test("the books still balance and stay healthy after all of the above", () => {
     show("balance-sheet"); { const f = document.querySelector("#main .st-foot"); ok(f && /^Balanced/.test(f.textContent.trim()), "the balance sheet says: " + (f ? f.textContent.trim() : mainText().slice(0, 200))); }
